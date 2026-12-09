@@ -53,8 +53,8 @@ scripts/setup-db.sh stop         # 下次用 scripts/setup-db.sh start 再启动
 mvn test   # 系统 Maven 或 ../tools/maven/bin/mvn;Wrapper 备用:./mvnw test
 ```
 
-- 单元测试无需数据库;集成测试连 `127.0.0.1:3307` 的 `skillmatch_test` 测试库(由 `db/init/03-test-db.sql` 创建);
-- 集成测试用 JUnit Assumption 门控:测试库不可达时自动跳过(标记 skipped),不算失败;
+- 单元测试无需数据库;集成测试连 `127.0.0.1:3307` 的 `skillmatch_test` 测试库(由测试夹具 DbFixture 自建并守卫;`db/init/03-test-db.sql` 仅供手工初始化备用);
+- 集成测试 fail-not-skip:测试库不可达时测试直接失败(不静默跳过、不标记 skipped);
 - 3307 实例在跑时(`scripts/setup-db.sh status` 可查)集成测试全量执行。
 
 ## 目录结构(节选)
@@ -74,7 +74,7 @@ skillmatch/
     │                                     # repository(DAO)/service/recommendation/
     │                                     # llm/ui/util 分层
     ├── main/resources/     # fxml/ css/ sql/ app.properties
-    └── test/java           # 11.2 全部用例(单元 + Assumption 门控集成)
+    └── test/java           # 11.2 全部用例(单元 + 集成,fail-not-skip)
 ```
 
 ## 配置说明
@@ -88,6 +88,7 @@ skillmatch/
 - **端口冲突**:`netstat -an | grep 3307` 查占用;本项目实例固定 `127.0.0.1:3307`,系统 MySQL 的 3306 不受影响;
 - **首次构建慢**:Maven 第一次下载依赖到用户主目录 `~/.m2/repository`(约几十 MB),之后离线可用(本机已预热则直接离线);
 - **中文路径报错**:MySQL 数据目录已自动放主目录,若仍异常参考上文"数据目录"说明;
+- **克隆/解压后启动**:仓库内脚本文件模式为 100644(无执行位),用 `bash run.sh` 启动;`run.bat` 不受影响。
 - **忘记 root 口令**:删除数据目录后 `scripts/setup-db.sh init` 重建(数据目录内只有本项目数据)。
 
 ## 安全与合规说明

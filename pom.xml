@@ -96,12 +96,12 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>3.5.2</version>
         <configuration>
-          <!-- 集成测试默认随构建运行;数据库不可达时由 JUnit Assumption 自动跳过 -->
+          <!-- 集成测试默认随构建运行;数据库不可达时测试直接失败(fail-not-skip,不静默跳过) -->
           <useModulePath>false</useModulePath>
         </configuration>
       </plugin>
 
-      <!-- 覆盖率(附录 L):G4 阶段 mvn verify 生成报告,总覆盖 ≥80%、Service 层 ≥60% -->
+      <!-- 覆盖率(附录 L):G4 阶段 mvn verify 生成报告,门限=推荐算法 ≥80%、核心 Service(service 包)≥60%(技术设计质量属性表原口径) -->
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>

@@ -5,7 +5,7 @@ rem   1) 把 .env 读取到当前进程环境(口令不出现在命令行);
 rem   2) JAVA_HOME 指向项目外便携 JDK(..\tools\jdk-21);
 rem   3) Maven:优先项目外便携版(..\tools\maven,3.9.9),没有时回退 Maven Wrapper(mvnw.cmd);
 rem      本地仓库用用户默认 ~/.m2(已预热;Maven Wrapper 备用口径,HANDOFF v1.5);
-rem   4) 数据库先启动:scripts\setup-db.sh init(本机独立实例,Windows Git Bash 执行)。
+rem   4) 数据库须已启动(本脚本不检测、不启动 MySQL):先在 Git Bash 执行 scripts/setup-db.sh init/start。
 rem ============================================================
 setlocal
 cd /d "%~dp0"
