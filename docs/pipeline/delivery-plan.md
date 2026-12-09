@@ -37,7 +37,7 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 | D1 学生端 UI(Dev-1) | Sonnet | E.9 求职偏好页 PreferencePage;E.13 匹配详情页 MatchDetailPage;E.14 学习路径页 LearningPathPage;E.15 AI 助手页 AiAssistantPage;E.16 推荐历史页 HistoryPage;E.12 页底"我的收藏与申请意向"清单表(GAP-01) |
 | D2 管理端 UI(Dev-2) | Sonnet | E.17 岗位管理 JobAdminPage;E.18 字典管理 DictionaryAdminPage(技能/专业/类别 Tab);E.19 数据看板 DashboardPage;E.22 收藏与意向 InterestPage(管理员只读);用户管理 UserAdminPage |
 | D3 测试开发(Dev-3) | Sonnet | 按 11.2 全部用例写测试代码:MatchEngine 8 用例、PasswordHasher 4 用例、DAO 5 用例、AccessService 权限全矩阵(@ParameterizedTest)+ 其余权限用例(1662-1675 行)、ValidationUtils、SqlScriptRunner、AiAdviceValidator、LocalFallbackLlmClient、LlmService(测试替身)、AppConfig;集成测试(Assumptions 门控 127.0.0.1 测试库);11.4 评估脚本;附录 L 计时辅助 |
-| D0 基础设施(主会话) | — | JDK 21 + Maven 3.9.9 便携化(进行中)、Maven Wrapper、run.bat/run.sh、本地 MySQL 3307 实例(独立 datadir)、.env 校对、git init/提交/推送、docs 改写 |
+| D0 基础设施(主会话) | — | ~~本地 MySQL 3307 实例(独立 datadir)~~ ✅ 已完成并验证(schema 22 表 + 种子字典数据在一次性库实跑通过);~~Maven Wrapper / run 脚本 / .gitignore / git init 基线提交~~ ✅;JDK 21 下载+解压(进行中);后续:mvn compile/test、docs 改写、push |
 
 ### 2.3 已登记缺口(GAP)
 | 编号 | 缺口 | 处置 |
@@ -47,6 +47,7 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 | GAP-03 | MatchDetail 无每维分值字段 → 五维用 explanationJson 文字行呈现 | D1 + 文档注明 |
 | GAP-04 | 表格/对话框为代码构建(非 FXML 脚手架),UI 口径需文档注明 | 文档 |
 | GAP-05 | 技术设计 12.2 Docker 方案本机不可用 → 文档改写为本地独立实例(3307/独立 datadir) | D0 + 文档 |
+| GAP-06 | E.18 规格"新增分类、删除"服务层未实现(无技能分类 CRUD、无删除方法);规格自身规定被引用技能只能禁用 → 降级:分类由种子提供(8 类)、删除以"停用"替代,文档注明偏差 | D2 + 文档 |
 
 ## 3. 全员协议(P2/P4 部门必读)
 
