@@ -1,31 +1,61 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.model.CareerPreference;
+import com.dgut.skillmatch.model.InterestStatus;
+import com.dgut.skillmatch.model.InterestType;
+import com.dgut.skillmatch.model.JobCategory;
+import com.dgut.skillmatch.model.Major;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchLevel;
+import com.dgut.skillmatch.model.RecommendationRun;
+import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.model.Student;
+import com.dgut.skillmatch.recommendation.MatchEngine;
+import com.dgut.skillmatch.recommendation.StudentProfile;
+import com.dgut.skillmatch.repository.JobInterestDao.InterestItem;
 import com.dgut.skillmatch.service.RecommendationService.GenerationResult;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.service.StudentService.ProfileView;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 智能推荐页(E.12):生成按钮 + 最近一次推荐结果表。
- * 学生本人生成;老师(已授权)/管理员可在学生工作区代生成。
+ * 智能推荐页(E.12):画像与推荐摘要卡(完整度%/求职方向/最近生成时间)
+ * + 生成按钮与最近一次推荐结果表 + 页底「我的收藏与申请意向」清单
+ * (GAP-01/AC-17:取消收藏/撤回意向(确认)/恢复意向,仅学生本人可见)。
+ * 学生本人生成;老师(已授权)/管理员在学生工作区代生成(服务层口径)。
  */
 public class RecommendationPage extends Page {
+    private final Label completenessValue = new Label();
+    private final Label directionValue = new Label();
+    private final Label latestTimeValue = new Label();
+    private final Label summaryHint = new Label(
+            "完整度随画像资料补充而提升;求职方向与最近生成时间"
+                    + "取自求职偏好与推荐历史。");
+
     private final Button generateButton = new Button("生成推荐");
-    private final Label introLabel = new Label("基于技能画像、求职偏好与岗位要求生成 Top-N 匹配;"
-            + "结果可在「推荐历史」中回看。");
+    private final Label introLabel = new Label(
+            "基于技能画像、求职偏好与岗位要求生成 Top-N 匹配;"
+                    + "结果可在「推荐历史」中回看。");
     private final Label runBanner = new Label();
     private final TableView<Ranked> table = new TableView<>();
     private final Label emptyLabel =
             new Label("还没有推荐结果,点击「生成推荐」开始。");
+
+    private final TableView<InterestItem> interestTable = new TableView<>();
+    private final Label interestHint = new Label(
+            "收藏与申请意向为本人专属:取消收藏、撤回意向(需确认)、"
+                    + "恢复意向(沿用原备注)即时生效。");
 
     private long currentRunId;
 
@@ -35,6 +65,31 @@ public class RecommendationPage extends Page {
 
     @Override
     protected void build() {
+        completenessValue.getStyleClass().add("kpi-value");
+        Label completenessLabel = new Label("画像完整度");
+        completenessLabel.getStyleClass().add("kpi-label");
+        VBox completenessCard = new VBox(completenessValue, completenessLabel);
+        completenessCard.getStyleClass().add("kpi-card");
+
+        directionValue.getStyleClass().add("kpi-value");
+        Label directionLabel = new Label("求职方向");
+        directionLabel.getStyleClass().add("kpi-label");
+        VBox directionCardBox = new VBox(directionValue, directionLabel);
+        directionCardBox.getStyleClass().add("kpi-card");
+
+        latestTimeValue.getStyleClass().add("kpi-value");
+        Label latestTimeLabel = new Label("最近生成时间");
+        latestTimeLabel.getStyleClass().add("kpi-label");
+        VBox latestTimeCard = new VBox(latestTimeValue, latestTimeLabel);
+        latestTimeCard.getStyleClass().add("kpi-card");
+
+        summaryHint.getStyleClass().add("muted");
+        summaryHint.setWrapText(true);
+        HBox kpiRow = new HBox(14, completenessCard, directionCardBox,
+                latestTimeCard);
+        Card summaryCard = new Card("画像与推荐摘要", kpiRow, summaryHint);
+        getChildren().add(summaryCard);
+
         generateButton.getStyleClass().add("btn-primary");
         generateButton.setOnAction(event -> generate());
         introLabel.getStyleClass().add("muted");
@@ -50,7 +105,8 @@ public class RecommendationPage extends Page {
                 Tables.column("公司", 150, r -> r.detail().companyName());
         TableColumn<Ranked, String> scoreCol =
                 Tables.centered(Tables.column("总分", 80,
-                        r -> MatchLevel.formatScore(r.detail().totalScore().doubleValue())));
+                        r -> MatchLevel.formatScore(
+                                r.detail().totalScore().doubleValue())));
         TableColumn<Ranked, String> confidenceCol =
                 Tables.centered(Tables.column("置信度", 90,
                         r -> MatchLevel.formatScore(
@@ -74,16 +130,105 @@ public class RecommendationPage extends Page {
         Card card = new Card("智能推荐", actionBar, runBanner, table, emptyLabel);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(card);
+
+        if (sessions.role() == Role.STUDENT) {
+            TableColumn<InterestItem, String> jobTitleCol = Tables.column("岗位",
+                    180, InterestItem::jobTitle);
+            TableColumn<InterestItem, String> interestCompanyCol =
+                    Tables.column("公司", 130, InterestItem::company);
+            TableColumn<InterestItem, String> cityCol = Tables.column("城市", 90,
+                    item -> UI.orDash(item.city()));
+            TableColumn<InterestItem, String> typeCol = Tables.centered(
+                    Tables.column("类型", 80, item -> item.type().label()));
+            TableColumn<InterestItem, String> statusCol = Tables.centered(
+                    Tables.column("状态", 80, item -> item.status().label()));
+            TableColumn<InterestItem, String> noteCol = Tables.column("备注", 170,
+                    item -> UI.orDash(item.note()));
+            TableColumn<InterestItem, String> createdCol =
+                    Tables.column("创建时间", 150, item -> UI.dateTime(item.createdAt()));
+            TableColumn<InterestItem, String> actionCol = Tables.column("操作", 100,
+                    RecommendationPage::actionText);
+            actionCol.setCellFactory(column ->
+                    new TableCell<InterestItem, String>() {
+                        private final Button actionButton = new Button();
+
+                        {
+                            actionButton.getStyleClass().add("link-button");
+                        }
+
+                        @Override
+                        protected void updateItem(String value, boolean empty) {
+                            super.updateItem(value, empty);
+                            if (empty || value == null) {
+                                setGraphic(null);
+                                return;
+                            }
+                            InterestItem item = getTableRow().getItem();
+                            actionButton.setText(value);
+                            actionButton.setOnAction(event -> handleAction(item));
+                            setGraphic(actionButton);
+                        }
+                    });
+            interestTable.getColumns().addAll(jobTitleCol, interestCompanyCol,
+                    cityCol, typeCol, statusCol, noteCol, createdCol, actionCol);
+            Tables.setup(interestTable, "暂无收藏与申请意向");
+            interestHint.getStyleClass().add("muted");
+            interestHint.setWrapText(true);
+            Card interestCard = new Card("我的收藏与申请意向",
+                    interestTable, interestHint);
+            VBox.setVgrow(interestCard, javafx.scene.layout.Priority.ALWAYS);
+            getChildren().add(interestCard);
+        }
     }
 
     @Override
     public void refresh() {
-        UI.db(() -> ctx.recommendationService()
-                        .latestRun(sessions.session(), nav.workingStudentId()),
-                this::fill, e -> UI.error("加载失败", e));
+        UI.db(() -> {
+            Session session = sessions.session();
+            long id = nav.workingStudentId();
+            ProfileView view = ctx.studentService().getProfileView(session, id);
+            Student student = view.student();
+            Major major = student.majorId() == null ? null
+                    : ctx.majorDao().findById(student.majorId()).orElse(null);
+            StudentProfile profile = new StudentProfile(student, major,
+                    ctx.studentSkillDao().listByStudent(id),
+                    view.projects(), view.experiences(), view.certificates(),
+                    view.preference().orElse(null));
+            double completeness = MatchEngine.profileCompleteness(profile);
+            CareerPreference preference = view.preference().orElse(null);
+            Long categoryId = preference == null ? null
+                    : preference.preferredCategoryId();
+            String direction = "未设置";
+            if (categoryId != null) {
+                direction = ctx.jobCategoryDao().findById(categoryId)
+                        .map(JobCategory::name).orElse("未设置");
+            }
+            List<RecommendationRun> runs =
+                    ctx.recommendationService().listRuns(session, id);
+            LocalDateTime latestTime = runs.isEmpty() ? null
+                    : runs.get(0).createdAt();
+            GenerationResult latest =
+                    ctx.recommendationService().latestRun(session, id);
+            List<InterestItem> interests = session.role() == Role.STUDENT
+                    ? ctx.interestService().listInterests(session, id)
+                    : List.of();
+            return new Loaded(completeness, direction, latestTime, latest,
+                    interests);
+        }, this::fill, e -> UI.error("加载失败", e));
     }
 
-    private void fill(GenerationResult latest) {
+    private void fill(Loaded loaded) {
+        completenessValue.setText(MatchLevel.formatScore(
+                loaded.completeness() * 100) + "%");
+        directionValue.setText(loaded.direction());
+        latestTimeValue.setText(loaded.latestTime() == null
+                ? "暂无" : UI.dateTime(loaded.latestTime()));
+        fillTable(loaded.latest());
+        interestTable.setItems(FXCollections.observableArrayList(
+                loaded.interests()));
+    }
+
+    private void fillTable(GenerationResult latest) {
         if (latest == null) {
             currentRunId = 0;
             runBanner.setVisible(false);
@@ -122,13 +267,66 @@ public class RecommendationPage extends Page {
             generateButton.setDisable(false);
             UI.info("生成完成", "已生成 Top-" + result.topN() + " 推荐,"
                     + "共评估 " + result.candidateCount() + " 个岗位。");
-            this.fill(result);
+            refresh();
         }, e -> {
             generateButton.setDisable(false);
             UI.error("生成失败", e);
         });
     }
 
+    // ------------------------------------------------------------ 收藏/意向操作(仅本人)
+
+    private void handleAction(InterestItem item) {
+        Session session = sessions.session();
+        long job = item.jobId();
+        if (item.type() == InterestType.FAVORITE) {
+            UI.db(() -> {
+                ctx.interestService().removeFavorite(session, job);
+                return true;
+            }, ok -> refresh(), e -> UI.error("操作失败", e));
+            return;
+        }
+        if (item.status() == InterestStatus.ACTIVE) {
+            boolean confirmed = UI.confirm("撤回申请意向",
+                    "确认撤回对「" + item.jobTitle() + "」的申请意向?"
+                            + "撤回后可在本表恢复(沿用原备注)。");
+            if (!confirmed) {
+                return;
+            }
+            UI.db(() -> {
+                ctx.interestService().withdrawIntention(session, job);
+                return true;
+            }, ok -> refresh(), e -> UI.error("操作失败", e));
+        } else {
+            String note = item.note();
+            UI.db(() -> {
+                ctx.interestService().submitIntention(session, job, note);
+                return true;
+            }, ok -> refresh(), e -> UI.error("操作失败", e));
+        }
+    }
+
+    /** 操作列按钮文案:无可用操作(已关闭)返回 null(不渲染按钮)。 */
+    private static String actionText(InterestItem item) {
+        if (item.type() == InterestType.FAVORITE) {
+            return item.status() == InterestStatus.ACTIVE ? "取消收藏" : null;
+        }
+        if (item.type() == InterestType.INTENTION) {
+            if (item.status() == InterestStatus.ACTIVE) {
+                return "撤回意向";
+            }
+            return item.status() == InterestStatus.WITHDRAWN ? "恢复意向" : null;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------ 数据
+
     private record Ranked(int rank, MatchDetail detail) {
+    }
+
+    private record Loaded(double completeness, String direction,
+                          LocalDateTime latestTime, GenerationResult latest,
+                          List<InterestItem> interests) {
     }
 }
