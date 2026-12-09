@@ -71,6 +71,11 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 - 修复(冻结文件,PM 动):Page 构造器移除 build();Navigator.swap() 在构造完成后、setPage 前调用 page.build()。全部页面经 swap() 单一入口,字段初始化器与 build() 开头赋值两种页面写法统一生效。验证:全仓 IDE 诊断 0 Error + 调用点计数探针(1 处);G3 clean compile 终判。
 - D2 登记的冻结层限制(夜间不强补,已知限制):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 8 类内安全)、管理列表无分页(客户端过滤)。
 
+### 2.6 P7 文档组前置交付(2026-12-10 深夜,已完成)
+- 交接包文档(skillmatch-handoff-20261209)环境口径三轮改写完成并经 PM 独立抽查验收:Docker 方案清零(GAP-05)、公司字样 0、附录 A 置信度 0.944(HANDOFF #1)、学习路径统一 4-6 步(#4)、技能数统一 69(#6)、Maven/JDK 便携口径按实际改写(GAP-13)、Windows 命令等价(netstat/findstr、%TEMP%、相对路径)、版本 v1.5(附录 P 变更行 + 六处版本头)。
+- 有意保留的残留:历史变更日志、HANDOFF 迁移记录行(描述"改成了什么")、种子领域数据(运维岗 Docker/Kubernetes 技能)、语言层"Java 21"表述。
+- 待 P5 决定:HANDOFF #2/#3/#5/#7;13 章报告骨架与测试数字 P4 后填。
+
 ## 3. 全员协议(P2/P4 部门必读)
 
 ### 3.1 磁盘写入损坏协议(最高优先)
