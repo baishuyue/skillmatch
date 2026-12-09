@@ -24,7 +24,7 @@ import java.util.Optional;
 
 /**
  * 证书荣誉页(E.8):证书列表 + 添加/删除。
- * 维护仅限学生本人;老师/管理员工作区双击可查看详情(只读)。
+ * 维护:学生本人或管理员代维护(服务层写审计);老师工作区双击只读查看。
  */
 public class CertificatesPage extends Page {
     private final TableView<Certificate> table = new TableView<>();
@@ -88,8 +88,9 @@ public class CertificatesPage extends Page {
         removeButton.setDisable(true);
     }
 
+    /** 证书维护:学生本人或管理员代维护;老师工作区只读。 */
     private boolean editable() {
-        return sessions.role() == Role.STUDENT;
+        return sessions.role() != Role.ADVISOR;
     }
 
     // ------------------------------------------------------------ 添加对话框
@@ -166,8 +167,9 @@ public class CertificatesPage extends Page {
         LocalDate obtained = parseDate(dateField.getText());
         String score = trimOrNull(scoreField);
         Session session = sessions.session();
+        long studentId = nav.workingStudentId();
         UI.db(() -> {
-            ctx.studentService().addCertificate(session, name, issuer,
+            ctx.studentService().addCertificate(session, studentId, name, issuer,
                     obtained, score);
             return true;
         }, ok2 -> refresh(), e -> UI.error("保存失败", e));
@@ -212,9 +214,10 @@ public class CertificatesPage extends Page {
             return;
         }
         Session session = sessions.session();
+        long studentId = nav.workingStudentId();
         long id = selected.id();
         UI.db(() -> {
-            ctx.studentService().removeCertificate(session, id);
+            ctx.studentService().removeCertificate(session, studentId, id);
             return true;
         }, ok -> refresh(), e -> UI.error("删除失败", e));
     }

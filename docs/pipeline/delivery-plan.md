@@ -1,4 +1,4 @@
-# SkillMatch 夜间交付方案(PM 计划 v1.0)
+# SkillMatch 夜间交付方案(PM 计划 v1.1)
 
 - 制定:2026-12-10 深夜,产品经理 = 主会话(Claude,全程推进)
 - 授权:用户(张豪)已授权全权自主推进 + GitHub 版本管理;夜间不向用户提问
@@ -34,10 +34,10 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 ### 2.2 待实现(部门分配)
 | 部门 | 模型 | 任务 |
 | --- | --- | --- |
-| D1 学生端 UI(Dev-1) | Sonnet | E.9 求职偏好页 PreferencePage;E.13 匹配详情页 MatchDetailPage;E.14 学习路径页 LearningPathPage;E.15 AI 助手页 AiAssistantPage;E.16 推荐历史页 HistoryPage;E.12 页底"我的收藏与申请意向"清单表(GAP-01) |
+| D1 学生端 UI(Dev-1) | Sonnet | E.9 PreferencePage;E.13 MatchDetailPage;E.14 LearningPathPage;E.15 AiAssistantPage;E.16 HistoryPage(五页占位骨架已就位,整体替换);E.12 顶部摘要卡(完整度%/求职方向/最近生成时间)+ 页底"我的收藏与申请意向"清单表(GAP-01) |
 | D2 管理端 UI(Dev-2) | Sonnet | E.17 岗位管理 JobAdminPage;E.18 字典管理 DictionaryAdminPage(技能/专业/类别 Tab);E.19 数据看板 DashboardPage;E.22 收藏与意向 InterestPage(管理员只读);用户管理 UserAdminPage |
 | D3 测试开发(Dev-3) | Sonnet | 按 11.2 全部用例写测试代码:MatchEngine 8 用例、PasswordHasher 4 用例、DAO 5 用例、AccessService 权限全矩阵(@ParameterizedTest)+ 其余权限用例(1662-1675 行)、ValidationUtils、SqlScriptRunner、AiAdviceValidator、LocalFallbackLlmClient、LlmService(测试替身)、AppConfig;集成测试(Assumptions 门控 127.0.0.1 测试库);11.4 评估脚本;附录 L 计时辅助 |
-| D0 基础设施(主会话) | — | ~~本地 MySQL 3307 实例(独立 datadir)~~ ✅ 已完成并验证(schema 22 表 + 种子字典数据在一次性库实跑通过);~~Maven Wrapper / run 脚本 / .gitignore / git init 基线提交~~ ✅;JDK 21 下载+解压(进行中);后续:mvn compile/test、docs 改写、push |
+| D0 基础设施(主会话) | — | ✅ 本地 MySQL 3307(独立 datadir;mysqlx 33060 同限回环);✅ Maven Wrapper / run 脚本 / .gitignore / git 基线;✅ JDK 21.0.13.1+2 → tools/jdk-21(java/javac 已验证);✅ JaCoCo 0.8.12 入 pom;✅ 基线 mvn compile 0 error(140 文件,2026-12-10 01:49);✅ PM fix batch(见 2.4);后续:G3/G4 统一构建、docs 改写、push |
 
 ### 2.3 已登记缺口(GAP)
 | 编号 | 缺口 | 处置 |
@@ -48,6 +48,22 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 | GAP-04 | 表格/对话框为代码构建(非 FXML 脚手架),UI 口径需文档注明 | 文档 |
 | GAP-05 | 技术设计 12.2 Docker 方案本机不可用 → 文档改写为本地独立实例(3307/独立 datadir) | D0 + 文档 |
 | GAP-06 | E.18 规格"新增分类、删除"服务层未实现(无技能分类 CRUD、无删除方法);规格自身规定被引用技能只能禁用 → 降级:分类由种子提供(8 类)、删除以"停用"替代,文档注明偏差 | D2 + 文档 |
+| GAP-07 | 岗位列表逐行取类别名的 N+1 查询风险(E.10/E.17) | D2 实现优先 join 预取;ST-12 实测记录,不硬卡 |
+| GAP-08 | 技术设计 2.46 规则 5(审计措辞)与 E.15 3955(llm_logs 口径)冲突 → 裁决:llm_logs/audit_logs 绑定真实大模型调用,本地回退不写(实现即正确,评审异议驳回) | 文档注明 |
+| GAP-09 | E.22 审计数据无 updatedAt → 显示时间用 createdAt | D2 + 文档 |
+| GAP-10 | E.19 看板筛选器无服务端参数 → 看板不做筛选,只显示总榜 | D2 + 文档(descoped) |
+| GAP-11 | E.20 审计标签(P27)不在用户管理页内展示 → 页面只做用户列表 / 状态切换 | D2 + 文档(显式不做) |
+| GAP-12 | ST-03 边界限值以 ValidationUtils 实际常量为准,与设计文档数值有差异 | D3 出真值表 + 文档 |
+
+### 2.4 PM fix batch 完成(2026-12-10 01:30-02:20,方案评审条件项闭环)
+- StudentService 9 个画像子项写方法:管理员代维护(EDIT)+ 同事务 PROFILE_MAINTENANCE 审计;老师只读;auditIfAdmin 辅助方法。
+- LearningPathService:生成 / 勾选完成 / 完结 / 归档仅学生本人(E.14 口径);老师/管理员只读。
+- Skills/Projects/Experiences/Certificates 四页 editable() 与调用接线(studentId = nav.workingStudentId())。
+- MainLayoutController:学生导航增加"数据看板"入口(E.19 匿名统计)。
+- SkillMatchApp:初始化失败 / 数据库不可达 → 可读错误画面 + 退出按钮(ST-08 启动时口径)。
+- 10 个占位页骨架(§2.2 D1/D2 范围)已建,部门整体替换内容。
+- LlmService 本地回退不写 llm_logs/audit_logs = 3955 口径正确(GAP-08)。
+- 验证:全仓 IDE 诊断 0 Error;基线 mvn compile 0 error;计数探针全绿(14 if / 9 处 EDIT 校验 / 9 处审计调用)。
 
 ## 3. 全员协议(P2/P4 部门必读)
 
@@ -73,13 +89,26 @@ D1/D2 不得修改:Navigator.java、Page.java、UI.java、Tables.java、Card.jav
 - 报告/PPT/文档不出现"公司电脑"等公司环境字样;项目不含公司数据/账号/内网地址。
 
 ### 3.5 构建与资源禁区
-- JDK 21 仍在后台下载 → 部门不得执行 mvn/javac/java;构建统一由 D0 执行。
-- 不安装系统级软件;Maven 本地仓库用项目内目录,不写系统路径。
+- JDK 21 已就位(tools/jdk-21)且基线 mvn compile 0 error → 各部门可自行构建自测:export JAVA_HOME=…/tools/jdk-21,统一 mvn -B(或 tools/maven/bin/mvn)。
+- 并行部门共用同一工作树:mvn 报错若指向他人范围的在途文件,等 2-3 分钟重跑;自己范围文件必须 0 Error。最终 G3/G4 由 D0 统一仲裁。
+- 不安装系统级软件;Maven 本地仓库用默认用户目录(已预热,走 aliyun 镜像)。
 - 数据库初始化走 SchemaInitializer/DataSeeder(应用内幂等),不直接跑外部 SQL。
 
 ### 3.6 部门自测定义(DoD per 批)
 1. 每个新文件:Grep 关键字核验 + 签名核验通过;2. IDE 诊断(如有)0 Error;
 3. 最终报告:改动文件清单、每文件验证方式、API 依赖清单、遗留疑问(不阻塞但需 PM 知晓)。
+
+### 3.7 冻结与辅助类协议(S13)
+- RadarChart、ViewLoader 加入冻结清单(与 3.3 同口径),部门不得修改。
+- 需要新辅助类:在页面/测试类内做 private static 嵌套类,不新建顶层文件;确有必要新建 → 报告中列建议,D0 裁决。
+- pom.xml、.gitignore、docs/pipeline/* 仅 D0 可改;发现缺陷走"上报 PM"通道,不直接修改。
+- 冻结文件缺陷 → 报告列"冻结文件缺陷清单",PM 统一处置。
+
+### 3.8 构建与测试硬条件(S14)
+- G3 = mvn clean compile 0 error;JAVA_HOME 统一指向 tools/jdk-21。
+- G4 = mvn test:Tests run>0、Skipped=0、Failures=0、Errors=0;禁止用 Assumption 静默跳过断言(库不可达 → 让测试失败并报告,不掩盖)。
+- G4 前提:3307 实例在线;skillmatch_test 库由测试夹具自建(建库→建表→种子),不依赖人工。
+- 覆盖率:mvn verify 生成 JaCoCo 报告;门限见 acceptance-cases.md DoD 6。
 
 ## 4. 门槛与时间线
 
@@ -87,8 +116,8 @@ D1/D2 不得修改:Navigator.java、Page.java、UI.java、Tables.java、Card.jav
 | --- | --- |
 | G1 方案评审通过 | Fable 评审中标为"阻断"的项全部消化 |
 | G2 开发完成 | D1/D2/D3 全部文件就位且自测报告齐 |
-| G3 构建绿 | mvn compile 0 error(最终仲裁;此前一切静态核验服从它) |
-| G4 测试绿 | mvn test 全绿;评估脚本达标(11.4 口径);暴力测试全部执行且有结论 |
+| G3 构建绿 | mvn clean compile 0 error(JAVA_HOME=tools/jdk-21;最终仲裁;此前一切静态核验服从它) |
+| G4 测试绿 | mvn test 全绿(Tests run>0、Skipped=0、Failures=Errors=0);EV-01 出基线数字(11.4 口径);暴力测试全部执行且有结论;JaCoCo 报告生成 |
 | G5 PM 验收 | acceptance-cases.md AC/ST 逐条核销或缺陷登记 |
 | G6 验收评审通过 | Opus 评审:无阻断项 |
 | G7 交付就绪 | 文档改写完成、截图齐(可自动部分)、git push 或本地提交齐备 |

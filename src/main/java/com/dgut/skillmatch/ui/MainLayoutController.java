@@ -17,8 +17,8 @@ import java.util.Map;
  * 内容区(由 Navigator 切换)。
  *
  * <p>导航结构(E.21):
- * 学生:首页 / 能力画像(基本信息/技能/项目/实习/证书/求职偏好)/ 岗位库 /
- * 智能推荐 / 推荐历史 / 学习路径 / AI 助手;
+ * 学生:首页 / 数据看板(匿名统计,E.19)/ 能力画像(基本信息/技能/项目/实习/证书/求职偏好)/
+ * 岗位库 / 智能推荐 / 推荐历史 / 学习路径 / AI 助手;
  * 老师:数据看板 / 岗位库,进入学生后为「学生工作区」(同学生数据组,只读);
  * 管理员:数据看板 / 岗位库 / 岗位管理 / 技能与专业管理 / 用户管理 / 收藏与意向,
  * 学生工作区可代维护(横幅「测试模式」)。
@@ -88,6 +88,7 @@ public class MainLayoutController {
             addGroup("学生数据");
         } else if (role == Role.STUDENT) {
             addNav("home", "首页", nav::home);
+            addNav("dashboard", "数据看板", nav::dashboard);
             addGroup("能力画像");
         } else if (role == Role.ADVISOR) {
             addNav("dashboard", "数据看板", nav::dashboard);

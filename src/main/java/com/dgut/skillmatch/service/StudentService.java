@@ -176,13 +176,29 @@ public class StudentService {
         });
     }
 
+    /** 管理员代维护子项(技能/项目/实习/证书/偏好)时同事务写审计;本人维护不写。 */
+    private void auditIfAdmin(java.sql.Connection conn, Session session,
+                               long studentId, String action) throws java.sql.SQLException {
+        if (session.role() != Role.ADMIN) {
+            return;
+        }
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("operator", session.username());
+        detail.put("operatorRole", "ADMIN");
+        detail.put("studentId", studentId);
+        detail.put("action", action);
+        auditLogDao.insert(conn, session.userId(), "PROFILE_MAINTENANCE",
+                "student", studentId, JsonUtils.toJson(detail));
+    }
+
     // ------------------------------------------------------------ 技能
 
-    public void upsertSkill(Session session, long skillId, int level, String evidence) {
-        access.requireRole(session, Role.STUDENT);
+    public void upsertSkill(Session session, long studentId, long skillId,
+                            int level, String evidence) {
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
         ValidationUtils.requireLevel(level);
         ValidationUtils.requireMaxLength(evidence, "技能佐证", 200);
-        Student own = ownStudent(session);
         Skill skill = skillDao.findById(skillId).orElse(null);
         if (skill == null) {
             throw new ValidationException("技能不存在");
@@ -191,46 +207,48 @@ public class StudentService {
             throw new ValidationException("该技能已停用,不能添加");
         }
         tx.inTransaction(conn -> {
-            studentSkillDao.upsert(conn, own.id(), skillId, level,
+            studentSkillDao.upsert(conn, studentId, skillId, level,
                     evidence == null ? null : evidence.trim());
+            auditIfAdmin(conn, session, studentId, "UPSERT_SKILL");
             return null;
         });
     }
 
-    public void removeSkill(Session session, long skillId) {
-        access.requireRole(session, Role.STUDENT);
-        Student own = ownStudent(session);
+    public void removeSkill(Session session, long studentId, long skillId) {
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
         tx.inTransaction(conn -> {
-            studentSkillDao.delete(conn, own.id(), skillId);
+            studentSkillDao.delete(conn, studentId, skillId);
+            auditIfAdmin(conn, session, studentId, "REMOVE_SKILL");
             return null;
         });
     }
 
     // ------------------------------------------------------------ 项目
 
-    public void saveProject(Session session, Long id, String name, String role,
-                            String techStack, String description,
+    public void saveProject(Session session, long studentId, Long id, String name,
+                            String role, String techStack, String description,
                             LocalDate start, LocalDate end, String url) {
-        access.requireRole(session, Role.STUDENT);
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
         ValidationUtils.requireLength(name, "项目名称", 2, 50);
         ValidationUtils.requireMaxLength(role, "担任角色", 30);
         ValidationUtils.requireMaxLength(techStack, "技术栈", 200);
         ValidationUtils.requireMaxLength(description, "项目描述", 500);
         ValidationUtils.requireMaxLength(url, "项目链接", 200);
         validateDateRange(start, end);
-        Student own = ownStudent(session);
         tx.inTransaction(conn -> {
             String startText = start == null ? null : start.toString();
             String endText = end == null ? null : end.toString();
             if (id == null) {
-                projectDao.insert(conn, own.id(), name.trim(),
+                projectDao.insert(conn, studentId, name.trim(),
                         role == null ? null : role.trim(),
                         techStack == null ? null : techStack.trim(),
                         description == null ? null : description.trim(),
                         startText, endText,
                         url == null ? null : url.trim());
             } else {
-                requireOwnProject(own.id(), id);
+                requireOwnProject(studentId, id);
                 projectDao.update(conn, id, name.trim(),
                         role == null ? null : role.trim(),
                         techStack == null ? null : techStack.trim(),
@@ -238,101 +256,109 @@ public class StudentService {
                         startText, endText,
                         url == null ? null : url.trim());
             }
+            auditIfAdmin(conn, session, studentId, "SAVE_PROJECT");
             return null;
         });
     }
 
-    public void deleteProject(Session session, long id) {
-        access.requireRole(session, Role.STUDENT);
-        Student own = ownStudent(session);
-        requireOwnProject(own.id(), id);
+    public void deleteProject(Session session, long studentId, long id) {
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
+        requireOwnProject(studentId, id);
         tx.inTransaction(conn -> {
             projectDao.delete(conn, id);
+            auditIfAdmin(conn, session, studentId, "DELETE_PROJECT");
             return null;
         });
     }
 
     // ------------------------------------------------------------ 实习
 
-    public void saveExperience(Session session, Long id, String company, String position,
-                               LocalDate start, LocalDate end, String description) {
-        access.requireRole(session, Role.STUDENT);
+    public void saveExperience(Session session, long studentId, Long id, String company,
+                               String position, LocalDate start, LocalDate end,
+                               String description) {
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
         ValidationUtils.requireLength(company, "公司名称", 2, 50);
         ValidationUtils.requireLength(position, "岗位名称", 2, 50);
         ValidationUtils.requireMaxLength(description, "工作内容", 500);
         validateDateRange(start, end);
-        Student own = ownStudent(session);
         tx.inTransaction(conn -> {
             String startText = start == null ? null : start.toString();
             String endText = end == null ? null : end.toString();
             if (id == null) {
-                experienceDao.insert(conn, own.id(), company.trim(), position.trim(),
+                experienceDao.insert(conn, studentId, company.trim(), position.trim(),
                         description == null ? null : description.trim(), startText, endText);
             } else {
-                requireOwnExperience(own.id(), id);
+                requireOwnExperience(studentId, id);
                 experienceDao.update(conn, id, company.trim(), position.trim(),
                         description == null ? null : description.trim(), startText, endText);
             }
+            auditIfAdmin(conn, session, studentId, "SAVE_EXPERIENCE");
             return null;
         });
     }
 
-    public void deleteExperience(Session session, long id) {
-        access.requireRole(session, Role.STUDENT);
-        Student own = ownStudent(session);
-        requireOwnExperience(own.id(), id);
+    public void deleteExperience(Session session, long studentId, long id) {
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
+        requireOwnExperience(studentId, id);
         tx.inTransaction(conn -> {
             experienceDao.delete(conn, id);
+            auditIfAdmin(conn, session, studentId, "DELETE_EXPERIENCE");
             return null;
         });
     }
 
     // ------------------------------------------------------------ 证书
 
-    public void addCertificate(Session session, String name, String issuer,
+    public void addCertificate(Session session, long studentId, String name, String issuer,
                                 LocalDate obtained, String score) {
-        access.requireRole(session, Role.STUDENT);
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
         ValidationUtils.requireLength(name, "证书名称", 2, 50);
         ValidationUtils.requireLength(issuer, "颁发机构", 2, 50);
         ValidationUtils.requireMaxLength(score, "成绩", 30);
-        Student own = ownStudent(session);
         tx.inTransaction(conn -> {
-            certificateDao.insert(conn, own.id(), name.trim(), issuer.trim(),
+            certificateDao.insert(conn, studentId, name.trim(), issuer.trim(),
                     obtained == null ? null : obtained.toString(),
                     score == null ? null : score.trim());
+            auditIfAdmin(conn, session, studentId, "ADD_CERTIFICATE");
             return null;
         });
     }
 
-    public void removeCertificate(Session session, long id) {
-        access.requireRole(session, Role.STUDENT);
-        Student own = ownStudent(session);
-        requireOwnCertificate(own.id(), id);
+    public void removeCertificate(Session session, long studentId, long id) {
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
+        requireOwnCertificate(studentId, id);
         tx.inTransaction(conn -> {
             certificateDao.delete(conn, id);
+            auditIfAdmin(conn, session, studentId, "REMOVE_CERTIFICATE");
             return null;
         });
     }
 
     // ------------------------------------------------------------ 求职偏好
 
-    public void savePreference(Session session, Long preferredCategoryId, String preferredCity,
-                                Integer salaryMin, Integer salaryMax,
-                                EmploymentType employmentType, RemotePreference remotePreference,
-                                String notes) {
-        access.requireRole(session, Role.STUDENT);
+    public void savePreference(Session session, long studentId, Long preferredCategoryId,
+                                String preferredCity, Integer salaryMin, Integer salaryMax,
+                                EmploymentType employmentType,
+                                RemotePreference remotePreference, String notes) {
+        access.requireRole(session, Role.STUDENT, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
         ValidationUtils.requireSalaryRange(salaryMin, salaryMax);
         ValidationUtils.requireMaxLength(preferredCity, "期望城市", 20);
         ValidationUtils.requireMaxLength(notes, "备注", 200);
-        Student own = ownStudent(session);
         tx.inTransaction(conn -> {
-            careerPreferenceDao.upsert(conn, new CareerPreference(own.id(),
+            careerPreferenceDao.upsert(conn, new CareerPreference(studentId,
                     preferredCategoryId,
                     preferredCity == null ? null : preferredCity.trim(),
                     salaryMin, salaryMax,
                     employmentType == null ? EmploymentType.BOTH : employmentType,
                     remotePreference == null ? RemotePreference.ANY : remotePreference,
                     notes == null ? null : notes.trim()));
+            auditIfAdmin(conn, session, studentId, "SAVE_PREFERENCE");
             return null;
         });
     }

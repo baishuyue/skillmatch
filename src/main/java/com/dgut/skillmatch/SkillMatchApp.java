@@ -24,9 +24,16 @@ import javafx.stage.Stage;
 public class SkillMatchApp extends Application {
     private AppContext ctx;
 
+    private RuntimeException initError;
+
     @Override
     public void init() {
-        ctx = AppContext.create();
+        try {
+            ctx = AppContext.create();
+        } catch (RuntimeException e) {
+            // 初始化失败(如配置缺失):留到 start() 展示可读错误,不静默崩溃
+            initError = e;
+        }
     }
 
     @Override
@@ -34,6 +41,11 @@ public class SkillMatchApp extends Application {
         stage.setTitle("SkillMatch 学生能力画像与人岗智能匹配平台");
         stage.setMinWidth(960);
         stage.setMinHeight(640);
+
+        if (initError != null) {
+            showFatal(stage, "应用初始化失败", "配置加载异常:" + UI.text(initError));
+            return;
+        }
 
         VBox splash = new VBox(14);
         splash.getStyleClass().add("splash");
@@ -64,26 +76,32 @@ public class SkillMatchApp extends Application {
             ctx.setNavigator(navigator);
             navigator.showLogin();
         });
-        init.setOnFailed(event -> {
-            Label failTitle = new Label("数据库连接失败");
-            failTitle.getStyleClass().add("h1");
-            Label failText = new Label(UI.text(init.getException())
-                    + "\n\n请确认本机 MySQL(127.0.0.1:3307)已启动,"
-                    + "以及 .env 中的连接配置是否正确。");
-            failText.getStyleClass().add("muted");
-            failText.setWrapText(true);
-            Button close = new Button("退出");
-            close.getStyleClass().add("btn-primary");
-            close.setOnAction(e -> stage.close());
-            VBox box = new VBox(14, failTitle, failText, close);
-            box.getStyleClass().add("splash");
-            box.setAlignment(Pos.CENTER);
-            box.setPrefWidth(420);
-            ((StackPane) scene.getRoot()).getChildren().setAll(box);
-        });
+        init.setOnFailed(event -> showFatal(stage, "数据库连接失败",
+                UI.text(init.getException())
+                        + "\n\n请确认本机 MySQL(127.0.0.1:3307)已启动,"
+                        + "以及 .env 中的连接配置是否正确。"));
         Thread thread = new Thread(init, "schema-init");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /** 致命错误画面(ST-08 启动时):标题 + 原因 + 指引 + 退出按钮。 */
+    private void showFatal(Stage stage, String title, String message) {
+        Label failTitle = new Label(title);
+        failTitle.getStyleClass().add("h1");
+        Label failText = new Label(message);
+        failText.getStyleClass().add("muted");
+        failText.setWrapText(true);
+        Button close = new Button("退出");
+        close.getStyleClass().add("btn-primary");
+        close.setOnAction(e -> stage.close());
+        VBox box = new VBox(14, failTitle, failText, close);
+        box.getStyleClass().add("splash");
+        box.setAlignment(Pos.CENTER);
+        box.setPrefWidth(420);
+        Scene scene = new Scene(new StackPane(box), 520, 380);
+        scene.getStylesheets().add(cssUrl());
+        stage.setScene(scene);
     }
 
     @Override

@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 学习路径服务(E.10):
+ * 学习路径服务(E.14):
  * 从最近一次推荐运行的匹配差距(gaps)生成 4-6 步学习路径 ——
  * 差距技能不足 4 个时补巩固步骤(交接包「已知问题 #4」修复);
  * 无差距技能时全部生成巩固路径。
@@ -75,7 +75,8 @@ public class LearningPathService {
      * 步骤顺序:差距技能(按权重)→ 巩固步骤,4-6 步。
      */
     public PathView generateFromLatest(Session session, long studentId, long jobId) {
-        access.requireRole(session, Role.STUDENT, Role.ADVISOR, Role.ADMIN);
+        // E.14:生成学习路径只对学生本人开放(老师/管理员只读查看)
+        access.requireRole(session, Role.STUDENT);
         access.checkStudentAccess(session, studentId, AccessLevel.GENERATE);
         if (pathDao.hasActivePath(studentId)) {
             throw new BusinessException("BIZ-005", "已有进行中的学习路径");
@@ -211,11 +212,12 @@ public class LearningPathService {
         return new PathView(path, pathDao.listItems(pathId));
     }
 
-    // ------------------------------------------------------------ 进度维护(EDIT:本人或管理员)
+    // ------------------------------------------------------------ 进度维护(E.14:仅学生本人)
 
     /** 勾选/取消完成某一步。 */
     public void markItemDone(Session session, long itemId, boolean done) {
-        access.requireLogin(session);
+        // E.14:进度勾选只对学生本人开放
+        access.requireRole(session, Role.STUDENT);
         LearningPathItem item = pathDao.findItemById(itemId).orElse(null);
         if (item == null) {
             throw new ValidationException("学习路径条目不存在");
@@ -233,7 +235,8 @@ public class LearningPathService {
 
     /** 完成路径(ACTIVE → COMPLETED)。 */
     public void completePath(Session session, long pathId) {
-        access.requireLogin(session);
+        // E.14:完结路径只对学生本人开放
+        access.requireRole(session, Role.STUDENT);
         LearningPath path = pathDao.findById(pathId).orElse(null);
         if (path == null) {
             throw new ValidationException("学习路径不存在");
@@ -250,7 +253,8 @@ public class LearningPathService {
 
     /** 归档路径(→ ARCHIVED,腾出 ACTIVE 位置)。 */
     public void archivePath(Session session, long pathId) {
-        access.requireLogin(session);
+        // E.14:归档只对学生本人开放
+        access.requireRole(session, Role.STUDENT);
         LearningPath path = pathDao.findById(pathId).orElse(null);
         if (path == null) {
             throw new ValidationException("学习路径不存在");

@@ -151,9 +151,10 @@ cmd_start() {
   fi
   echo "启动独立实例(127.0.0.1:$PORT,数据目录 $(cygpath -w "$DATA" 2>/dev/null || echo "$DATA"))…"
   mkdir -p "$DATA"
+  # --mysqlx-bind-address:X 协议(33060)同样只听回环,满足"一切监听 127.0.0.1"红线
   nohup "$MYSQLD" --no-defaults \
     --datadir="$DATA_DOS" \
-    --port="$PORT" --bind-address=127.0.0.1 \
+    --port="$PORT" --bind-address=127.0.0.1 --mysqlx-bind-address=127.0.0.1 \
     --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci \
     --console >"$LOG" 2>&1 &
   wait_port
@@ -164,6 +165,15 @@ cmd_stop() {
   load_env
   ROOT_PW="${SKILLMATCH_DB_ROOT_PASSWORD:?}"
   "$MYSQLADMIN" --no-defaults -h 127.0.0.1 -P "$PORT" -u root -p"$ROOT_PW" shutdown
+  # Windows 下 shutdown 返回后文件锁可能尚未释放(实测 <1s),
+  # 立即重启会因 ibdata1 不可写而中止 → 等待 mysqld 进程完全退出
+  local i
+  for i in $(seq 1 15); do
+    if ! tasklist //FI "IMAGENAME eq mysqld.exe" 2>/dev/null | grep -qi mysqld; then
+      break
+    fi
+    sleep 1
+  done
   echo "已停止"
 }
 

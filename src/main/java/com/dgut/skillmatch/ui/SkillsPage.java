@@ -29,8 +29,8 @@ import java.util.Set;
 
 /**
  * 技能画像页(E.5):技能表格 + 雷达图 + 维护。
- * 只有学生本人能增删改(服务层 requireRole STUDENT),
- * 老师工作区与管理员工作区只读(隐藏工具栏)。
+ * 学生本人可增删改;管理员代维护(服务层写审计);
+ * 老师工作区只读(隐藏工具栏)。
  */
 public class SkillsPage extends Page {
     private final TableView<SkillProficiency> table = new TableView<>();
@@ -129,9 +129,9 @@ public class SkillsPage extends Page {
         chartBox.getChildren().setAll(new RadarChart(300, labels, values));
     }
 
-    /** 技能维护仅限学生本人(老师/管理员工作区只读)。 */
+    /** 技能维护:学生本人或管理员代维护;老师工作区只读。 */
     private boolean editable() {
-        return sessions.role() == Role.STUDENT;
+        return sessions.role() != Role.ADVISOR;
     }
 
     // ------------------------------------------------------------ 添加 / 修改
@@ -248,8 +248,10 @@ public class SkillsPage extends Page {
         String raw = evidenceArea.getText();
         String evidence = raw == null || raw.isBlank() ? null : raw.trim();
         Session session = sessions.session();
+        long studentId = nav.workingStudentId();
         UI.db(() -> {
-            ctx.studentService().upsertSkill(session, skillId, level, evidence);
+            ctx.studentService().upsertSkill(session, studentId, skillId,
+                    level, evidence);
             return true;
         }, ok2 -> refresh(), e -> UI.error("保存失败", e));
     }
@@ -267,9 +269,10 @@ public class SkillsPage extends Page {
             return;
         }
         Session session = sessions.session();
+        long studentId = nav.workingStudentId();
         long skillId = selected.skillId();
         UI.db(() -> {
-            ctx.studentService().removeSkill(session, skillId);
+            ctx.studentService().removeSkill(session, studentId, skillId);
             return true;
         }, ok -> refresh(), e -> UI.error("移除失败", e));
     }

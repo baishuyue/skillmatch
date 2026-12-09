@@ -27,7 +27,7 @@ import java.util.Optional;
 
 /**
  * 项目经历页(E.6):项目列表 + 新增/编辑/删除。
- * 维护仅限学生本人;老师/管理员工作区双击可查看详情(只读)。
+ * 维护:学生本人或管理员代维护(服务层写审计);老师工作区双击只读查看。
  */
 public class ProjectsPage extends Page {
     private final TableView<Project> table = new TableView<>();
@@ -109,8 +109,9 @@ public class ProjectsPage extends Page {
         removeButton.setDisable(true);
     }
 
+    /** 项目维护:学生本人或管理员代维护;老师工作区只读。 */
     private boolean editable() {
-        return sessions.role() == Role.STUDENT;
+        return sessions.role() != Role.ADVISOR;
     }
 
     // ------------------------------------------------------------ 对话框
@@ -219,9 +220,10 @@ public class ProjectsPage extends Page {
             String url = trimOrNull(urlField);
             String description = trimOrNull(descArea);
             Session session = sessions.session();
+            long studentId = nav.workingStudentId();
             Long id = edit ? existing.id() : null;
             UI.db(() -> {
-                ctx.studentService().saveProject(session, id, name, role,
+                ctx.studentService().saveProject(session, studentId, id, name, role,
                         techStack, description, start, end, url);
                 return true;
             }, ok2 -> refresh(), e -> UI.error("保存失败", e));
@@ -266,9 +268,10 @@ public class ProjectsPage extends Page {
             return;
         }
         Session session = sessions.session();
+        long studentId = nav.workingStudentId();
         long id = selected.id();
         UI.db(() -> {
-            ctx.studentService().deleteProject(session, id);
+            ctx.studentService().deleteProject(session, studentId, id);
             return true;
         }, ok -> refresh(), e -> UI.error("删除失败", e));
     }

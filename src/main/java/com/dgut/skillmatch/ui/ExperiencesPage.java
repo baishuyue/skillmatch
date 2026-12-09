@@ -25,7 +25,7 @@ import java.util.Optional;
 
 /**
  * 实习经历页(E.7):实习列表 + 新增/编辑/删除。
- * 维护仅限学生本人;老师/管理员工作区双击可查看详情(只读)。
+ * 维护:学生本人或管理员代维护(服务层写审计);老师工作区双击只读查看。
  */
 public class ExperiencesPage extends Page {
     private final TableView<Experience> table = new TableView<>();
@@ -104,8 +104,9 @@ public class ExperiencesPage extends Page {
         removeButton.setDisable(true);
     }
 
+    /** 实习维护:学生本人或管理员代维护;老师工作区只读。 */
     private boolean editable() {
-        return sessions.role() == Role.STUDENT;
+        return sessions.role() != Role.ADVISOR;
     }
 
     // ------------------------------------------------------------ 对话框
@@ -231,10 +232,11 @@ public class ExperiencesPage extends Page {
         LocalDate end = parseDate(endField.getText());
         String description = trimOrNull(descArea);
         Session session = sessions.session();
+        long studentId = nav.workingStudentId();
         Long id = edit ? existing.id() : null;
         UI.db(() -> {
-            ctx.studentService().saveExperience(session, id, company, position,
-                    start, end, description);
+            ctx.studentService().saveExperience(session, studentId, id, company,
+                    position, start, end, description);
             return true;
         }, ok2 -> refresh(), e -> UI.error("保存失败", e));
     }
@@ -253,9 +255,10 @@ public class ExperiencesPage extends Page {
             return;
         }
         Session session = sessions.session();
+        long studentId = nav.workingStudentId();
         long id = selected.id();
         UI.db(() -> {
-            ctx.studentService().deleteExperience(session, id);
+            ctx.studentService().deleteExperience(session, studentId, id);
             return true;
         }, ok -> refresh(), e -> UI.error("删除失败", e));
     }
