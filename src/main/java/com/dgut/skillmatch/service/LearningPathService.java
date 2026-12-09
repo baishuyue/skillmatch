@@ -159,7 +159,7 @@ public class LearningPathService {
                 pathDao.insertItem(conn, pathId, step.skillId(), step.resourceId(),
                         i + 1, step.estimatedHours());
             }
-            return pathDao.findById(pathId)
+            return pathDao.findById(conn, pathId)
                     .orElseThrow(() -> new ValidationException("学习路径生成失败"));
         });
         return new PathView(path, pathDao.listItems(path.id()));

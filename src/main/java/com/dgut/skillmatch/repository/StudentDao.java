@@ -187,12 +187,13 @@ public class StudentDao {
 
     private static Student map(ResultSet rs) throws SQLException {
         int graduationYear = rs.getInt("graduation_year");
+        boolean graduationYearNull = rs.wasNull();
         return new Student(rs.getLong("id"), rs.getLong("user_id"),
                 rs.getString("student_no"), rs.getString("name"),
                 (Long) rs.getObject("major_id", Long.class),
                 rs.getString("grade"),
                 EducationLevel.valueOf(rs.getString("education_level")),
-                rs.wasNull() ? null : graduationYear,
+                graduationYearNull ? null : graduationYear,
                 rs.getString("bio"),
                 rs.getInt("share_with_advisor") == 1);
     }

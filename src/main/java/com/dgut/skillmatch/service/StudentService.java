@@ -288,11 +288,11 @@ public class StudentService {
             String endText = end == null ? null : end.toString();
             if (id == null) {
                 experienceDao.insert(conn, studentId, company.trim(), position.trim(),
-                        description == null ? null : description.trim(), startText, endText);
+                        startText, endText, description == null ? null : description.trim());
             } else {
                 requireOwnExperience(studentId, id);
                 experienceDao.update(conn, id, company.trim(), position.trim(),
-                        description == null ? null : description.trim(), startText, endText);
+                        startText, endText, description == null ? null : description.trim());
             }
             auditIfAdmin(conn, session, studentId, "SAVE_EXPERIENCE");
             return null;

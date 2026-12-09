@@ -63,6 +63,18 @@ public class LearningPathDao {
         });
     }
 
+    /** 事务内按同一连接读回:findById(long) 走连接池新连接,读不到未提交行(BUG-002 修复)。 */
+    public Optional<LearningPath> findById(Connection conn, long id) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT id, student_id, target_job_id, title, status, created_at "
+                        + "FROM learning_paths WHERE id = ?")) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.<LearningPath>empty();
+            }
+        }
+    }
+
     /** 路径条目(含技能与资源名,展示用)。 */
     public List<LearningPathItem> listItems(long pathId) {
         return connectionManager.withConn(conn -> {
