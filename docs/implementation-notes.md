@@ -23,12 +23,12 @@
 ## 4. 修复清单
 ### 4.1 交接包 HANDOFF.md 七项已知设计问题的处置
 1. 附录 A 置信度示例算错(应 0.944)→ 文档层面修正,不涉代码
-2. D.10 TransactionManager 把业务异常包成 DataAccessException → ⏳ 逐项核对后填(P5)
-3. 种子数据与演示脚本不一致 → ⏳
-4. 学习路径步数前后矛盾 → 实现按 4-6 步口径(AC-18),⏳ 文档同步
+2. D.10 TransactionManager 把业务异常包成 DataAccessException → 已修正:catch(BusinessException) 先回滚再原样上抛(含 AUTH/VAL 子类);SQLException 包装 DataAccessException(DB-001);RuntimeException 回滚后上抛;javadoc 已注明(2026-12-10 代码核验)
+3. 种子数据与演示脚本不一致(附录 C 与 G)→ 已解决:种子与 C.7 逐项一致(4 名学生技能画像 / 授权开关 / 偏好映射,静态核验);演示数字以实测为准——张三 Top-1=J01 Java 后端 总分 91.3(设计稿 G.2"总分 86"系估算)、李四 J03 83.2、王五 J01 52.0、赵六 J04 81.2;报告与演示脚本用实测数字
+4. 学习路径步数前后矛盾 → 实现按 4-6 步口径(MIN_STEPS=4,差距不足补巩固步骤;AC-18);报告骨架已按同口径
 5. Precision@5 目标不可达 → EV-01 口径改"出基线数字 + 关键词基线对比,不硬卡阈值"(v1.1 已定)
-6. 技能实际 69 个(文档按 70)→ 以库内实际为准,⏳ 文档同步
-7. J04 Pandas 不在技能表 → 种子里无,⏳ 处置待核
+6. 技能实际 69 个(文档按 70)→ 库内实际 69(种子 / 字典 / 报告口径一致)
+7. J04 Pandas 不在技能表 → 已修正:69 技能种子含 Pandas(DataSeeder),J04 必需技能可满足(演示学生赵六 Pandas 3)
 
 ### 4.2 编码期修复(骨架落地时)
 - 服务层 5 处权限条件笔误(`!=` 判定反转:AccessService / JobInterestService / JobService)
@@ -46,7 +46,9 @@
 - 修复:Page 构造器移除 build();Navigator.swap() 在构造完成后、setPage 前调用 page.build()。全部页面经 swap() 单一入口,两种页面写法统一生效;全仓 IDE 诊断 0 Error,G3 终判。
 
 ### 4.5 D1/D2/D3 部门产出
-⏳(P4 后填:页面与测试的新增修复明细)
+- D3 修复批(commit fbd54f9):BUG-001 StudentService.saveExperience 实参错位、BUG-002 LearningPathService.generateFromLatest 事务内回读未提交行、wasNull StudentDao graduation_year NULL 误读 0——三处修复的回归测试:P4 ServiceFixRegressionTest 用例 1-3/5、LearningPathGenerationTest 用例 1-3(修复前无测试覆盖,见 qa-report §3)
+- D2 上报的冻结层限制已登记(§5 末段);页面装配 / 接线修复见 §4.2-4.4
+- 既有 182 用例基线(11.2 全用例 + Assumption 门控集成)构成回归底盘;P4 在其上新增 40 例(见 §6)
 
 ## 5. 偏差登记(与设计 v1.4)
 完整登记见 delivery-plan.md §2.3(GAP-01..12);实现侧汇总:
@@ -65,15 +67,20 @@
 | GAP-11 | E.20 审计标签不在用户管理页内展示(显式不做) |
 | GAP-12 | 边界限值以 ValidationUtils 实际常量为准(真值表见测试报告;与文档数值差异已登记) |
 | GAP-13 | 设计文档 Maven 隔离方案(项目内 .m2)→ 实际用 tools/maven + 用户默认 ~/.m2(aliyun 镜像),文档已按实际口径改写 |
-| GAP-14 | 核心 Service(service 包)行覆盖 53.5% 未达 60% 门限 → P4 QA 补测 JobService(14.5%)/ LearningPathService(47.3%)/ AuthService(44.8%)闭合(推荐算法 MatchEngine 95.9% 已达标) |
+| GAP-14 | 核心 Service(service 包)行覆盖门限 ≥60% → P4 补测闭合:53.5%→74.8%(938 行);JobService / AuthService / UserService 100%、LearningPathService 79.8%;DashboardService / DictionaryService 0%(聚合口径达标,看板/字典 UI 走明早人工);推荐算法 MatchEngine 95.9% ≥80% 达标 |
+| GAP-15 | QA-DEF-004(低危,交付后改进):savePreference / createJob 传不存在的类别 / 技能 id → 外键违规包装 DataAccessException("系统繁忙")而非 VAL 友好文案(upsertSkill 有前置校验,此两处无);无脏数据、事务回滚安全、UI 下拉框约束下不可达;维持现状不改主码(发布候选冻结),交付后补前置存在性校验 |
 
 另有 D2 上报的冻结层限制(已知限制,夜间不强补):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 8 类内安全)、管理列表无分页(客户端过滤)。
 
-## 6. 测试与验收结果
-- mvn -B clean verify(2026-12-10 凌晨,BUG-001/002/wasNull 修复后):Tests run 182,F=0 / E=0 / Skipped=0 → G3、G4 通过
-- EV-01 基线(11.4 口径):4 名演示学生 × 10 个 PUBLISHED 岗位;引擎人均 P@3=0.333、P@5=0.200、MRR=1.000,关键词基线持平
-- JaCoCo(行覆盖):推荐算法 MatchEngine 95.9%(≥80% 达标);service 包 53.5% < 60% → GAP-14,P4 QA 补测中
-- AC/ST 核销表、ST-01..12 暴力测试结果、ValidationUtils 真值表:⏳ P4/P5 后补
+## 6. 测试与验收结果(P4 终判 + P5 核销,2026-12-10)
+- mvn -B verify:Tests run: 222(基线 182 + P4 新增 40),Failures: 0,Errors: 0,Skipped: 0,BUILD SUCCESS(约 7.4s);PM 独立复核同口径全绿(主码 / 既有测试 / pom 零改动,经 git status 核实)→ G3 / G4 通过,DoD-1 / 2 / 6 达成
+- P4 新增 40 用例:JobServiceCrudLifecycleTest(10)/ AuthServiceCoverageTest(6)/ LearningPathGenerationTest(5)/ ServiceFixRegressionTest(7)/ BrutalInputIntegrationTest(7)/ JobListVolumeTest(5);判定与证据:docs/pipeline/qa-report.md
+- ST-01..12:11 项 PASS(ST-06 按 GAP-02 已知限制口径:连错 5 次后正确口令仍可登);ST-08 服务层自动化,启动错误画面 / 断连回调 UI 部分明早人工(逐项判定表 qa-report §2)
+- AC 核销(P5):服务层自动化 = AC-01..AC-16、AC-18..AC-20、AC-23..AC-25(P4 全绿佐证);AC-21 字典管理服务层未自动化(DictionaryService 0%,PM 核销时更正 QA §7 表述)→ 明早人工走查;AC-22 看板 UI 明早人工;AC-17 页底清单 UI(GAP-01 页内实现)明早人工;各 AC 的界面表现随 MK 截图项明早人工
+- BUG-001 / BUG-002 / wasNull 回归:qa-report §3(修复前无测试覆盖,现已补)
+- JaCoCo(行覆盖):MatchEngine 95.9%(≥80% 达标);service 包 74.8%(938 行,≥60% 达标,GAP-14 闭合)
+- EV-01 稳定性:复跑持平 P@3=0.333 / P@5=0.200 / MRR=1.000,Top-3 明细无漂移(确定性可复现);演示实测数字:张三 Top-1=J01 总分 91.3、李四 J03 83.2、王五 J01 52.0、赵六 J04 81.2(设计稿 G.2"总分 86"系估算,以实测为准)
+- ValidationUtils 真值表:ValidationUtilsTest 66 例 + BrutalInputIntegrationTest 1-2(14 字段 maxLength 逐项)
 
 ## 7. 截图清单(11.3 手工验收项)
 ⏳(P7 后填)

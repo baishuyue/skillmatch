@@ -89,6 +89,13 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 - 修复:run.sh/run.bat 改为优先 tools/maven(用户默认 ~/.m2,本机已预热),无 tools 时回退 mvnw;删 MAVEN_USER_HOME 与 repo.local 参数;README 七处对齐(环境表 / 测试命令 / 目录树 / FAQ);git rm docker-compose.yml;setup-db.sh / sync-sql.sh / db/init / resources 头注释去 Docker 表述(sync 重跑后 git diff 仅头行变化,零语义漂移);skillmatch/.m2 残留删除(.gitignore 已覆盖)。
 - 验证:bash -n 三脚本全过;run.bat 补回缺失检测块。
 
+### 2.9 P4 执行与 P5 产品经理验收(2026-12-10 凌晨/清晨,已完成)
+- **P4 测试部门(深夜批,Sonnet 子代理,169 次工具调用)**:新增 6 测试类 40 用例(JobServiceCrudLifecycleTest 10 / AuthServiceCoverageTest 6 / LearningPathGenerationTest 5 / ServiceFixRegressionTest 7 / BrutalInputIntegrationTest 7 / JobListVolumeTest 5),两轮夹具自修(8 处:正则与清理通配冲突、@BeforeAll BIZ-002 拦截改 raw SQL、跨学生用例走 AUTH-005/VAL 路径、ACTIVE 路径清场、绝对改相对计数、1 字公司名内联)后 mvn verify 222 全绿;报告 docs/pipeline/qa-report.md(ST 判定表 / 缺陷登记 / 夹具红线自查)。零主码改动、零 git 操作。
+- **覆盖率(GAP-14 闭合)**:service 包 53.5%→74.8%(JobService / AuthService / UserService 100%、LearningPathService 79.8%;DashboardService 74 行 / DictionaryService 86 行 0%,聚合口径达标);MatchEngine 95.9% ≥80% 达标。
+- **QA-DEF 判定**:001..003 撤回(javap 字节码反汇编证伪——本机显示层丢 `!`/`!=` 否定词致"条件反转"误报,与 §3.1 落盘损坏协议同族;教训入 qa-report §5);004 维持(低危:外键违规包装"系统繁忙"而非 VAL 文案)。
+- **P5 PM 验收(05:22)**:①mvn verify PM 独立复跑 222 全绿(F=0/E=0/Skipped=0),jacoco.csv 亲自聚合 74.8%;git status 核实主码/既有测试/pom 零改动;②QA 报告逐项对照,发现并更正一处夸大——AC-21 字典管理服务层实际未自动化(DictionaryService 全库零测试引用),AC-21 归明早人工走查;③QA-DEF-004 裁定:维持现状登记 GAP-15 交付后改进(错误路径回滚安全/无脏数据/UI 下拉框约束下不可达/发布候选冻结纪律);④HANDOFF #2/#3/#5/#7 终判入 implementation-notes §4.1(#3 动态闭合:张三引擎 Top-1=J01 总分 91.3,设计稿 G.2"86"系估算);⑤MK 表 42 项状态更新(27 行更正、41/42 复核通过);AC 核销表入 implementation-notes §6。
+- **结论**:DoD-1/2/3/6 达成;DoD-4/5(AC/ST/MK 核销)随本记录 + qa-report.md + acceptance-cases §D 完成;G5 终判留 P6 评审后。剩余人工项:11 张界面截图 / 11.3 走查 / ST-08 UI 部分(见 §6 晨间清单)。
+
 ## 3. 全员协议(P2/P4 部门必读)
 
 ### 3.1 磁盘写入损坏协议(最高优先)

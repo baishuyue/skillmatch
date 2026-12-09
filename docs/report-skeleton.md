@@ -43,7 +43,7 @@
 4. 大模型增强:AI 求职助手;降级链路(本地建议,结果标注 fallback);隐私护栏(AiAdviceValidator:姓名 / 学号 / 手机号 / 邮箱不入 prompt;llm_logs 不记 prompt 原文)
 5. 界面设计:代码构建 JavaFX(非 FXML 脚手架,GAP-04 已登记);19 个主功能页面(登录 / 注册另计);Navigator 全路由
 6. 关键代码说明:事务内同连接回读(BUG-002 修复示例)、管理员代维护同事务审计(PROFILE_MAINTENANCE)、权限矩阵拦截(AccessService)
-7. 测试方案:⏳FINAL 例 JUnit 5(单元 + 集成 + 暴力,数据库不可达即失败不静默跳过);EV-01 评估;JaCoCo 覆盖率(MatchEngine 95.9% / service 包 ⏳FINAL)
+7. 测试方案:222 例 JUnit 5(单元 + 集成 + 暴力,数据库不可达即失败不静默跳过);EV-01 评估;JaCoCo 覆盖率(MatchEngine 95.9% / service 包 74.8%)
 8. 部署方案:本机独立实例(tcp 3307 / mysqlx 33060,独立数据目录);run 脚本;配置只从 .env / 环境变量读
 
 填数点:表 22、技能 69、测试总数与覆盖率见 §数字速查包。
@@ -91,9 +91,10 @@
 
 - 数据库:22 张表;69 个技能(8 类分类);演示学生 4 名、演示岗位 13 个(10 PUBLISHED 入评估,2 DRAFT / 1 ARCHIVED 不入);演示账号 6 个(admin / advisor / student01..04,口令为交付演示内容)
 - 界面:19 个主功能页面(登录 / 注册另计)
-- 测试:⏳FINAL 例全绿(Failures=Errors=0、Skipped=0;基线 182,P4 QA 补测后以终值为准)
-- 覆盖率(行覆盖):推荐算法 MatchEngine 95.9%(≥80% 达标);service 包 ⏳FINAL(基线 53.5%,GAP-14 补测中);非 UI 业务码 64.4%
+- 测试:222 例全绿(Failures=Errors=0、Skipped=0;基线 182 + P4 QA 补测 40)
+- 覆盖率(行覆盖):推荐算法 MatchEngine 95.9%(≥80% 达标);service 包 74.8%(≥60% 达标,GAP-14 已闭合);非 UI 业务码 64.4%
 - EV-01:4 名演示学生 × 10 个 PUBLISHED 岗位;引擎人均 P@3=0.333、P@5=0.200、MRR=1.000;关键词基线持平(口径 v1.1:出基线数字 + 基线对比,不硬卡阈值)
+- 演示实测 Top-1(报告/演示脚本统一用):张三 J01 Java 后端 总分 91.3 / 李四 J03 前端 83.2 / 王五 J01 52.0(低匹配)/ 赵六 J04 数据分析 81.2;设计稿 G.2"总分 86"系估算,以实测为准(2026-12-10 P5 定稿)
 - 修复与偏差:HANDOFF 七项已知问题处置 + 编码期权限笔误 5 处 + Page/NPE 构造时序修复 + BUG-001/002/wasNull 主码缺陷修复(implementation-notes §4);偏差登记 GAP-01..14(implementation-notes §5)
 
 ## 注意事项
