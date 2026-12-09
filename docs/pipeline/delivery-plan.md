@@ -3,7 +3,7 @@
 - 制定:2026-12-10 深夜,产品经理 = 主会话(Claude,全程推进)
 - 授权:用户(张豪)已授权全权自主推进 + GitHub 版本管理;夜间不向用户提问
 - 硬期限:2026-12-28 23:59;今晚目标:把 G1→G7 中可自动化的部分全部走完
-- 权威依据:`skillmatch-handoff-20261209/docs/technical-design.md`(v1.4,下称"技术设计")。
+- 权威依据:`skillmatch-handoff-20261209/docs/technical-design.md`(v1.6,下称"技术设计")。
   本文件与其冲突时,以技术设计为准,并立即向 PM 报告冲突。
 
 ## 1. 角色与流程(标准交付)
@@ -47,7 +47,7 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 | GAP-03 | MatchDetail 无每维分值字段 → 五维用 explanationJson 文字行呈现 | D1 + 文档注明 |
 | GAP-04 | 表格/对话框为代码构建(非 FXML 脚手架),UI 口径需文档注明 | 文档 |
 | GAP-05 | 技术设计 12.2 Docker 方案本机不可用 → 文档改写为本地独立实例(3307/独立 datadir) | D0 + 文档 |
-| GAP-06 | E.18 规格"新增分类、删除"服务层未实现(无技能分类 CRUD、无删除方法);规格自身规定被引用技能只能禁用 → 降级:分类由种子提供(8 类)、删除以"停用"替代,文档注明偏差 | D2 + 文档 |
+| GAP-06 | E.18 规格"新增分类、删除"服务层未实现(无技能分类 CRUD、无删除方法);规格自身规定被引用技能只能禁用 → 降级:分类由种子提供(技能分类 11 类)、删除以"停用"替代,文档注明偏差 | D2 + 文档 |
 | GAP-07 | 岗位列表逐行取类别名的 N+1 查询风险(E.10/E.17) | D2 实现优先 join 预取;ST-12 实测记录,不硬卡 |
 | GAP-08 | 技术设计 2.46 规则 5(审计措辞)与 E.15 3955(llm_logs 口径)冲突 → 裁决:llm_logs/audit_logs 绑定真实大模型调用,本地回退不写(实现即正确,评审异议驳回) | 文档注明 |
 | GAP-09 | E.22 审计数据无 updatedAt → 显示时间用 createdAt | D2 + 文档 |
@@ -69,10 +69,10 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 ### 2.5 冻结文件缺陷处置(D2 上报,PM 修复,2026-12-10 深夜)
 - 运行时阻断缺陷:Page 构造器调用 build(),而多数页面在字段初始化器里创建控件(如 SkillsPage 的 TableView/Button)——按 JLS 12.5,超类构造器先于子类字段初始化器执行,build() 先跑、控件字段仍为 null → 每次页面导航必发 NPE(编译期不可见,D2 用独立测试类证实)。
 - 修复(冻结文件,PM 动):Page 构造器移除 build();Navigator.swap() 在构造完成后、setPage 前调用 page.build()。全部页面经 swap() 单一入口,字段初始化器与 build() 开头赋值两种页面写法统一生效。验证:全仓 IDE 诊断 0 Error + 调用点计数探针(1 处);G3 clean compile 终判。
-- D2 登记的冻结层限制(夜间不强补,已知限制):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 8 类内安全)、管理列表无分页(客户端过滤)。
+- D2 登记的冻结层限制(夜间不强补,已知限制):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 11 类内安全)、管理列表无分页(客户端过滤)。
 
 ### 2.6 P7 文档组前置交付(2026-12-10 深夜,已完成)
-- 交接包文档(skillmatch-handoff-20261209)环境口径三轮改写完成并经 PM 独立抽查验收:Docker 方案清零(GAP-05)、公司字样 0、附录 A 置信度 0.944(HANDOFF #1)、学习路径统一 4-6 步(#4)、技能数统一 69(#6)、Maven/JDK 便携口径按实际改写(GAP-13)、Windows 命令等价(netstat/findstr、%TEMP%、相对路径)、版本 v1.5(附录 P 变更行 + 六处版本头)。
+- 交接包文档(skillmatch-handoff-20261209)环境口径三轮改写完成并经 PM 独立抽查验收:Docker 方案清零(GAP-05)、公司字样 0、附录 A 置信度 0.944(HANDOFF #1)、学习路径统一 4-6 步(#4;P6 复核:实现实为固定 4 步,GAP-16 登记)、技能数统一 69(#6;P6 复核:方向反了,库内实际 70,v1.6 已统一回 70)、Maven/JDK 便携口径按实际改写(GAP-13)、Windows 命令等价(netstat/findstr、%TEMP%、相对路径)、版本 v1.5(附录 P 变更行 + 六处版本头)。
 - 有意保留的残留:历史变更日志、HANDOFF 迁移记录行(描述"改成了什么")、种子领域数据(运维岗 Docker/Kubernetes 技能)、语言层"Java 21"表述。
 - 待 P5 决定:HANDOFF #2/#3/#5/#7;13 章报告骨架与测试数字 P4 后填。
 
@@ -94,7 +94,17 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 - **覆盖率(GAP-14 闭合)**:service 包 53.5%→74.8%(JobService / AuthService / UserService 100%、LearningPathService 79.8%;DashboardService 74 行 / DictionaryService 86 行 0%,聚合口径达标);MatchEngine 95.9% ≥80% 达标。
 - **QA-DEF 判定**:001..003 撤回(javap 字节码反汇编证伪——本机显示层丢 `!`/`!=` 否定词致"条件反转"误报,与 §3.1 落盘损坏协议同族;教训入 qa-report §5);004 维持(低危:外键违规包装"系统繁忙"而非 VAL 文案)。
 - **P5 PM 验收(05:22)**:①mvn verify PM 独立复跑 222 全绿(F=0/E=0/Skipped=0),jacoco.csv 亲自聚合 74.8%;git status 核实主码/既有测试/pom 零改动;②QA 报告逐项对照,发现并更正一处夸大——AC-21 字典管理服务层实际未自动化(DictionaryService 全库零测试引用),AC-21 归明早人工走查;③QA-DEF-004 裁定:维持现状登记 GAP-15 交付后改进(错误路径回滚安全/无脏数据/UI 下拉框约束下不可达/发布候选冻结纪律);④HANDOFF #2/#3/#5/#7 终判入 implementation-notes §4.1(#3 动态闭合:张三引擎 Top-1=J01 总分 91.3,设计稿 G.2"86"系估算);⑤MK 表 42 项状态更新(27 行更正、41/42 复核通过);AC 核销表入 implementation-notes §6。
-- **结论**:DoD-1/2/3/6 达成;DoD-4/5(AC/ST/MK 核销)随本记录 + qa-report.md + acceptance-cases §D 完成;G5 终判留 P6 评审后。剩余人工项:11 张界面截图 / 11.3 走查 / ST-08 UI 部分(见 §6 晨间清单)。
+- **结论**:DoD-1/2/3/6 达成;DoD-4/5(AC/ST/MK 核销)随本记录 + qa-report.md + acceptance-cases §D 完成;G5 终判留 P6 评审后。剩余人工项:12 张界面截图(P6 复核更正:第 27 项改纯截图后为 12 条)/ 11.3 走查 / ST-08 UI 部分(见 §6 晨间清单)。
+
+### 2.10 P6 验收评审与 P7 冒烟上线验证(2026-12-10 早晨,已完成)
+- **P6 验收评审(T1-T7 七项,报告 docs/pipeline/acceptance-review.md)**:结论**有保留通过、0 阻塞、9 条保留项**。PM 处置:保留项 ①②③⑤(文档口径)与 ④("公司电脑"2 处)由 P7 文档 fix batch 12-11 前闭合(已完成);⑥ R1 首启与 19 页走查 → 冒烟 PM 已做(见下),走查留用户;⑦ R5 打包 git archive 口径 12-11 定;⑧ R6 推送/R8 可见性 12-12 前用户;⑨ 过程偏差两处 PM 裁决——qa-report 截图计数 11→12 已同步修正;P6 实际运行模型 glm-5.4[1m] 而非计划表 Opus,PM 裁定不重跑(证据链完整、逐项可复核、0 阻塞,重跑无增量信息),是否按字面重跑留用户早晨裁决(§6 第 0 项)。
+- **P7 冒烟(R1 前半,PM 执行,2026-12-10 清晨)**:`bash run.sh` 三次真机启动,三连发现并修复三处 P0 启动缺陷(222 测试全绿掩盖——ui 包 0% 覆盖 + DbFixture 自建 URL 编码参数正确,未暴露 app.properties 默认值错误):
+  1. app.properties 默认 db.url `characterEncoding=utf8mb4`——Connector/J 该参数只接受 Java 编码名,连接池初始化即抛 Unsupported character encoding 'utf8mb4',AppContext.create() 失败,**应用此前从未能真实启动**。已改 UTF-8;设计 12.4/J.6 两处示例同源缺陷同步勘误(v1.7)。
+  2. SkillMatchApp.showFatal 缺 stage.show()——致命错误窗不可见、应用无限挂死(违 11.4/ST-08 可读错误口径)。已补。
+  3. login/main-layout/register 三 FXML 均缺 `<?import javafx.geometry.Insets?>`——FXMLLoader 默认导入不含 javafx.geometry 包,`<Insets>` 抛 LoadException "Insets is not a valid type"(login.fxml:10),应用卡在 splash。三文件已补导入(设计文档无 FXML 导入块,纯实现侧问题)。
+  - 诊断证据链(BUG-1):jstack×2(launcher 停在 launchApplication1:849 post-start await、error 标志 false)+ javap 字节码行号映射 + Win32 EnumWindows(不可见空窗 GlassWndClass)+ 冻结文件外 SmokeProbe 探针打出完整 HikariPool 失败栈。
+  - 复验全绿:SmokeProbe 三段 CREATE_OK/SCHEMA_INIT_OK/SHUTDOWN_OK → mvn verify **222 全绿(F=0/E=0/S=0,jacoco ASCII 变通)** → 开发库 22 表与 P6 基线一致(6 用户/13 岗位含 10 PUBLISHED/70 技能/11 技能分类/10 岗位类别/10 专业)→ 第三次启动**窗口可见**(Win32 枚举 pid=172828,1215×817)→ 窗口截图 + 图像识别确认**登录页正常渲染**(SkillMatch 标题/账号登录/账号密码框/登录按钮,无错误信息)。R1 冒烟半程终判通过;19 页人工走查与 12 张截图留用户(§6 第 1 项)。应用进程已清理(TaskStop + Stop-Process,mysqld 77112 未触碰)。
+  - 处置口径:三处均属阻断上线的 P0,按用户"直到产品完成上线"指令,PM 授权解冻发布候选修复;改动文件清单见 §6 第 0 项,供用户复核。
 
 ## 3. 全员协议(P2/P4 部门必读)
 
@@ -117,7 +127,7 @@ D1/D2 不得修改:Navigator.java、Page.java、UI.java、Tables.java、Card.jav
 - 密码/API Key 只进 .env/.env.example(占位);不入源码、不入 git;.env 已在 .gitignore。
 - 一切监听 127.0.0.1;不启动/停止/修改 MySQL80、wampmysqld64 等系统服务;项目 MySQL 用独立 datadir 实例(3307)。
 - 演示数据全虚构;LLM 输入永不包含 姓名/学号/手机号/邮箱(AiAdviceValidator 兜底);llm_logs 不记 prompt 原文。
-- 报告/PPT/文档不出现"公司电脑"等公司环境字样;项目不含公司数据/账号/内网地址。
+- 报告/PPT/文档不出现任何真实公司环境字样(本项目全程在个人笔记本环境开发);项目不含公司数据/账号/内网地址。
 
 ### 3.5 构建与资源禁区
 - JDK 21 已就位(tools/jdk-21)且基线 mvn compile 0 error → 各部门可自行构建自测:export JAVA_HOME=…/tools/jdk-21,统一 mvn -B(或 tools/maven/bin/mvn)。
@@ -159,6 +169,31 @@ D1/D2 不得修改:Navigator.java、Page.java、UI.java、Tables.java、Card.jav
 见 acceptance-cases.md。AC/ST/EV/MK 编号在 P4/P5/P6 阶段统一引用。
 
 ## 6. 早晨复核清单(留给用户)
-- 11.3 手工清单中需人工执行的项(界面观感、演示流畅度、截图确认)
-- GitHub 推送凭据:若夜间无 gh 认证,仓库已完成本地提交,早晨一条命令即可推送
-- 报告/PPT 骨架是否符合预期(13 章结构)
+
+### 0. 昨夜改动复核(PM 已做,请过目)
+- **P7 冒烟发现并修复三处 P0 启动缺陷**(按"直到产品完成上线"指令授权解冻发布候选;详见 §2.10):app.properties 编码参数 utf8mb4→UTF-8、SkillMatchApp.showFatal 补 stage.show()、login/main-layout/register 三 FXML 补 `<?import javafx.geometry.Insets?>`。修复后 222 测试复跑全绿、应用实测启动、登录页图像确认正常渲染。改动文件:app.properties、SkillMatchApp.java、3 个 FXML。
+- 设计文档 v1.7 勘误(12.4/J.6 两处 db.url 示例 utf8mb4→UTF-8)+ HANDOFF.md 已知问题 #8 + implementation-notes §4.1-#8。
+- **P6 过程偏差裁决**:P6 评审子代理实际运行于 glm-5.4[1m] 而非计划表 Opus;PM 已裁定不重跑(0 阻塞、逐项可复核)。不同意可要求重跑。
+
+### 1. 界面走查与截图(R1 后半 + R4,12-15 前)
+1. 确认 3307 在线:`scripts/setup-db.sh status`(未跑则 `start`)
+2. `cd skillmatch && bash run.sh`
+3. 用 admin / advisor / student01..04 登录走查 19 页(演示口令见 implementation-notes §3);发现缺陷报回 PM
+4. 截 12 张界面截图(清单见 implementation-notes §7);mvn verify 截图带 `-Djacoco.destFile/-Djacoco.dataFile=<纯 ASCII 路径>` 变通参数
+
+### 2. 报告/PPT(R3,组员)
+骨架已就位(13 章 docs/report-skeleton.md);12-14 前第一至三章、12-20 前全文+PPT 初稿、12-24 前定稿导 PDF。
+
+### 3. git 推送与仓库可见性(R6/R8,12-12 前)
+本地提交已齐(P7 提交在 main);gh 未安装则提供凭据,一条命令:`git remote add origin <你的 GitHub 私有仓库 URL> && git push -u origin main`。建议私有仓库(delivery-plan.md:4 含真实姓名);并裁决 docs/pipeline 是否进源码包。
+
+### 4. 源码打包(R5,12-24 执行)
+`git archive -o ../SkillMatch-src.zip HEAD`——只含 git 跟踪文件,自动排除 .env 与 target/;上传前(12-27)复核压缩包内无 .env。
+
+### 5. 向老师确认提交规格(R7,12-13 前;同步组长)
+是否每人一套、两人学号姓名如何组合、是否要演示视频(要则预留 2 天,12-22 前录完)、报告页数与学期信息。
+
+### 6. 其他注意
+- 报告不得出现"总覆盖 ≥80%"(口径:推荐算法 ≥80%、核心 Service ≥60%);报告/PPT 环境一律写个人笔记本;学习路径按"固定 4 步"口径写。
+- `'skillmatch'@'%'` 通配账号,交付后收紧为本机账号。
+- run.sh 从 git archive 解出无执行位,用 `bash run.sh` 启动(README FAQ 已注明)。

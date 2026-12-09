@@ -102,6 +102,7 @@ public class SkillMatchApp extends Application {
         Scene scene = new Scene(new StackPane(box), 520, 380);
         scene.getStylesheets().add(cssUrl());
         stage.setScene(scene);
+        stage.show();
     }
 
     @Override
