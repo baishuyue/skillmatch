@@ -1,0 +1,98 @@
+# SkillMatch 学生能力画像与人岗智能匹配平台
+
+《Java 程序设计》期末作业 —— 学生能力画像与人岗智能匹配平台。
+技术栈:Java 21 + JavaFX 21(UI)+ MySQL 8.4(JDBC + HikariCP 连接池)+ Maven(Wrapper)。
+
+## 功能概览
+
+- 三种角色:学生、就业指导老师、管理员;权限矩阵见技术设计 2.2/2.4/11.2。
+- 学生:能力画像(技能雷达/项目/实习/证书)、求职偏好、岗位浏览、智能推荐(五维匹配算法)、匹配详情、学习路径、AI 求职助手(本地降级)。
+- 老师:数据看板 + 已授权学生的画像/推荐/学习路径/AI 辅导(全部走授权与审计)。
+- 管理员:数据看板、岗位管理、技能/专业/类别字典管理、用户管理、收藏与意向(只读)。
+
+## 环境要求(不安装系统软件)
+
+| 组件 | 要求 | 说明 |
+| --- | --- | --- |
+| JDK | 21(Adoptium 便携版即可) | `tools/jdk-21`(项目外目录),由 run 脚本自动引用 |
+| Maven | 由 Maven Wrapper 自动获取(3.9.9) | 无需系统安装 Maven;依赖仓库隔离在项目内 `.m2/`,不写用户主目录 |
+| MySQL | 本机已有的 MySQL 8.x 二进制(不装新) | 用 `scripts/setup-db.sh` 起独立实例,只监听 `127.0.0.1:3307`,不碰系统服务(如 MySQL80)与其 3306 端口、不碰它们的数据 |
+| 网络 | 首次构建需要访问 Maven Central | 之后可离线 |
+
+> 若本机装有 Docker 且倾向容器方案,可用根目录 `docker-compose.yml`(`mysql:8.4`,`127.0.0.1:3307→3306`)替代本地方案,二选一。
+
+## 快速开始
+
+```bash
+# 1) 配置口令(随机生成两个口令填入;详见 .env.example 注释)
+cp .env.example .env
+
+# 2) 启动本地独立 MySQL 实例(首次自动建数据目录+建库+建账号,实例保持运行)
+scripts/setup-db.sh init        # 幂等;Windows Git Bash 执行
+
+# 3) 启动应用(首次启动时应用内 SchemaInitializer/DataSeeder 自动建表与种子数据)
+./run.sh                         # Windows 下也可双击/执行 run.bat
+
+# 4) 用演示账号登录(见下表)
+
+# 5) 用完停止数据库
+scripts/setup-db.sh stop         # 下次用 scripts/setup-db.sh start 再启动
+```
+
+数据库实际数据目录:项目路径为纯 ASCII 时在 `../tools/mysql-data/`;项目路径含中文(如本仓库所在目录含“测试”二字)时自动放在用户主目录 `~/skillmatch-mysql-data/`(MySQL 在 Windows 按 ANSI 代码页解析路径,中文项目路径会截断导致实例无法启动,故移到纯 ASCII 路径)。清理时删除对应目录即可。
+
+### 演示账号(DataSeeder 生成,口令仅用于本机种子数据)
+
+| 账号 | 口令 | 角色 |
+| --- | --- | --- |
+| `admin` | `Admin@123` | 管理员 |
+| `advisor` | `Advisor@123` | 就业指导老师 |
+| `student01` … `student04` | `Student@123` | 学生 |
+
+## 运行测试
+
+```bash
+./mvnw test
+```
+
+- 单元测试无需数据库;集成测试连 `127.0.0.1:3307` 的 `skillmatch_test` 测试库(由 `db/init/03-test-db.sql` 创建);
+- 集成测试用 JUnit Assumption 门控:测试库不可达时自动跳过(标记 skipped),不算失败;
+- 3307 实例在跑时(`scripts/setup-db.sh status` 可查)集成测试全量执行。
+
+## 目录结构(节选)
+
+```text
+skillmatch/
+├── pom.xml                 # Java 21 / JavaFX 21 / JUnit 5 / HikariCP / Jackson
+├── mvnw / mvnw.cmd / .mvn/ # Maven Wrapper(distributionUrl 固定 Maven Central)
+├── run.sh / run.bat        # 读 .env → 设 JAVA_HOME/MAVEN_USER_HOME → javafx:run
+├── scripts/
+│   ├── setup-db.sh         # 本地独立 MySQL 实例(init/start/stop/status)
+│   └── sync-sql.sh         # db/schema.sql+seed.sql → db/init/ 与 resources/sql/
+├── db/                     # schema.sql / seed.sql / init/(01-03)
+├── docker-compose.yml      # 备选容器方案
+├── .env.example            # 环境变量样例(真实 .env 不提交)
+└── src/
+    ├── main/java/com/dgut/skillmatch/   # config/database/exception/model/
+    │                                     # repository(DAO)/service/recommendation/
+    │                                     # llm/ui/util 分层
+    ├── main/resources/     # fxml/ css/ sql/ app.properties
+    └── test/java           # 11.2 全部用例(单元 + Assumption 门控集成)
+```
+
+## 配置说明
+
+- `src/main/resources/app.properties` 只放非敏感配置;数据库口令、LLM Key 只从环境变量读取(`${ENV:默认值}` 展开由 `AppConfig` 实现);
+- `.env` 由 run 脚本在当前进程读取(`set -a; . ./.env; set +a` / `run.bat` 的 for 循环),不写 shell 配置文件、不进命令行参数;
+- LLM 默认关闭(`SKILLMATCH_LLM_ENABLED=false`),AI 助手自动使用本地降级建议;开启需自行配置 OpenAI 兼容接口的 Key,Key 只放 `.env`。
+
+## 常见问题
+
+- **端口冲突**:`netstat -an | grep 3307` 查占用;本项目实例固定 `127.0.0.1:3307`,系统 MySQL 的 3306 不受影响;
+- **首次启动慢**:Maven 第一次下载依赖到项目内 `.m2/repository`(约几十 MB),之后离线可用;
+- **中文路径报错**:MySQL 数据目录已自动放主目录,若仍异常参考上文"数据目录"说明;
+- **忘记 root 口令**:删除数据目录后 `scripts/setup-db.sh init` 重建(数据目录内只有本项目数据)。
+
+## 安全与合规说明
+
+所有演示数据为虚构数据;口令与 API Key 只存于本机 `.env`(不入库);一切服务只监听回环地址;LLM 输入不含个人身份信息(姓名/学号/手机号/邮箱),`llm_logs` 不记录提示词原文。
