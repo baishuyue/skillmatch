@@ -1,0 +1,538 @@
+/*
+ * SkillMatch 全局样式(第 9 章视觉规范 9.1)
+ * 色板:主 #1F4E79 / 强调 #2F80ED / 背景 #F5F7FA / 成功 #27AE60
+ *       警告 #F2C94C / 错误 #EB5757 / 文字主 #1F2D3D / 次级 #7B8794
+ * 字体:Microsoft YaHei 14px;卡片圆角 10px;表格斑马纹。
+ */
+
+/* ------------------------------------------------------------ 基础 */
+.root {
+    -fx-font-family: "Microsoft YaHei";
+    -fx-font-size: 14px;
+    -fx-text-fill: #1F2D3D;
+    -fx-background-color: #F5F7FA;
+}
+
+/* ------------------------------------------------------------ 主布局 */
+.main {
+    -fx-background-color: #F5F7FA;
+}
+
+.top-bar {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #E3E8EF transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-alignment: center-left;
+}
+
+.brand {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F4E79;
+}
+
+.page-title {
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F2D3D;
+}
+
+.user-chip {
+    -fx-text-fill: #5A6572;
+}
+
+.mode-banner {
+    -fx-background-color: #FFF4E5;
+    -fx-text-fill: #8A6D3B;
+    -fx-background-radius: 999;
+    -fx-padding: 4 12 4 12;
+}
+
+.nav {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent #E3E8EF transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-pref-width: 196;
+}
+
+.nav-group {
+    -fx-text-fill: #9AA5B1;
+    -fx-font-size: 12px;
+    -fx-padding: 12 8 4 12;
+}
+
+.nav-item {
+    -fx-background-color: transparent;
+    -fx-background-radius: 8;
+    -fx-text-fill: #43505E;
+    -fx-alignment: CENTER-LEFT;
+    -fx-padding: 7 14 7 14;
+    -fx-max-width: Infinity;
+    -fx-cursor: hand;
+}
+
+.nav-item:hover {
+    -fx-background-color: #EDF2FA;
+}
+
+.nav-item:selected {
+    -fx-background-color: #1F4E79;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-insets: 0;
+}
+
+.content {
+    -fx-background-color: transparent;
+}
+
+.page-scroll,
+.page-scroll .viewport,
+.page-scroll .corner {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.page {
+    -fx-background-color: transparent;
+    -fx-padding: 16 24 24 24;
+    -fx-spacing: 14;
+}
+
+/* ------------------------------------------------------------ 卡片与文本 */
+.card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-padding: 16;
+    -fx-border-color: #E3E8EF;
+    -fx-border-radius: 10;
+    -fx-spacing: 10;
+}
+
+.card-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F2D3D;
+}
+
+.h1 {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F2D3D;
+}
+
+.muted {
+    -fx-text-fill: #7B8794;
+}
+
+.small {
+    -fx-font-size: 12px;
+}
+
+.error-text {
+    -fx-text-fill: #C0392B;
+    -fx-wrap-text: true;
+}
+
+.banner-info {
+    -fx-background-color: #E8F1FD;
+    -fx-text-fill: #1F4E79;
+    -fx-background-radius: 8;
+    -fx-padding: 8 14 8 14;
+    -fx-wrap-text: true;
+}
+
+.banner-warn {
+    -fx-background-color: #FFF6E0;
+    -fx-text-fill: #8A6D3B;
+    -fx-background-radius: 8;
+    -fx-padding: 8 14 8 14;
+    -fx-wrap-text: true;
+}
+
+.empty {
+    -fx-alignment: center;
+    -fx-spacing: 10;
+    -fx-padding: 48 16 48 16;
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-border-color: dashed #C4CFDB;
+    -fx-border-radius: 10;
+}
+
+/* ------------------------------------------------------------ 按钮 */
+.btn-primary {
+    -fx-background-color: #2F80ED;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-radius: 8;
+    -fx-padding: 7 18 7 18;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.btn-primary:hover {
+    -fx-background-color: #1F6FD6;
+}
+
+.btn-primary:pressed {
+    -fx-background-color: #185BBB;
+}
+
+.btn-primary:disabled {
+    -fx-background-color: #B7CDF7;
+    -fx-text-fill: #EEF3FA;
+}
+
+.btn-ghost {
+    -fx-background-color: transparent;
+    -fx-border-color: #C4CFDB;
+    -fx-border-radius: 8;
+    -fx-text-fill: #43505E;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.btn-ghost:hover {
+    -fx-background-color: #EDF2FA;
+}
+
+.btn-danger {
+    -fx-background-color: #EB5757;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-radius: 8;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.btn-danger:hover {
+    -fx-background-color: #DC4A4A;
+}
+
+.btn-warn {
+    -fx-background-color: #F2C94C;
+    -fx-text-fill: #3B2F00;
+    -fx-background-radius: 8;
+    -fx-padding: 6 14 6 14;
+    -fx-cursor: hand;
+}
+
+.btn-sm {
+    -fx-padding: 3 10 3 10;
+    -fx-font-size: 12px;
+}
+
+.link-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #2F80ED;
+    -fx-padding: 0 4 0 0;
+    -fx-cursor: hand;
+}
+
+/* ------------------------------------------------------------ 表单 */
+.form-grid {
+    -fx-hgap: 12;
+    -fx-vgap: 12;
+    -fx-alignment: center-left;
+}
+
+.form-label {
+    -fx-text-fill: #43505E;
+}
+
+.field {
+    -fx-background-radius: 8;
+    -fx-border-color: #C4CFDB;
+    -fx-border-radius: 8;
+    -fx-padding: 6 10 6 10;
+}
+
+.field:focused {
+    -fx-border-color: #2F80ED;
+}
+
+.form-error {
+    -fx-border-color: #EB5757;
+}
+
+/* ------------------------------------------------------------ 表格 */
+.table {
+    -fx-border-color: #E3E8EF;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-background-color: #FFFFFF;
+}
+
+.table .column-header-background {
+    -fx-background-color: #EEF2F8;
+    -fx-background-radius: 10 10 0 0;
+    -fx-border-color: transparent transparent #E3E8EF transparent;
+}
+
+.table .column-header .label {
+    -fx-font-weight: bold;
+    -fx-text-fill: #43505E;
+}
+
+.table .table-row-cell {
+    -fx-cell-size: 40;
+    -fx-background-color: #FFFFFF;
+}
+
+.table .table-row-cell:odd {
+    -fx-background-color: #FAFBFD;
+}
+
+.table .table-row-cell:selected {
+    -fx-background-color: #E8F1FD;
+}
+
+.table .table-row-cell:selected .text {
+    -fx-fill: #1F2D3D;
+}
+
+.table .table-view {
+    -fx-border-color: transparent;
+}
+
+.table .placeholder .label {
+    -fx-text-fill: #9AA5B1;
+}
+
+/* ------------------------------------------------------------ 徽标与标签 */
+.match-badge {
+    -fx-padding: 3 10 3 10;
+    -fx-background-radius: 999;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+}
+
+.match-high {
+    -fx-background-color: #E6F7EE;
+    -fx-text-fill: #1E8E4E;
+}
+
+.match-good {
+    -fx-background-color: #E8F1FD;
+    -fx-text-fill: #1F6FD6;
+}
+
+.match-medium {
+    -fx-background-color: #FFF6E0;
+    -fx-text-fill: #9A7B00;
+}
+
+.match-low {
+    -fx-background-color: #FDEBEB;
+    -fx-text-fill: #C0392B;
+}
+
+.tag {
+    -fx-background-color: #EDF2FA;
+    -fx-text-fill: #1F4E79;
+    -fx-background-radius: 999;
+    -fx-padding: 2 10 2 10;
+    -fx-font-size: 12px;
+}
+
+.fallback-badge {
+    -fx-background-color: #FFF6E0;
+    -fx-text-fill: #8A6D3B;
+    -fx-background-radius: 999;
+    -fx-padding: 2 10 2 10;
+    -fx-font-size: 12px;
+}
+
+/* ------------------------------------------------------------ KPI 与图表 */
+.kpi-grid {
+    -fx-spacing: 14;
+    -fx-padding: 0;
+}
+
+.kpi-card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-border-color: #E3E8EF;
+    -fx-border-radius: 10;
+    -fx-padding: 16;
+    -fx-spacing: 4;
+    -fx-pref-width: 200;
+    -fx-min-width: 150;
+    -fx-alignment: center-left;
+}
+
+.kpi-value {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F4E79;
+}
+
+.kpi-label {
+    -fx-text-fill: #7B8794;
+}
+
+.bar-track {
+    -fx-background-color: #EEF2F8;
+    -fx-background-radius: 6;
+    -fx-pref-height: 10;
+    -fx-max-height: 10;
+    -fx-min-width: 80;
+}
+
+.bar-track .track {
+    -fx-background-color: #EEF2F8;
+    -fx-background-radius: 6;
+    -fx-background-insets: 0;
+}
+
+.bar-track .bar {
+    -fx-background-color: #2F80ED;
+    -fx-background-radius: 6;
+    -fx-background-insets: 0;
+    -fx-pref-width: 8;
+}
+
+.bar-fill-blue {
+    -fx-background-color: #2F80ED;
+}
+
+.bar-fill-green {
+    -fx-background-color: #27AE60;
+}
+
+.bar-fill-orange {
+    -fx-background-color: #F2A20C;
+}
+
+.bar-fill-purple {
+    -fx-background-color: #9B51E0;
+}
+
+.bar-fill-teal {
+    -fx-background-color: #00A8A8;
+}
+
+/* 分数条容器(5 维拆解) */
+.score-row {
+    -fx-spacing: 10;
+    -fx-alignment: center-left;
+}
+
+.score-row .label {
+    -fx-text-fill: #43505E;
+}
+
+/* ------------------------------------------------------------ 登录/注册 */
+.auth-root {
+    -fx-background-color: #F5F7FA;
+}
+
+.auth-card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 14;
+    -fx-padding: 26 28 26 28;
+    -fx-effect: dropshadow(gaussian, rgba(31, 78, 121, 0.14), 20, 0.08, 0, 8);
+    -fx-alignment: center-left;
+}
+
+.auth-logo {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F4E79;
+}
+
+.auth-subtitle {
+    -fx-text-fill: #7B8794;
+}
+
+.auth-title {
+    -fx-font-size: 17px;
+    -fx-font-weight: bold;
+}
+
+.auth-link {
+    -fx-text-fill: #2F80ED;
+    -fx-cursor: hand;
+}
+
+.auth-link:visited {
+    -fx-text-fill: #2F80ED;
+}
+
+.auth-demo {
+    -fx-text-fill: #9AA5B1;
+    -fx-font-size: 12px;
+    -fx-wrap-text: true;
+}
+
+/* ------------------------------------------------------------ 启动画面 */
+.splash {
+    -fx-alignment: center;
+    -fx-spacing: 14;
+}
+
+/* ------------------------------------------------------------ AI 助手 */
+.ai-summary {
+    -fx-font-size: 15px;
+    -fx-wrap-text: true;
+}
+
+.ai-list .label {
+    -fx-wrap-text: true;
+    -fx-text-fill: #334050;
+    -fx-padding: 2 0 2 0;
+}
+
+.disclaimer {
+    -fx-text-fill: #8A6D3B;
+    -fx-wrap-text: true;
+}
+
+/* ------------------------------------------------------------ 分页 */
+.pager {
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+    -fx-padding: 4 0 0 0;
+}
+
+/* ------------------------------------------------------------ 工具栏 */
+.toolbar {
+    -fx-spacing: 10;
+    -fx-alignment: center-left;
+}
+
+.toolbar .field {
+    -fx-padding: 4 10 4 10;
+}
+
+/* ------------------------------------------------------------ 对话框 */
+.dialog {
+    -fx-background-color: #FFFFFF;
+    -fx-padding: 0;
+}
+
+/* 滚动条细一些 */
+.scroll-bar .thumb {
+    -fx-background-color: #C4CFDB;
+    -fx-background-radius: 4;
+}
+
+.scroll-bar .track {
+    -fx-background-color: transparent;
+}
+
+/* 复选框行(学习路径) */
+.path-item {
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 8;
+    -fx-border-color: #E3E8EF;
+    -fx-border-radius: 8;
+    -fx-padding: 10 14 10 14;
+}
+
+.path-item .check-box .box {
+    -fx-border-color: #C4CFDB;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}

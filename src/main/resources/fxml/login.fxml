@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 登录页(E.1):整场景卡片。控制器由 ViewLoader 的 controllerFactory 注入依赖。 -->
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
+           styleClass="auth-root"
+           fx:controller="com.dgut.skillmatch.ui.LoginController">
+    <VBox styleClass="auth-card" spacing="10" prefWidth="380">
+        <padding>
+            <Insets top="28" right="28" bottom="28" left="28"/>
+        </padding>
+        <Label text="SkillMatch" styleClass="auth-logo"/>
+        <Label text="学生能力画像与人岗智能匹配平台" styleClass="auth-subtitle"/>
+        <Label text="账号登录" styleClass="auth-title">
+            <VBox.margin>
+                <Insets top="14"/>
+            </VBox.margin>
+        </Label>
+        <TextField fx:id="usernameField" promptText="用户名" styleClass="field"
+                   prefHeight="36"/>
+        <PasswordField fx:id="passwordField" promptText="密码" styleClass="field"
+                       prefHeight="36" onAction="#login"/>
+        <Label fx:id="errorLabel" styleClass="error-text" wrapText="true"
+               visible="false" managed="false">
+            <VBox.margin>
+                <Insets top="4"/>
+            </VBox.margin>
+        </Label>
+        <Button text="登 录" styleClass="btn-primary" onAction="#login"
+                maxWidth="Infinity" defaultButton="true" prefHeight="36">
+            <VBox.margin>
+                <Insets top="10"/>
+            </VBox.margin>
+        </Button>
+        <Hyperlink text="没有账号?注册学生账号" styleClass="auth-link"
+                   onAction="#goRegister">
+            <VBox.margin>
+                <Insets top="8"/>
+            </VBox.margin>
+        </Hyperlink>
+        <Label text="演示账号:admin / advisor / student01(密码见 docs/implementation-notes.md)"
+               styleClass="auth-demo" wrapText="true">
+            <VBox.margin>
+                <Insets top="12"/>
+            </VBox.margin>
+        </Label>
+    </VBox>
+</StackPane>

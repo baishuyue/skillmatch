@@ -1,0 +1,25 @@
+# ---- 敏感与本地产物(红线:不入库) ----
+.env
+
+# ---- 构建产物 ----
+target/
+.m2/
+*.class
+
+# ---- 日志 ----
+logs/
+*.log
+
+# ---- IDE / 系统文件 ----
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+Thumbs.db
+.DS_Store
+
+# ---- 本地数据库数据(实际放在仓库外的 tools/mysql-data;此条为防御性条目) ----
+db/data/
+mysql-data/

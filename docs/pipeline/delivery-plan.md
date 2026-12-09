@@ -1,0 +1,103 @@
+# SkillMatch 夜间交付方案(PM 计划 v1.0)
+
+- 制定:2026-12-10 深夜,产品经理 = 主会话(Claude,全程推进)
+- 授权:用户(张豪)已授权全权自主推进 + GitHub 版本管理;夜间不向用户提问
+- 硬期限:2026-12-28 23:59;今晚目标:把 G1→G7 中可自动化的部分全部走完
+- 权威依据:`skillmatch-handoff-20261209/docs/technical-design.md`(v1.4,下称"技术设计")。
+  本文件与其冲突时,以技术设计为准,并立即向 PM 报告冲突。
+
+## 1. 角色与流程(标准交付)
+
+| 阶段 | 角色 | 执行者 | 模型 | 产出 |
+| --- | --- | --- | --- | --- |
+| P0 | 产品经理 | 主会话 | — | 本文件 + acceptance-cases.md |
+| P1 | 方案评审委员会 | 子代理 | Fable | 方案评审意见(通过/条件通过/不通过 + 缺口) |
+| P2 | 开发部门(学生端 UI / 管理端 UI / 测试开发) | 子代理 | Sonnet | 页面代码 + 测试代码 + 各自自测报告 |
+| P3 | 构建与基础设施 | 主会话 | — | JDK/Maven 便携化、run 脚本、本地 MySQL 3307、mvn compile/test |
+| P4 | 测试部门(执行) | 子代理 | Sonnet | QA 报告(功能/暴力/评估结果 + 缺陷登记) |
+| P5 | 产品经理验收 | 主会话 | — | 验收结论 + 缺陷修复指派 |
+| P6 | 验收评审 | 子代理 | Opus | 最终验收评审意见 |
+| P7 | 文档与交付 | 主会话 | — | 文档改写、截图、Git 提交/推送 |
+
+流程:P0 → P1 → (P2 ∥ P3) → 构建绿(G3)→ P4 → P5 →(缺陷修复循环)→ P6 → P7。
+P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重新提交 P5。
+
+## 2. 现状盘点(2026-12-10 深夜)
+
+### 2.1 已完成(主会话多轮核验)
+- 数据层:schema.sql / seed.sql / db/init/(01-03)、ConnectionManager(HikariCP)、TransactionManager、SchemaInitializer、DataSeeder(PBKDF2)
+- 分层代码:model 全量(枚举/实体/record)、repository(DAO 全量)、service(Auth/Access/Student/Job/JobInterest/Recommendation/LearningPath/Dictionary/User/Dashboard/Llm)、llm(LlmService/LlmAdvice/AiTask/LocalFallbackLlmClient/AiAdviceValidator)、exception、util(ValidationUtils/JsonUtils/SqlScriptRunner/JdbcTimes)、config(AppConfig/DbConfig/LlmConfig)
+- UI 基座:AppContext、SessionManager、Navigator(全路由)、MainLayoutController、ViewLoader、Page、UI、Tables(含 badgeColumn)、Card、app.css
+- 页面 12:E.1 登录、E.2 注册、E.3 首页、E.4 画像、E.5 技能、E.6 项目、E.7 实习、E.8 证书、E.10 岗位列表、E.11 岗位详情、E.12 智能推荐(顶部表格部分)
+- 服务层 5 处权限条件笔误已修复(AccessService/JobInterestService/JobService 共 5 处 `!=` 判定,详见 implementation-notes 待补清单)
+
+### 2.2 待实现(部门分配)
+| 部门 | 模型 | 任务 |
+| --- | --- | --- |
+| D1 学生端 UI(Dev-1) | Sonnet | E.9 求职偏好页 PreferencePage;E.13 匹配详情页 MatchDetailPage;E.14 学习路径页 LearningPathPage;E.15 AI 助手页 AiAssistantPage;E.16 推荐历史页 HistoryPage;E.12 页底"我的收藏与申请意向"清单表(GAP-01) |
+| D2 管理端 UI(Dev-2) | Sonnet | E.17 岗位管理 JobAdminPage;E.18 字典管理 DictionaryAdminPage(技能/专业/类别 Tab);E.19 数据看板 DashboardPage;E.22 收藏与意向 InterestPage(管理员只读);用户管理 UserAdminPage |
+| D3 测试开发(Dev-3) | Sonnet | 按 11.2 全部用例写测试代码:MatchEngine 8 用例、PasswordHasher 4 用例、DAO 5 用例、AccessService 权限全矩阵(@ParameterizedTest)+ 其余权限用例(1662-1675 行)、ValidationUtils、SqlScriptRunner、AiAdviceValidator、LocalFallbackLlmClient、LlmService(测试替身)、AppConfig;集成测试(Assumptions 门控 127.0.0.1 测试库);11.4 评估脚本;附录 L 计时辅助 |
+| D0 基础设施(主会话) | — | JDK 21 + Maven 3.9.9 便携化(进行中)、Maven Wrapper、run.bat/run.sh、本地 MySQL 3307 实例(独立 datadir)、.env 校对、git init/提交/推送、docs 改写 |
+
+### 2.3 已登记缺口(GAP)
+| 编号 | 缺口 | 处置 |
+| --- | --- | --- |
+| GAP-01 | E.12 页底收藏/意向清单表未实现 | D1 |
+| GAP-02 | 登录失败锁定是否已实现待核验 | D3 核验;未实现则登记缺陷(不夜间强补,视范围) |
+| GAP-03 | MatchDetail 无每维分值字段 → 五维用 explanationJson 文字行呈现 | D1 + 文档注明 |
+| GAP-04 | 表格/对话框为代码构建(非 FXML 脚手架),UI 口径需文档注明 | 文档 |
+| GAP-05 | 技术设计 12.2 Docker 方案本机不可用 → 文档改写为本地独立实例(3307/独立 datadir) | D0 + 文档 |
+
+## 3. 全员协议(P2/P4 部门必读)
+
+### 3.1 磁盘写入损坏协议(最高优先)
+本机 Write 新建 Java 文件时存在已知落盘损坏现象:文件里 `if`/`else`/`return` 关键字可能整体丢失,产生语法错误(诊断样例:"The left-hand side of an assignment must be a variable")。处理协议:
+1. 每写完一个新 Java 文件,立即用 Grep(`\b(if|else|return)\b`,content 模式)核对关键语句行数是否符合预期;或看 IDE 诊断。
+2. 一旦发现关键字丢失/语法错位:不要小修小补,立即整文件重写(第二次落盘正常),再验证。
+3. 磁盘 Grep 结果是唯一真值;"我以为写过"不算数。
+4. Edit 报"not found"时,先 Grep 目标内容当前状态,防止把已生效的修改反向套用(双重反转风险)。
+
+### 3.2 API 真值协议
+- 写任何 UI/测试代码前,必须先 Grep/Read 对应 service/model/repository 的真实签名与返回类型;禁止凭记忆或推断编写调用。
+- MatchEngine 产出的 strengths/gaps/explanation JSON 键名,以 MatchEngine.java 为准。
+
+### 3.3 共享文件冻结
+D1/D2 不得修改:Navigator.java、Page.java、UI.java、Tables.java、Card.java、AppContext.java、SessionManager.java、MainLayoutController.java、app.css、SkillMatchApp.java,以及一切 service/repository/model 文件。
+需要新共享能力时:在页面内做 private 实现,并在最终报告上报"建议下沉到共享层"。
+
+### 3.4 安全红线(技术设计第 0 章)
+- 密码/API Key 只进 .env/.env.example(占位);不入源码、不入 git;.env 已在 .gitignore。
+- 一切监听 127.0.0.1;不启动/停止/修改 MySQL80、wampmysqld64 等系统服务;项目 MySQL 用独立 datadir 实例(3307)。
+- 演示数据全虚构;LLM 输入永不包含 姓名/学号/手机号/邮箱(AiAdviceValidator 兜底);llm_logs 不记 prompt 原文。
+- 报告/PPT/文档不出现"公司电脑"等公司环境字样;项目不含公司数据/账号/内网地址。
+
+### 3.5 构建与资源禁区
+- JDK 21 仍在后台下载 → 部门不得执行 mvn/javac/java;构建统一由 D0 执行。
+- 不安装系统级软件;Maven 本地仓库用项目内目录,不写系统路径。
+- 数据库初始化走 SchemaInitializer/DataSeeder(应用内幂等),不直接跑外部 SQL。
+
+### 3.6 部门自测定义(DoD per 批)
+1. 每个新文件:Grep 关键字核验 + 签名核验通过;2. IDE 诊断(如有)0 Error;
+3. 最终报告:改动文件清单、每文件验证方式、API 依赖清单、遗留疑问(不阻塞但需 PM 知晓)。
+
+## 4. 门槛与时间线
+
+| 门槛 | 判据 |
+| --- | --- |
+| G1 方案评审通过 | Fable 评审中标为"阻断"的项全部消化 |
+| G2 开发完成 | D1/D2/D3 全部文件就位且自测报告齐 |
+| G3 构建绿 | mvn compile 0 error(最终仲裁;此前一切静态核验服从它) |
+| G4 测试绿 | mvn test 全绿;评估脚本达标(11.4 口径);暴力测试全部执行且有结论 |
+| G5 PM 验收 | acceptance-cases.md AC/ST 逐条核销或缺陷登记 |
+| G6 验收评审通过 | Opus 评审:无阻断项 |
+| G7 交付就绪 | 文档改写完成、截图齐(可自动部分)、git push 或本地提交齐备 |
+
+异常处置:JDK 下载失败 → 换 Adoptium GitHub 直链重下;某部门 40 分钟无产出 → 主会话接手;阻断性缺陷 → 登记→修复→复测;验收不通过 → PM 整改→重评。
+
+## 5. 验收用例
+见 acceptance-cases.md。AC/ST/EV/MK 编号在 P4/P5/P6 阶段统一引用。
+
+## 6. 早晨复核清单(留给用户)
+- 11.3 手工清单中需人工执行的项(界面观感、演示流畅度、截图确认)
+- GitHub 推送凭据:若夜间无 gh 认证,仓库已完成本地提交,早晨一条命令即可推送
+- 报告/PPT 骨架是否符合预期(13 章结构)

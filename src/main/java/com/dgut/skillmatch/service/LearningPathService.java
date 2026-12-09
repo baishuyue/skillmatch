@@ -1,0 +1,264 @@
+package com.dgut.skillmatch.service;
+
+import com.dgut.skillmatch.database.TransactionManager;
+import com.dgut.skillmatch.exception.BusinessException;
+import com.dgut.skillmatch.exception.ValidationException;
+import com.dgut.skillmatch.model.AccessLevel;
+import com.dgut.skillmatch.model.LearningPath;
+import com.dgut.skillmatch.model.LearningPathItem;
+import com.dgut.skillmatch.model.LearningResource;
+import com.dgut.skillmatch.model.MatchDetail;
+import com.dgut.skillmatch.model.PathStatus;
+import com.dgut.skillmatch.model.RecommendationRun;
+import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.model.Skill;
+import com.dgut.skillmatch.repository.LearningPathDao;
+import com.dgut.skillmatch.repository.LearningResourceDao;
+import com.dgut.skillmatch.repository.MatchResultDao;
+import com.dgut.skillmatch.repository.RecommendationRunDao;
+import com.dgut.skillmatch.repository.SkillDao;
+import com.dgut.skillmatch.repository.StudentSkillDao;
+import com.dgut.skillmatch.util.JsonUtils;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 学习路径服务(E.10):
+ * 从最近一次推荐运行的匹配差距(gaps)生成 4-6 步学习路径 ——
+ * 差距技能不足 4 个时补巩固步骤(交接包「已知问题 #4」修复);
+ * 无差距技能时全部生成巩固路径。
+ * 同一学生同时只有一条 ACTIVE 路径(BIZ-005)。
+ */
+public class LearningPathService {
+    private final AccessService access;
+    private final TransactionManager tx;
+    private final LearningPathDao pathDao;
+    private final LearningResourceDao resourceDao;
+    private final SkillDao skillDao;
+    private final StudentSkillDao studentSkillDao;
+    private final RecommendationRunDao runDao;
+    private final MatchResultDao matchResultDao;
+
+    public LearningPathService(AccessService access, TransactionManager tx,
+                               LearningPathDao pathDao, LearningResourceDao resourceDao,
+                               SkillDao skillDao, StudentSkillDao studentSkillDao,
+                               RecommendationRunDao runDao, MatchResultDao matchResultDao) {
+        this.access = access;
+        this.tx = tx;
+        this.pathDao = pathDao;
+        this.resourceDao = resourceDao;
+        this.skillDao = skillDao;
+        this.studentSkillDao = studentSkillDao;
+        this.runDao = runDao;
+        this.matchResultDao = matchResultDao;
+    }
+
+    /** 路径视图(路径 + 步骤)。 */
+    public record PathView(LearningPath path, List<LearningPathItem> items) {
+    }
+
+    /** 步骤草稿:技能 + 学习资源 + 预计工时。 */
+    private record StepDraft(long skillId, Long resourceId, int estimatedHours) {
+    }
+
+    /** 默认单步工时(资源无时长字段时)。 */
+    private static final int DEFAULT_HOURS = 8;
+    /** 学习路径最少步数(附录问题 #4:4-6 步,差距不足时补巩固步骤)。 */
+    private static final int MIN_STEPS = 4;
+
+    /**
+     * 针对某岗位生成学习路径:用最近一次推荐运行的差距/优势。
+     * 步骤顺序:差距技能(按权重)→ 巩固步骤,4-6 步。
+     */
+    public PathView generateFromLatest(Session session, long studentId, long jobId) {
+        access.requireRole(session, Role.STUDENT, Role.ADVISOR, Role.ADMIN);
+        access.checkStudentAccess(session, studentId, AccessLevel.GENERATE);
+        if (pathDao.hasActivePath(studentId)) {
+            throw new BusinessException("BIZ-005", "已有进行中的学习路径");
+        }
+        List<RecommendationRun> runs = runDao.listByStudent(studentId, 1);
+        if (runs.isEmpty()) {
+            throw new ValidationException("请先生成推荐结果,再生成学习路径");
+        }
+        MatchDetail detail = matchResultDao.findInRun(runs.get(0).id(), jobId).orElse(null);
+        if (detail == null) {
+            throw new ValidationException("该岗位不在最近一次推荐结果中");
+        }
+
+        // 技能名 → 技能(差距/优势 JSON 只带技能名)
+        Map<String, Skill> skillsByName = new HashMap<>();
+        for (Skill skill : skillDao.list(false)) {
+            skillsByName.putIfAbsent(skill.name(), skill);
+        }
+
+        List<StepDraft> steps = new ArrayList<>();
+        List<String> usedSkillNames = new ArrayList<>();
+
+        // 1) 差距技能(最多 3 个,JSON 已按权重排序)
+        for (Map<String, Object> gap : JsonUtils.readListOfMaps(detail.gapsJson())) {
+            if (steps.size() >= 3) {
+                break;
+            }
+            String skillName = String.valueOf(gap.get("skill"));
+            Skill skill = skillsByName.get(skillName);
+            if (skill == null || usedSkillNames.contains(skillName)) {
+                continue;
+            }
+            steps.add(draftOf(skill));
+            usedSkillNames.add(skillName);
+        }
+
+        // 2) 优势技能做巩固步骤(补到 4 步)
+        for (Map<String, Object> strength : JsonUtils.readListOfMaps(detail.strengthsJson())) {
+            if (steps.size() >= MIN_STEPS) {
+                break;
+            }
+            String skillName = String.valueOf(strength.get("skill"));
+            Skill skill = skillsByName.get(skillName);
+            if (skill == null || usedSkillNames.contains(skillName)) {
+                continue;
+            }
+            steps.add(draftOf(skill));
+            usedSkillNames.add(skillName);
+        }
+
+        // 3) 仍不足 4 步:学生已掌握技能(等级降序)做巩固/拓展
+        if (steps.size() < MIN_STEPS) {
+            List<int[]> ownLevels = new ArrayList<>(); // {skillId, level}
+            for (var ss : studentSkillDao.listByStudent(studentId)) {
+                ownLevels.add(new int[]{(int) ss.skillId(), ss.level()});
+            }
+            ownLevels.sort(Comparator.comparingInt((int[] a) -> -a[1]));
+            for (int[] pair : ownLevels) {
+                if (steps.size() >= MIN_STEPS) {
+                    break;
+                }
+                Skill skill = skillById(skillsByName, pair[0]);
+                if (skill == null || usedSkillNames.contains(skill.name())) {
+                    continue;
+                }
+                steps.add(draftOf(skill));
+                usedSkillNames.add(skill.name());
+            }
+        }
+
+        if (steps.isEmpty()) {
+            throw new ValidationException("无法生成学习路径:请先在画像中添加技能");
+        }
+
+        String title = detail.jobTitle() + " 能力补齐计划";
+        LearningPath path = tx.inTransaction(conn -> {
+            long pathId = pathDao.insert(conn, studentId, jobId, title);
+            for (int i = 0; i < steps.size(); i++) {
+                StepDraft step = steps.get(i);
+                pathDao.insertItem(conn, pathId, step.skillId(), step.resourceId(),
+                        i + 1, step.estimatedHours());
+            }
+            return pathDao.findById(pathId)
+                    .orElseThrow(() -> new ValidationException("学习路径生成失败"));
+        });
+        return new PathView(path, pathDao.listItems(path.id()));
+    }
+
+    private StepDraft draftOf(Skill skill) {
+        List<LearningResource> resources = resourceDao.listBySkill(skill.id());
+        LearningResource resource = resources.isEmpty() ? null : resources.get(0);
+        if (resource == null) {
+            return new StepDraft(skill.id(), null, DEFAULT_HOURS);
+        }
+        int hours = resource.estimatedHours() == null
+                ? DEFAULT_HOURS : resource.estimatedHours();
+        return new StepDraft(skill.id(), resource.id(), hours);
+    }
+
+    private Skill skillById(Map<String, Skill> skillsByName, long skillId) {
+        for (Skill skill : skillsByName.values()) {
+            if (skill.id() == skillId) {
+                return skill;
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------ 查看
+
+    /** 学生的学习路径列表(本人/辅导员已授权/管理员)。 */
+    public List<LearningPath> listPaths(Session session, long studentId) {
+        access.checkStudentAccess(session, studentId, AccessLevel.READ);
+        return pathDao.listByStudent(studentId);
+    }
+
+    /** 进行中的路径(学生首页/辅导员辅导页)。 */
+    public PathView activePath(Session session, long studentId) {
+        access.checkStudentAccess(session, studentId, AccessLevel.READ);
+        LearningPath path = pathDao.findActiveByStudent(studentId).orElse(null);
+        if (path == null) {
+            return null;
+        }
+        return new PathView(path, pathDao.listItems(path.id()));
+    }
+
+    public PathView viewPath(Session session, long pathId) {
+        LearningPath path = pathDao.findById(pathId).orElse(null);
+        if (path == null) {
+            throw new ValidationException("学习路径不存在");
+        }
+        access.checkStudentAccess(session, path.studentId(), AccessLevel.READ);
+        return new PathView(path, pathDao.listItems(pathId));
+    }
+
+    // ------------------------------------------------------------ 进度维护(EDIT:本人或管理员)
+
+    /** 勾选/取消完成某一步。 */
+    public void markItemDone(Session session, long itemId, boolean done) {
+        access.requireLogin(session);
+        LearningPathItem item = pathDao.findItemById(itemId).orElse(null);
+        if (item == null) {
+            throw new ValidationException("学习路径条目不存在");
+        }
+        LearningPath path = pathDao.findById(item.pathId()).orElse(null);
+        if (path == null) {
+            throw new ValidationException("学习路径不存在");
+        }
+        access.checkStudentAccess(session, path.studentId(), AccessLevel.EDIT);
+        tx.inTransaction(conn -> {
+            pathDao.updateItemDone(conn, itemId, done);
+            return null;
+        });
+    }
+
+    /** 完成路径(ACTIVE → COMPLETED)。 */
+    public void completePath(Session session, long pathId) {
+        access.requireLogin(session);
+        LearningPath path = pathDao.findById(pathId).orElse(null);
+        if (path == null) {
+            throw new ValidationException("学习路径不存在");
+        }
+        access.checkStudentAccess(session, path.studentId(), AccessLevel.EDIT);
+        if (path.status() != PathStatus.ACTIVE) {
+            throw new BusinessException("BIZ-003", "当前学习路径状态不允许此操作");
+        }
+        tx.inTransaction(conn -> {
+            pathDao.updateStatus(conn, pathId, PathStatus.COMPLETED);
+            return null;
+        });
+    }
+
+    /** 归档路径(→ ARCHIVED,腾出 ACTIVE 位置)。 */
+    public void archivePath(Session session, long pathId) {
+        access.requireLogin(session);
+        LearningPath path = pathDao.findById(pathId).orElse(null);
+        if (path == null) {
+            throw new ValidationException("学习路径不存在");
+        }
+        access.checkStudentAccess(session, path.studentId(), AccessLevel.EDIT);
+        tx.inTransaction(conn -> {
+            pathDao.updateStatus(conn, pathId, PathStatus.ARCHIVED);
+            return null;
+        });
+    }
+}

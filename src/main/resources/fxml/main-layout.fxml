@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 主布局(E.21):顶栏(品牌/页标题/模式横幅/用户)+ 左侧角色导航(代码构建)+ 内容区。 -->
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
+            styleClass="main"
+            fx:controller="com.dgut.skillmatch.ui.MainLayoutController">
+    <top>
+        <HBox styleClass="top-bar" spacing="12">
+            <padding>
+                <Insets top="10" right="20" bottom="10" left="20"/>
+            </padding>
+            <Label text="SkillMatch" styleClass="brand"/>
+            <Label fx:id="pageTitle" text="首页" styleClass="page-title">
+                <HBox.margin>
+                    <Insets left="10" top="3"/>
+                </HBox.margin>
+            </Label>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="modeBanner" styleClass="mode-banner" visible="false"
+                   managed="false"/>
+            <Button fx:id="exitStudentButton" text="退出学生数据" styleClass="btn-ghost"
+                    visible="false" managed="false" onAction="#exitStudent"/>
+            <Label fx:id="userLabel" styleClass="user-chip">
+                <HBox.margin>
+                    <Insets top="3" right="8"/>
+                </HBox.margin>
+            </Label>
+            <Button text="退出登录" styleClass="btn-ghost" onAction="#logout"/>
+        </HBox>
+    </top>
+    <left>
+        <VBox fx:id="navBox" styleClass="nav" spacing="4">
+            <padding>
+                <Insets top="14" right="10" bottom="14" left="10"/>
+            </padding>
+        </VBox>
+    </left>
+    <center>
+        <StackPane fx:id="contentPane" styleClass="content"/>
+    </center>
+</BorderPane>

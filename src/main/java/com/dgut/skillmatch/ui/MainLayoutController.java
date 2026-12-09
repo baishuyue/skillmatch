@@ -1,0 +1,168 @@
+package com.dgut.skillmatch.ui;
+
+import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.service.Session;
+import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * 主布局控制器:顶栏(页标题/模式横幅/用户)+ 左侧角色导航(代码构建)+
+ * 内容区(由 Navigator 切换)。
+ *
+ * <p>导航结构(E.21):
+ * 学生:首页 / 能力画像(基本信息/技能/项目/实习/证书/求职偏好)/ 岗位库 /
+ * 智能推荐 / 推荐历史 / 学习路径 / AI 助手;
+ * 老师:数据看板 / 岗位库,进入学生后为「学生工作区」(同学生数据组,只读);
+ * 管理员:数据看板 / 岗位库 / 岗位管理 / 技能与专业管理 / 用户管理 / 收藏与意向,
+ * 学生工作区可代维护(横幅「测试模式」)。
+ */
+public class MainLayoutController {
+    private final AppContext ctx;
+    private final SessionManager sessions;
+
+    @FXML
+    private Label pageTitle;
+    @FXML
+    private Label modeBanner;
+    @FXML
+    private Button exitStudentButton;
+    @FXML
+    private Label userLabel;
+    @FXML
+    private VBox navBox;
+    @FXML
+    private StackPane contentPane;
+
+    private Navigator nav;
+    private final Map<String, ToggleButton> navButtons = new LinkedHashMap<>();
+
+    public MainLayoutController(AppContext ctx, SessionManager sessions) {
+        this.ctx = ctx;
+        this.sessions = sessions;
+    }
+
+    @FXML
+    private void initialize() {
+        // 导航在 bind() 中构建(需要 Navigator 与已登录会话)。
+    }
+
+    /** 登录成功或切换学生工作区后调用:重建导航、用户信息与横幅。 */
+    public void bind(Navigator navigator) {
+        this.nav = navigator;
+        Session s = sessions.session();
+        String who = s.realName() == null || s.realName().isBlank()
+                ? s.username() : s.realName();
+        userLabel.setText(who + " · " + roleName(s.role()));
+        buildNav();
+        updateModeBanner();
+    }
+
+    /** 标题 + 内容 + 导航高亮(由 Navigator 调用)。 */
+    public void setPage(String title, String route, Page page) {
+        pageTitle.setText(title);
+        page.prefWidthProperty().bind(contentPane.widthProperty().subtract(48));
+        contentPane.getChildren().setAll(Navigator.scrollable(page));
+        highlight(route);
+    }
+
+    /** 导航按钮高亮(由 Navigator 调用)。 */
+    public void highlight(String route) {
+        for (Map.Entry<String, ToggleButton> entry : navButtons.entrySet()) {
+            entry.getValue().setSelected(entry.getKey().equals(route));
+        }
+    }
+
+    private void buildNav() {
+        navBox.getChildren().clear();
+        navButtons.clear();
+        Role role = sessions.role();
+        boolean workspace = role != Role.STUDENT && sessions.targetStudentId() != null;
+        if (workspace) {
+            addGroup("学生数据");
+        } else if (role == Role.STUDENT) {
+            addNav("home", "首页", nav::home);
+            addGroup("能力画像");
+        } else if (role == Role.ADVISOR) {
+            addNav("dashboard", "数据看板", nav::dashboard);
+            addNav("jobs", "岗位库", nav::jobs);
+            return;
+        } else {
+            addNav("dashboard", "数据看板", nav::dashboard);
+            addNav("jobs", "岗位库", nav::jobs);
+            addNav("job-admin", "岗位管理", nav::jobAdmin);
+            addNav("dict-admin", "技能与专业管理", nav::dictAdmin);
+            addNav("user-admin", "用户管理", nav::userAdmin);
+            addNav("interest", "收藏与意向", nav::interests);
+            return;
+        }
+        // 学生数据页组(本人或工作区目标学生共用;老师只读、横幅提示)
+        addNav("profile", "基本信息", nav::profile);
+        addNav("skills", "技能画像", nav::skills);
+        addNav("projects", "项目经历", nav::projects);
+        addNav("experiences", "实习经历", nav::experiences);
+        addNav("certificates", "证书荣誉", nav::certificates);
+        addNav("preference", "求职偏好", nav::preference);
+        if (role == Role.STUDENT) {
+            addNav("jobs", "岗位库", nav::jobs);
+            addNav("recommendation", "智能推荐", nav::recommendation);
+            addNav("history", "推荐历史", nav::history);
+            addNav("path", "学习路径", nav::learningPath);
+            addNav("ai", "AI 助手", nav::aiAssistant);
+        } else {
+            addNav("recommendation", "推荐结果", nav::recommendation);
+            addNav("history", "推荐历史", nav::history);
+            addNav("path", "学习路径", nav::learningPath);
+            addNav("ai", "AI 助手", nav::aiAssistant);
+        }
+    }
+
+    private void addGroup(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("nav-group");
+        navBox.getChildren().add(label);
+    }
+
+    private void addNav(String route, String text, Runnable action) {
+        ToggleButton button = new ToggleButton(text);
+        button.getStyleClass().add("nav-item");
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setOnAction(event -> action.run());
+        navBox.getChildren().add(button);
+        navButtons.put(route, button);
+    }
+
+    private void updateModeBanner() {
+        String banner = sessions.modeBanner();
+        boolean visible = banner != null;
+        modeBanner.setText(banner == null ? "" : banner);
+        modeBanner.setVisible(visible);
+        modeBanner.setManaged(visible);
+        exitStudentButton.setVisible(visible);
+        exitStudentButton.setManaged(visible);
+    }
+
+    @FXML
+    private void exitStudent() {
+        nav.exitStudent();
+    }
+
+    @FXML
+    private void logout() {
+        nav.showLogin();
+    }
+
+    private static String roleName(Role role) {
+        return switch (role) {
+            case STUDENT -> "学生";
+            case ADVISOR -> "老师";
+            case ADMIN -> "管理员";
+        };
+    }
+}

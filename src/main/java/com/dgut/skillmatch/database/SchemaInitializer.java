@@ -1,0 +1,48 @@
+package com.dgut.skillmatch.database;
+
+import com.dgut.skillmatch.util.SqlScriptRunner;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+/**
+ * 启动时自举建库:库表不存在则执行内置 schema + 种子字典,
+ * 并创建演示账号(DataSeeder)。幂等:已建库则跳过。
+ */
+public final class SchemaInitializer {
+    private final ConnectionManager connectionManager;
+
+    public SchemaInitializer(ConnectionManager connectionManager) {
+        this.connectionManager = connectionManager;
+    }
+
+    public void initialize() {
+        connectionManager.withConn(conn -> {
+            if (!tableExists(conn, "users")) {
+                SqlScriptRunner.runResource(conn, "/sql/schema.sql");
+                SqlScriptRunner.runResource(conn, "/sql/seed.sql");
+            }
+            DataSeeder.seedIfEmpty(conn);
+        });
+    }
+
+    /** 集成测试用:直接对给定连接重建全部表并灌入种子(连接须指向空库)。 */
+    public static void rebuild(Connection conn) throws SQLException {
+        SqlScriptRunner.runResource(conn, "/sql/schema.sql");
+        SqlScriptRunner.runResource(conn, "/sql/seed.sql");
+        DataSeeder.seedIfEmpty(conn);
+    }
+
+    static boolean tableExists(Connection conn, String table) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM information_schema.tables "
+                        + "WHERE table_schema = DATABASE() AND table_name = ?")) {
+            ps.setString(1, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        }
+    }
+}
