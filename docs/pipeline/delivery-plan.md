@@ -76,6 +76,14 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 - 有意保留的残留:历史变更日志、HANDOFF 迁移记录行(描述"改成了什么")、种子领域数据(运维岗 Docker/Kubernetes 技能)、语言层"Java 21"表述。
 - 待 P5 决定:HANDOFF #2/#3/#5/#7;13 章报告骨架与测试数字 P4 后填。
 
+### 2.7 JaCoCo 报告根因与本机变通(2026-12-10 凌晨)
+- 现象:mvn verify 全绿但报告跳过("missing execution data file");-X 取证:prepare-agent 正常设 argLine、surefire fork 命令行含 -javaagent、测试全跑——唯独 exec 文件不存在。
+- 根因(双盲实验定位):JaCoCo agent 的 destfile 参数串含非 ASCII 字符(项目路径"测试")时 agent 静默写失败;destfile 为纯 ASCII 路径则正常产出 exec。Maven 自身 IO 不受影响(报告 HTML 正常生成于 target/site/jacoco)。
+- 变通:mvn verify 附加 -Djacoco.destFile/-Djacoco.dataFile 指向 ASCII 路径(如 %TEMP%\skillmatch-jacoco.exec);pom 不改(纯 ASCII 路径机器默认行为正常)。
+- DoD-6 口径更正:acceptance-cases 原写"总覆盖 ≥80%"系 PM 转述失真;技术设计质量属性表原文为"推荐算法覆盖 ≥80%、核心 Service ≥60%"。按原文执行:MatchEngine 实测 95.9% 行覆盖达标;service 包 53.5% 未达 → GAP-14 登记,P4 QA 补测闭合。
+- 基线覆盖(182 例全绿跑出,行覆盖):总量 28.1%(ui 0% / 根包 0% 拉低)、非 UI 业务码 64.4%、service 包 53.5%(JobService 14.5% 为最大缺口)。
+- commit fbd54f9:BUG-001/BUG-002/wasNull 三处主码缺陷修复(D3 报告,PM 修复,182 例复跑全绿)。
+
 ## 3. 全员协议(P2/P4 部门必读)
 
 ### 3.1 磁盘写入损坏协议(最高优先)

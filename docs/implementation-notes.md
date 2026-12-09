@@ -12,6 +12,7 @@
 
 ## 2. 构建 / 运行 / 测试
 - 构建:JAVA_HOME 指向 tools/jdk-21;Maven 3.9.9 用 tools/maven(本地仓库 ~/.m2,aliyun 镜像已预热);mvn clean compile(0 error)/ mvn test / mvn verify(JaCoCo 报告 target/site/jacoco)
+- JaCoCo 变通(本机已知问题):项目路径含非 ASCII 字符("测试")时,JaCoCo agent 对含该路径的 destfile 参数静默写失败(无报错、无 .exec、报告 goal 跳过)。本机 mvn verify 需附加 -Djacoco.destFile / -Djacoco.dataFile 指向纯 ASCII 路径(如 %TEMP%\skillmatch-jacoco.exec);报告照常生成于 target/site/jacoco。纯 ASCII 项目路径的机器无需此参数,pom 未做机器特定改动。
 - 运行:run.bat / run.sh(设 JAVA_HOME → 检查 MySQL → 启动应用)
 - 数据库:scripts/setup-db.sh start/status/stop/init;应用内 SchemaInitializer + DataSeeder 幂等自启(首启自建 22 表 + 字典/演示数据)
 - 测试库:skillmatch_test,由测试夹具自建(断言 SELECT DATABASE();详见测试基座类)
@@ -64,11 +65,15 @@
 | GAP-11 | E.20 审计标签不在用户管理页内展示(显式不做) |
 | GAP-12 | 边界限值以 ValidationUtils 实际常量为准(真值表见测试报告;与文档数值差异已登记) |
 | GAP-13 | 设计文档 Maven 隔离方案(项目内 .m2)→ 实际用 tools/maven + 用户默认 ~/.m2(aliyun 镜像),文档已按实际口径改写 |
+| GAP-14 | 核心 Service(service 包)行覆盖 53.5% 未达 60% 门限 → P4 QA 补测 JobService(14.5%)/ LearningPathService(47.3%)/ AuthService(44.8%)闭合(推荐算法 MatchEngine 95.9% 已达标) |
 
 另有 D2 上报的冻结层限制(已知限制,夜间不强补):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 8 类内安全)、管理列表无分页(客户端过滤)。
 
 ## 6. 测试与验收结果
-⏳(P4/P5 后填:mvn test 数字(Tests run/Skipped/Failures/Errors)、AC/ST 核销表、EV-01 基线数字、JaCoCo 覆盖率、ST-01..12 结果)
+- mvn -B clean verify(2026-12-10 凌晨,BUG-001/002/wasNull 修复后):Tests run 182,F=0 / E=0 / Skipped=0 → G3、G4 通过
+- EV-01 基线(11.4 口径):4 名演示学生 × 10 个 PUBLISHED 岗位;引擎人均 P@3=0.333、P@5=0.200、MRR=1.000,关键词基线持平
+- JaCoCo(行覆盖):推荐算法 MatchEngine 95.9%(≥80% 达标);service 包 53.5% < 60% → GAP-14,P4 QA 补测中
+- AC/ST 核销表、ST-01..12 暴力测试结果、ValidationUtils 真值表:⏳ P4/P5 后补
 
 ## 7. 截图清单(11.3 手工验收项)
 ⏳(P7 后填)
