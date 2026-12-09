@@ -1,7 +1,7 @@
 # SkillMatch 学生能力画像与人岗智能匹配平台
 
 《Java 程序设计》期末作业 —— 学生能力画像与人岗智能匹配平台。
-技术栈:Java 21 + JavaFX 21(UI)+ MySQL 8.4(JDBC + HikariCP 连接池)+ Maven(Wrapper)。
+技术栈:Java 21 + JavaFX 21(UI)+ MySQL 8.4(JDBC + HikariCP 连接池)+ Maven(便携版 3.9.9,Wrapper 备用)。
 
 ## 功能概览
 
@@ -15,11 +15,9 @@
 | 组件 | 要求 | 说明 |
 | --- | --- | --- |
 | JDK | 21(Adoptium 便携版即可) | `tools/jdk-21`(项目外目录),由 run 脚本自动引用 |
-| Maven | 由 Maven Wrapper 自动获取(3.9.9) | 无需系统安装 Maven;依赖仓库隔离在项目内 `.m2/`,不写用户主目录 |
+| Maven | 便携版 3.9.9(`tools/maven`,项目外目录,run 脚本自动引用) | 无需系统安装 Maven;本地仓库用用户默认 `~/.m2`(本机已预热,走 aliyun 镜像);无 `tools/` 目录时 run 脚本自动回退 Maven Wrapper(`mvnw`) |
 | MySQL | 本机已有的 MySQL 8.x 二进制(不装新) | 用 `scripts/setup-db.sh` 起独立实例,只监听 `127.0.0.1:3307`,不碰系统服务(如 MySQL80)与其 3306 端口、不碰它们的数据 |
 | 网络 | 首次构建需要访问 Maven Central | 之后可离线 |
-
-> 若本机装有 Docker 且倾向容器方案,可用根目录 `docker-compose.yml`(`mysql:8.4`,`127.0.0.1:3307→3306`)替代本地方案,二选一。
 
 ## 快速开始
 
@@ -52,7 +50,7 @@ scripts/setup-db.sh stop         # 下次用 scripts/setup-db.sh start 再启动
 ## 运行测试
 
 ```bash
-./mvnw test
+mvn test   # 系统 Maven 或 ../tools/maven/bin/mvn;Wrapper 备用:./mvnw test
 ```
 
 - 单元测试无需数据库;集成测试连 `127.0.0.1:3307` 的 `skillmatch_test` 测试库(由 `db/init/03-test-db.sql` 创建);
@@ -65,12 +63,11 @@ scripts/setup-db.sh stop         # 下次用 scripts/setup-db.sh start 再启动
 skillmatch/
 ├── pom.xml                 # Java 21 / JavaFX 21 / JUnit 5 / HikariCP / Jackson
 ├── mvnw / mvnw.cmd / .mvn/ # Maven Wrapper(distributionUrl 固定 Maven Central)
-├── run.sh / run.bat        # 读 .env → 设 JAVA_HOME/MAVEN_USER_HOME → javafx:run
+├── run.sh / run.bat        # 读 .env → 设 JAVA_HOME → mvn javafx:run(优先 tools/maven,无则回退 mvnw)
 ├── scripts/
 │   ├── setup-db.sh         # 本地独立 MySQL 实例(init/start/stop/status)
 │   └── sync-sql.sh         # db/schema.sql+seed.sql → db/init/ 与 resources/sql/
 ├── db/                     # schema.sql / seed.sql / init/(01-03)
-├── docker-compose.yml      # 备选容器方案
 ├── .env.example            # 环境变量样例(真实 .env 不提交)
 └── src/
     ├── main/java/com/dgut/skillmatch/   # config/database/exception/model/
@@ -89,7 +86,7 @@ skillmatch/
 ## 常见问题
 
 - **端口冲突**:`netstat -an | grep 3307` 查占用;本项目实例固定 `127.0.0.1:3307`,系统 MySQL 的 3306 不受影响;
-- **首次启动慢**:Maven 第一次下载依赖到项目内 `.m2/repository`(约几十 MB),之后离线可用;
+- **首次构建慢**:Maven 第一次下载依赖到用户主目录 `~/.m2/repository`(约几十 MB),之后离线可用(本机已预热则直接离线);
 - **中文路径报错**:MySQL 数据目录已自动放主目录,若仍异常参考上文"数据目录"说明;
 - **忘记 root 口令**:删除数据目录后 `scripts/setup-db.sh init` 重建(数据目录内只有本项目数据)。
 

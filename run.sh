@@ -3,9 +3,9 @@
 # SkillMatch 启动脚本(技术设计 12.5):
 #   1) 把 .env 读取到当前进程环境(口令不出现在命令行,不写 ~/.bashrc);
 #   2) JAVA_HOME 指向项目外便携 JDK(../tools/jdk-21);
-#   3) MAVEN_USER_HOME 指向项目内 .m2(12.3 Maven 隔离,依赖不入 ~/.m2);
-#   4) 优先用 Maven Wrapper(./mvnw);没有时回退 ../tools/maven。
-# 先启动数据库(二选一):scripts/setup-db.sh init 或 docker compose up -d mysql
+#   3) Maven:优先项目外便携版(../tools/maven,3.9.9),没有时回退 Maven Wrapper(./mvnw);
+#      本地仓库用用户默认 ~/.m2(已预热;Maven Wrapper 备用口径,HANDOFF v1.5);
+#   4) 数据库先启动:scripts/setup-db.sh init(本机独立实例)。
 # ============================================================
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -26,11 +26,10 @@ if [ ! -d "$TOOLS/jdk-21" ]; then
   exit 1
 fi
 export JAVA_HOME="$TOOLS/jdk-21"
-export MAVEN_USER_HOME="$PWD/.m2"
 
-MVN="$PWD/mvnw"
+MVN="$TOOLS/maven/bin/mvn"
 if [ ! -x "$MVN" ]; then
-  MVN="$TOOLS/maven/bin/mvn"
+  MVN="$PWD/mvnw"
 fi
 if [ ! -x "$MVN" ]; then
   echo "未找到 Maven:缺少 ./mvnw 与 $TOOLS/maven,请按 README 准备" >&2
@@ -38,4 +37,4 @@ if [ ! -x "$MVN" ]; then
 fi
 
 echo "JAVA_HOME=$JAVA_HOME"
-exec "$MVN" -Dmaven.repo.local=.m2/repository javafx:run
+exec "$MVN" javafx:run

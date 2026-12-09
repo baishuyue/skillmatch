@@ -1,4 +1,4 @@
--- SkillMatch 种子数据(docker-entrypoint-initdb.d / 应用 SchemaInitializer 共用)
+-- SkillMatch 种子数据(应用 SchemaInitializer 共用;手工初始化亦可用)
 -- 由 scripts/sync-sql.sh 从 db/seed.sql 派生,请勿手改
 
 -- ============================================================

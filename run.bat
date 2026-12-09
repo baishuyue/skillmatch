@@ -3,9 +3,9 @@ rem ============================================================
 rem SkillMatch 启动脚本(Windows;技术设计 12.5):
 rem   1) 把 .env 读取到当前进程环境(口令不出现在命令行);
 rem   2) JAVA_HOME 指向项目外便携 JDK(..\tools\jdk-21);
-rem   3) MAVEN_USER_HOME 指向项目内 .m2(12.3 Maven 隔离);
-rem   4) 优先 Maven Wrapper(mvnw.cmd);没有时回退 ..\tools\maven。
-rem 先启动数据库(二选一):scripts\setup-db.bat init 或 docker compose up -d mysql
+rem   3) Maven:优先项目外便携版(..\tools\maven,3.9.9),没有时回退 Maven Wrapper(mvnw.cmd);
+rem      本地仓库用用户默认 ~/.m2(已预热;Maven Wrapper 备用口径,HANDOFF v1.5);
+rem   4) 数据库先启动:scripts\setup-db.sh init(本机独立实例,Windows Git Bash 执行)。
 rem ============================================================
 setlocal
 cd /d "%~dp0"
@@ -23,15 +23,16 @@ if not exist "%TOOLS%\jdk-21\bin\java.exe" (
   exit /b 1
 )
 set "JAVA_HOME=%TOOLS%\jdk-21"
-set "MAVEN_USER_HOME=%~dp0.m2"
 
 set "MVN=%TOOLS%\maven\bin\mvn.cmd"
-if exist "mvnw.cmd" set "MVN=mvnw.cmd"
 if not exist "%MVN%" (
-  echo 未找到 Maven:缺少 mvnw.cmd 与 %TOOLS%\maven,请按 README 准备
+  if exist "mvnw.cmd" set "MVN=mvnw.cmd"
+)
+if not exist "%MVN%" (
+  echo 未找到 Maven:缺少 %TOOLS%\maven 与 mvnw.cmd,请按 README 准备
   exit /b 1
 )
 
 echo JAVA_HOME=%JAVA_HOME%
-call "%MVN%" -Dmaven.repo.local=.m2\repository javafx:run
+call "%MVN%" javafx:run
 endlocal

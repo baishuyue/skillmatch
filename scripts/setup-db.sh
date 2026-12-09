@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-# SkillMatch 本地独立 MySQL 实例(笔记本方案;Docker 方案见 docker-compose.yml,二选一)
+# SkillMatch 本地独立 MySQL 实例(本机部署唯一口径,技术设计附录 J.4)
 # 红线(技术设计第 0 章):
 #   - 只用本机已安装的 MySQL 二进制,不安装系统软件;
 #   - 不启动/停止/修改 MySQL80、wampmysqld64 等系统服务,不碰它们的数据;

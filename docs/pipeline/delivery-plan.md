@@ -84,6 +84,11 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 - 基线覆盖(182 例全绿跑出,行覆盖):总量 28.1%(ui 0% / 根包 0% 拉低)、非 UI 业务码 64.4%、service 包 53.5%(JobService 14.5% 为最大缺口)。
 - commit fbd54f9:BUG-001/BUG-002/wasNull 三处主码缺陷修复(D3 报告,PM 修复,182 例复跑全绿)。
 
+### 2.8 交付口径对齐:Maven/Docker(P7 前置,2026-12-10 凌晨)
+- 发现:run.sh/run.bat 仍按已废弃口径实现(MAVEN_USER_HOME=项目内 .m2 + Wrapper 优先 + -Dmaven.repo.local),本机跑 run.sh 会往冷仓 .m2 重新全量下载依赖;README 环境表同源失真;仓库内 docker-compose.yml 与 v1.5"本机独立实例唯一口径"冲突。
+- 修复:run.sh/run.bat 改为优先 tools/maven(用户默认 ~/.m2,本机已预热),无 tools 时回退 mvnw;删 MAVEN_USER_HOME 与 repo.local 参数;README 七处对齐(环境表 / 测试命令 / 目录树 / FAQ);git rm docker-compose.yml;setup-db.sh / sync-sql.sh / db/init / resources 头注释去 Docker 表述(sync 重跑后 git diff 仅头行变化,零语义漂移);skillmatch/.m2 残留删除(.gitignore 已覆盖)。
+- 验证:bash -n 三脚本全过;run.bat 补回缺失检测块。
+
 ## 3. 全员协议(P2/P4 部门必读)
 
 ### 3.1 磁盘写入损坏协议(最高优先)

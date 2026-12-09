@@ -1,5 +1,5 @@
--- SkillMatch 建表脚本(docker-entrypoint-initdb.d / 应用 SchemaInitializer 共用)
--- 实例与 skillmatch 库由容器环境变量创建,本脚本只建表
+-- SkillMatch 建表脚本(应用 SchemaInitializer 共用;手工初始化亦可用)
+-- 实例与 skillmatch 库由 scripts/setup-db.sh 与应用创建,本脚本只建表
 -- 由 scripts/sync-sql.sh 从 db/schema.sql 派生,请勿手改
 
 -- ============================================================
