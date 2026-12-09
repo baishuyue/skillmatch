@@ -203,6 +203,7 @@ public final class Navigator {
         if (main == null) {
             return;
         }
+        page.build();
         main.setPage(title, route, page);
         page.refresh();
     }

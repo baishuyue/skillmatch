@@ -5,8 +5,9 @@ import javafx.geometry.Insets;
 import javafx.scene.layout.VBox;
 
 /**
- * 内容页基类:构造时搭静态骨架(build),切入页面时由 Navigator
- * 调 refresh() 发起异步数据加载(9.5:加载期间显示骨架,不阻塞界面)。
+ * 内容页基类:静态骨架 build() 由 Navigator.swap() 在构造完成后调用
+ * (子类字段初始化器此时已执行),切入页面时由 Navigator 调 refresh()
+ * 发起异步数据加载(9.5:加载期间显示骨架,不阻塞界面)。
  */
 public abstract class Page extends VBox {
     protected final AppContext ctx;
@@ -20,7 +21,8 @@ public abstract class Page extends VBox {
         getStyleClass().add("page");
         setSpacing(14);
         setPadding(new Insets(0, 24, 24, 24));
-        build();
+        // build() 延后到 Navigator.swap():构造器内调用时子类字段初始化器
+        // 尚未执行(JLS 12.5),build() 会读到 null。统一由 swap() 调用。
     }
 
     /** 静态骨架:标题、工具栏、表格列、表单控件等。 */

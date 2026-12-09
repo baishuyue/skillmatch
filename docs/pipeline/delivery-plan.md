@@ -65,6 +65,11 @@ P4 发现的缺陷回流给开发部门修复(由 PM 指派),复测通过后重�
 - LlmService 本地回退不写 llm_logs/audit_logs = 3955 口径正确(GAP-08)。
 - 验证:全仓 IDE 诊断 0 Error;基线 mvn compile 0 error;计数探针全绿(14 if / 9 处 EDIT 校验 / 9 处审计调用)。
 
+### 2.5 冻结文件缺陷处置(D2 上报,PM 修复,2026-12-10 深夜)
+- 运行时阻断缺陷:Page 构造器调用 build(),而多数页面在字段初始化器里创建控件(如 SkillsPage 的 TableView/Button)——按 JLS 12.5,超类构造器先于子类字段初始化器执行,build() 先跑、控件字段仍为 null → 每次页面导航必发 NPE(编译期不可见,D2 用独立测试类证实)。
+- 修复(冻结文件,PM 动):Page 构造器移除 build();Navigator.swap() 在构造完成后、setPage 前调用 page.build()。全部页面经 swap() 单一入口,字段初始化器与 build() 开头赋值两种页面写法统一生效。验证:全仓 IDE 诊断 0 Error + 调用点计数探针(1 处);G3 clean compile 终判。
+- D2 登记的冻结层限制(夜间不强补,已知限制):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 8 类内安全)、管理列表无分页(客户端过滤)。
+
 ## 3. 全员协议(P2/P4 部门必读)
 
 ### 3.1 磁盘写入损坏协议(最高优先)
