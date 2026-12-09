@@ -6,12 +6,12 @@
 ## 1. 环境(个人笔记本)
 - JDK 21.0.13.1(Temurin,便携目录 tools/jdk-21,不依赖系统 JDK)
 - Maven 3.9.9(tools/maven;Maven Wrapper 备用)
-- MySQL 8.4 独立实例:127.0.0.1:3307(tcp)+ 127.0.0.1:33060(mysqlx),独立 datadir,--no-defaults 启动;不触碰系统 MySQL80 / wamp 服务
+- MySQL 8.4 独立实例:127.0.0.1:3307(tcp)+ 127.0.0.1:33060(mysqlx),独立数据目录(C:\Users\30828\skillmatch-mysql-data),--no-defaults 启动;不触碰系统 MySQL80 / wamp 服务
 - 依赖:JavaFX 21.0.6 / Jackson 2.18.2 / HikariCP 5.1.0 / mysql-connector-j 9.1.0 / JUnit 5.11.3 / JaCoCo 0.8.12(全部 Maven 中央仓库,固定版本)
 - 一切服务只绑 127.0.0.1;数据库口令与大模型 API Key 只在 .env(不入库、不入报告/截图)
 
 ## 2. 构建 / 运行 / 测试
-- 构建:JAVA_HOME 指向 tools/jdk-21;mvn clean compile(0 error)/ mvn test / mvn verify(JaCoCo 报告 target/site/jacoco)
+- 构建:JAVA_HOME 指向 tools/jdk-21;Maven 3.9.9 用 tools/maven(本地仓库 ~/.m2,aliyun 镜像已预热);mvn clean compile(0 error)/ mvn test / mvn verify(JaCoCo 报告 target/site/jacoco)
 - 运行:run.bat / run.sh(设 JAVA_HOME → 检查 MySQL → 启动应用)
 - 数据库:scripts/setup-db.sh start/status/stop/init;应用内 SchemaInitializer + DataSeeder 幂等自启(首启自建 22 表 + 字典/演示数据)
 - 测试库:skillmatch_test,由测试夹具自建(断言 SELECT DATABASE();详见测试基座类)
@@ -63,6 +63,7 @@
 | GAP-10 | E.19 看板筛选器 descoped(只显总榜) |
 | GAP-11 | E.20 审计标签不在用户管理页内展示(显式不做) |
 | GAP-12 | 边界限值以 ValidationUtils 实际常量为准(真值表见测试报告;与文档数值差异已登记) |
+| GAP-13 | 设计文档 Maven 隔离方案(项目内 .m2)→ 实际用 tools/maven + 用户默认 ~/.m2(aliyun 镜像),文档已按实际口径改写 |
 
 另有 D2 上报的冻结层限制(已知限制,夜间不强补):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 8 类内安全)、管理列表无分页(客户端过滤)。
 
