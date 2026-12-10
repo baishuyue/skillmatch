@@ -93,8 +93,12 @@ public class AuthService {
         return tx.inTransaction(conn -> {
             long userId = userDao.insert(conn, username, hash, Role.STUDENT,
                     name.trim(), null, null);
+            // QA(P8b):grade/bio 落库前 trim——requireMaxLength 按 trim 后长度放行,
+            // 若原样落库,「上界+尾随空格」会以 21/1001 字符撞 students.grade
+            // VARCHAR(20) / 破坏简介 ≤1000 口径;与 updateOwnProfile 的 trim 落库口径对齐。
             return studentDao.insert(conn, userId, studentNo.trim(), name.trim(),
-                    majorId, grade, educationLevel, graduationYear, bio);
+                    majorId, grade == null ? null : grade.trim(), educationLevel,
+                    graduationYear, bio == null ? null : bio.trim());
         });
     }
 
@@ -144,8 +148,16 @@ public class AuthService {
         /** 一次校验失败后计数;达到阈值即锁定(本次尝试仍按 AUTH-001 报错,锁定作用于下次尝试)。 */
         void onFailure(String username) {
             attempts.compute(username, (k, current) -> {
-                int failures = (current == null || current.lockedUntil() != null
-                        ? 0 : current.failures()) + 1;
+                if (current != null && current.lockedUntil() != null) {
+                    // QA(P8b):并发窗口——失败可能落在锁定条目上(另一线程已落锁,
+                    // 本线程在落锁之前就通过了 checkLocked)。锁定期内保持条目不动:
+                    // 不累计、更不能用「0+1」的新计数条目覆盖掉活跃锁
+                    // (否则第 6 次并发失败即清锁,正确口令立即可登);
+                    // 已过期(正常由 checkLocked 清除,此处兜底)按新计数起步。
+                    return clock.instant().isBefore(current.lockedUntil())
+                            ? current : new Attempt(1, null);
+                }
+                int failures = (current == null ? 0 : current.failures()) + 1;
                 if (failures >= MAX_LOGIN_FAILURES) {
                     return new Attempt(0, clock.instant().plus(lockDuration));
                 }
