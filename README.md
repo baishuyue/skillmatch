@@ -8,7 +8,8 @@
 | 文档 | 说明 |
 | --- | --- |
 | `docs/algorithm-design.md` | **推荐算法设计 v2.0（Windows 安全基线）**：纯算法、无需环境即可落实；含精确公式、边界、置信度修正、30 组评估、黄金用例、实现步骤 |
-| `docs/algorithm-design-v3.md` | **GraphSkill Match v3.0（主创新）**：技能图谱 + 个性化 PageRank + 最小成本学习路径 + 反事实解释；含图模型、公式、Java 实现、评估、演示脚本 |
+| `docs/algorithm-design-v3.md` | **GraphSkill Match v3.0（图谱特征组件）**：技能图谱 + 个性化 PageRank + 最小成本学习路径 + 反事实解释 |
+| `docs/algorithm-design-v4.md` | **SkillMatch LTR v4.0（主创新）**：多路召回 + 35 维特征 + Pairwise LTR + 校准 + MMR 重排 + 归因/反事实 + 服务化；含合成数据、Java 实现、评估、演示脚本 |
 | `docs/optimization-plan.md` | **优化与提交计划**：P0/P1/P2 任务、负责人、验收标准、时间表 |
 | `docs/code-review-2026-12-10.md` | **代码审查与模拟验收报告**：构建、222 测试、覆盖率、算法/数据库/权限/LLM/UI/交付材料审查 |
 | `docs/implementation-notes.md` | 实现说明、偏差登记、测试与验收结果 |
@@ -21,7 +22,7 @@
 - 推荐 v1.0 已跑通，4 名演示学生 Top-1：张三 91.3、李四 83.2、王五 52.0、赵六 81.2；
 - **提交材料尚未完成**：Word/PDF/PPT/截图/源码包待补；
 - **P0 缺陷**：密码首尾空格、置信度经历完整度、GUI 未验收、报告材料未完成；
-- 算法 v2.0 安全基线与 v3.0 主创新设计已写入 `docs/algorithm-design.md`、`docs/algorithm-design-v3.md`，可直接在 Windows 上按步骤落实。
+- 算法 v2.0 安全基线、v3.0 图谱特征、v4.0 主创新 LTR 设计已写入 `docs/algorithm-design.md`、`docs/algorithm-design-v3.md`、`docs/algorithm-design-v4.md`，可直接在 Windows 上按步骤落实。
 
 ## 功能概览
 
