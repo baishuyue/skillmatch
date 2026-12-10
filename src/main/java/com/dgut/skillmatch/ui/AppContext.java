@@ -33,6 +33,7 @@ import com.dgut.skillmatch.repository.StudentSkillDao;
 import com.dgut.skillmatch.repository.UserDao;
 import com.dgut.skillmatch.service.AccessService;
 import com.dgut.skillmatch.service.AuthService;
+import com.dgut.skillmatch.service.CompetitivenessService;
 import com.dgut.skillmatch.service.DashboardService;
 import com.dgut.skillmatch.service.DictionaryService;
 import com.dgut.skillmatch.service.JobInterestService;
@@ -96,6 +97,7 @@ public final class AppContext {
     private final DashboardService dashboardService;
     private final LlmService llmService;
     private final ResumeAnalysisService resumeAnalysisService;
+    private final CompetitivenessService competitivenessService;
 
     private Navigator navigator;
 
@@ -167,6 +169,10 @@ public final class AppContext {
                 experienceDao, certificateDao, careerPreferenceDao, jobDao,
                 jobSkillDao, jobMajorDao, jobCategoryDao, skillDao,
                 resumeAnalysisDao, auditLogDao);
+        this.competitivenessService = new CompetitivenessService(accessService, tx,
+                studentDao, majorDao, studentSkillDao, projectDao,
+                experienceDao, certificateDao, careerPreferenceDao, jobDao,
+                jobSkillDao, jobMajorDao, jobCategoryDao, auditLogDao);
     }
 
     public static AppContext create() {
@@ -346,5 +352,9 @@ public final class AppContext {
 
     public ResumeAnalysisService resumeAnalysisService() {
         return resumeAnalysisService;
+    }
+
+    public CompetitivenessService competitivenessService() {
+        return competitivenessService;
     }
 }

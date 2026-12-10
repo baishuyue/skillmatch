@@ -137,6 +137,10 @@ public final class Navigator {
         swap("简历诊断", "resume-analysis", new ResumeAnalysisPage(ctx, sessions));
     }
 
+    public void competitiveness() {
+        swap("竞争力分析", "competitiveness", new CompetitivenessPage(ctx, sessions));
+    }
+
     public void matchDetail(long runId, long jobId) {
         swap("匹配详情", "recommendation",
                 new MatchDetailPage(ctx, sessions, runId, jobId));
