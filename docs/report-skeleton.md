@@ -39,7 +39,7 @@
 
 1. 系统架构:Java 21 + JavaFX 21;model / repository / service / ui 分层;MySQL 8.4(本机独立实例 127.0.0.1:3307,HikariCP 连接池);PBKDF2 口令哈希;Jackson JSON;LLM(OpenAI 兼容接口,本地降级)
 2. 数据库设计:22 张表(✅ db/schema.sql);70 个技能(11 个技能分类);4 名演示学生 / 13 个演示岗位(10 PUBLISHED / 2 DRAFT / 1 ARCHIVED);ER 图(⏳ 图表清单)
-3. 推荐算法:五维匹配(技能 / 证书 / 项目 / 实习 / 偏好)、可解释输出(strengths / gaps / explanation)、关键词基线对比(附录 A 口径 0.944 示例)
+3. 推荐算法:五维匹配(技能 45 / 求职意向 20 / 专业背景 15 / 项目实习 10 / 成长潜力 10)、可解释输出(strengths / gaps / explanation)、关键词基线对比(详见 `docs/algorithm-design.md`)
 4. 大模型增强:AI 求职助手;降级链路(本地建议,结果标注 fallback);隐私护栏(AiAdviceValidator:姓名 / 学号 / 手机号 / 邮箱不入 prompt;llm_logs 不记 prompt 原文)
 5. 界面设计:代码构建 JavaFX(非 FXML 脚手架,GAP-04 已登记);19 个主功能页面(登录 / 注册另计);Navigator 全路由
 6. 关键代码说明:事务内同连接回读(BUG-002 修复示例)、管理员代维护同事务审计(PROFILE_MAINTENANCE)、权限矩阵拦截(AccessService)
