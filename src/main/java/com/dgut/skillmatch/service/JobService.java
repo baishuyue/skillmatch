@@ -15,6 +15,7 @@ import com.dgut.skillmatch.repository.JobCategoryDao;
 import com.dgut.skillmatch.repository.JobDao;
 import com.dgut.skillmatch.repository.JobMajorDao;
 import com.dgut.skillmatch.repository.JobSkillDao;
+import com.dgut.skillmatch.repository.SkillDao;
 import com.dgut.skillmatch.util.JsonUtils;
 import com.dgut.skillmatch.util.ValidationUtils;
 
@@ -34,17 +35,20 @@ public class JobService {
     private final JobSkillDao jobSkillDao;
     private final JobMajorDao jobMajorDao;
     private final JobCategoryDao jobCategoryDao;
+    private final SkillDao skillDao;
     private final AuditLogDao auditLogDao;
 
     public JobService(AccessService access, TransactionManager tx, JobDao jobDao,
                       JobSkillDao jobSkillDao, JobMajorDao jobMajorDao,
-                      JobCategoryDao jobCategoryDao, AuditLogDao auditLogDao) {
+                      JobCategoryDao jobCategoryDao, SkillDao skillDao,
+                      AuditLogDao auditLogDao) {
         this.access = access;
         this.tx = tx;
         this.jobDao = jobDao;
         this.jobSkillDao = jobSkillDao;
         this.jobMajorDao = jobMajorDao;
         this.jobCategoryDao = jobCategoryDao;
+        this.skillDao = skillDao;
         this.auditLogDao = auditLogDao;
     }
 
@@ -242,6 +246,11 @@ public class JobService {
         }
         for (JobSkill js : skills) {
             ValidationUtils.requireLevel(js.minLevel());
+            // P8-B(P1-5/GAP-15 关闭):技能前置存在性校验(createJob/updateJob 共用),
+            // 不再让外键违规落成 DataAccessException("系统繁忙")。
+            if (skillDao.findById(js.skillId()).isEmpty()) {
+                throw new ValidationException("技能不存在");
+            }
             if (js.weight() == null || js.weight().doubleValue() < 1.0
                     || js.weight().doubleValue() > 3.0) {
                 throw new ValidationException("技能权重须为 1.0-3.0");

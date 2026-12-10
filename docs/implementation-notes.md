@@ -16,6 +16,9 @@
 - 构建:JAVA_HOME 指向 tools/jdk-21;Maven 3.9.9 用 tools/maven(本地仓库 ~/.m2,aliyun 镜像已预热);mvn clean compile(0 error)/ mvn test / mvn verify(JaCoCo 报告 target/site/jacoco)
 - JaCoCo 变通(本机已知问题):项目路径含非 ASCII 字符("测试")时,JaCoCo agent 对含该路径的 destfile 参数静默写失败(无报错、无 .exec、报告 goal 跳过)。本机 mvn verify 需附加 -Djacoco.destFile / -Djacoco.dataFile 指向纯 ASCII 路径(如 %TEMP%\skillmatch-jacoco.exec);报告照常生成于 target/site/jacoco。纯 ASCII 项目路径的机器无需此参数,pom 未做机器特定改动。
 - 运行:run.bat / run.sh(读 .env → 设 JAVA_HOME → mvn javafx:run;脚本不检测也不启动 MySQL,需先 scripts/setup-db.sh init/start 启动实例——README 快速开始同口径)
+- 运行回退链(P8-B P1-1,run.sh):JDK 依次 tools/jdk-21 → JAVA_HOME → PATH 的 java(非 21 打印警告不阻断);Maven 依次 tools/maven → sh ./mvnw(不要求执行位);`run.sh --help` 查用法,未知参数 exit 2
+- 离线运行(P8-B P1-2):`mvn -B package -DskipTests` → target/skillmatch-1.0.0-shaded.jar(Main-Class=com.dgut.skillmatch.Launcher,JavaFX 21 非模块化 shade + SERVICES 合并);既有 target/skillmatch.jar(thin,无 Main-Class)保持原用途;`java -jar` 前需先加载 .env(口令仍走环境变量)
+- 容器数据库(P8-B P1-3):docker-compose.yml(mysql:8.4,容器名 skillmatch-mysql,口令读 .env 的 SKILLMATCH_DB_* 变量,只绑 127.0.0.1:3307,数据卷 ./.docker/mysql 已入 .gitignore);与 setup-db.sh 本地实例二选一,不动系统 MySQL 服务;需 Docker 环境,本机未装 Docker → 此路径本机未验证
 - 数据库:scripts/setup-db.sh start/status/stop/init;应用内 SchemaInitializer + DataSeeder 幂等自启(首启自建 22 表 + 字典/演示数据)
 - 测试库:skillmatch_test,由测试夹具自建(断言 SELECT DATABASE();详见测试基座类)
 
@@ -53,12 +56,21 @@
 - D2 上报的冻结层限制已登记(§5 末段);页面装配 / 接线修复见 §4.2-4.4
 - 既有 182 用例基线(11.2 全用例 + fail-not-skip 集成,库不可达即测试失败)构成回归底盘;P4 在其上新增 40 例(见 §6)
 
+### 4.6 P8-B 可运行性与加固批(2026-12-11,方案:pipeline/p8-requirements.md §3 + optimization-plan.md §C/C2/C3、§D)
+- P1-1 run.sh 回退链:JDK 依次 tools/jdk-21 → JAVA_HOME → 系统 PATH 的 java(非 21 打印警告不阻断);Maven 依次 tools/maven → sh ./mvnw(不要求执行位);`bash -n` 语法通过、`--help` 输出用法、未知参数 exit 2;快乐路径实测:tools/jdk-21 + tools/maven 命中 → mvn javafx:run 拉起 SkillMatchApp,登录窗打开,进程存活 >10s 后 Stop-Process 终止,mvn 随之正常退出(exit 0)
+- P1-2 fat jar 离线运行:`mvn -B package -DskipTests` → BUILD SUCCESS;产物 target/skillmatch-1.0.0-shaded.jar(16,976,147 字节,classifier=shaded 附加,Main-Class=com.dgut.skillmatch.Launcher),既有 target/skillmatch.jar(thin,无 Main-Class)保持原用途不变;`java -jar` 实测(先 `set -a; . ./.env; set +a`):JavaFX 登录窗打开、存活 >10s 后 Stop-Process 终止;启动日志含非模块化 shade 标准告警(classes were loaded from 'unnamed module'),属预期非缺陷
+- P1-3 docker-compose.yml:mysql:8.4、容器名 skillmatch-mysql、仅绑 127.0.0.1:3307、口令全读 .env 的 SKILLMATCH_DB_* 变量、数据卷 ./.docker/mysql(已入 .gitignore)、./db/init 只读挂载;本机未装 Docker(docker: command not found)→ 本机未验证,README 与 §8 按此口径登记
+- P1-4 登录锁定(GAP-02 关闭)+ 密码复杂度(GAP-17 关闭):连错 5 次锁 5 分钟(AUTH-006,锁定期内正确口令也拒;成功清零、到期自动解锁),测试经可注入 Clock 确定性推进、零真实等待;复杂度在 8-64 位长度之上要求至少一个英文字母 + 一个数字(检查顺序:长度 → 首尾空格 → 复杂度,P8-A 首尾空格语义不变)
+- P1-5 FK 前置校验(GAP-15 关闭):savePreference 先查 JobCategoryDao(不存在 → ValidationException「岗位类别不存在」,类别 null 仍合法)、createJob/updateJob 先查 SkillDao(不存在 → 「技能不存在」),不再落 FK 兜底 DataAccessException「系统繁忙」
+- P1-6 年级 ≤20 / 个人简介 ≤1000(GAP-12 补真值):ValidationUtils 常量 GRADE_MAX_LENGTH=20 / BIO_MAX_LENGTH=1000,注册 / 本人改档 / 管理员代维护三路径全覆盖,边界 20/21、1000/1001 有用例
+- 测试口径:P8-B 后全量 mvn -B test → Tests run: 268(基线 259 + 新增 9:ValidationUtilsTest +6 至 76、P8bFkAndLengthValidationTest 新增 3),Failures: 0,Errors: 0,Skipped: 0,BUILD SUCCESS;既有测试同步:StudentService/JobService 构造器新增 JobCategoryDao/SkillDao 参数 → 6 个测试文件调用点更新(JobServiceCrudLifecycleTest / ServiceFixRegressionTest / StudentServiceAdminAuditTest / JobListVolumeTest / BrutalInputIntegrationTest / AccessServiceAdditionalCasesTest),P8aBrutalPasswordTest Order(3) 纯数字/纯字母/纯中文口令按复杂度改判,AuthServiceCoverageTest ST-06 重写为锁定全流程(fiveWrongAttemptsLockThenUnlockAfterDuration)
+
 ## 5. 偏差登记(与设计 v1.4)
 完整登记见 delivery-plan.md §2.3(GAP-01..13)与本表(GAP-01..18,实现侧终表);实现侧汇总:
 | 编号 | 偏差 |
 | --- | --- |
 | GAP-01 | E.12 页底收藏/意向清单 → D1 页内实现 |
-| GAP-02 | 登录失败锁定未实现 → 已知限制(正确口令随时可登) |
+| GAP-02 | 【2026-12-11 已关闭,P8-B P1-4】登录失败锁定:AuthService 内存 LoginLockout(ConcurrentHashMap,按用户名计数),连错 5 次锁定 5 分钟,锁定期内正确口令也拒(AUTH-006「临时锁定」文案),成功登录清零、到期自动解锁;内存实现重启失效(计数不落库,重启即清零,属演示口径可接受,§8 已知限制保留该句);测试经可注入 Clock 确定性推进零真实等待(AuthServiceCoverageTest ST-06 重写) |
 | GAP-03 | 匹配详情每维分值无字段 → explanation 文字行呈现 |
 | GAP-04 | 表格/对话框为代码构建(非 FXML 脚手架) |
 | GAP-05 | 技术设计 12.2 Docker 方案本机不可用 → 本机独立实例 3307(独立 datadir) |
@@ -68,12 +80,12 @@
 | GAP-09 | E.22 显示时间用 createdAt(无 updatedAt) |
 | GAP-10 | E.19 看板筛选器 descoped(只显总榜) |
 | GAP-11 | E.20 审计标签不在用户管理页内展示(显式不做) |
-| GAP-12 | 边界限值以实现为准,与设计 10.4(L1559-1570/L3858/L3930)差异对照——用户名 3-50 位(设计 4-20)、学号 6-30 位纯数字(设计 10-20 位数字/字母)、岗位名称 2-50(设计 2-100)、岗位描述 ≤2000(设计 ≤5000)、项目描述 ≤500(设计 ≤2000)、城市 ≤20(设计 ≤50);实现真值 = ValidationUtils 常量(用户名/密码/学号)+ 服务调用点字面量(其余字段),运行时断言见 ValidationUtilsTest 66 例 + BrutalInputIntegrationTest 用例 2(14 字段);岗位侧字段不在运行时真值表内(2026-12-10 P6 复核补齐本对照表) |
+| GAP-12 | 边界限值以实现为准,与设计 10.4(L1559-1570/L3858/L3930)差异对照——用户名 3-50 位(设计 4-20)、学号 6-30 位纯数字(设计 10-20 位数字/字母)、岗位名称 2-50(设计 2-100)、岗位描述 ≤2000(设计 ≤5000)、项目描述 ≤500(设计 ≤2000)、城市 ≤20(设计 ≤50);实现真值 = ValidationUtils 常量(用户名/密码/学号)+ 服务调用点字面量(其余字段),运行时断言见 ValidationUtilsTest 66 例 + BrutalInputIntegrationTest 用例 2(14 字段);岗位侧字段不在运行时真值表内(2026-12-10 P6 复核补齐本对照表);P8-B(P1-6,2026-12-11)新增并已入运行时真值表:年级 ≤20(students.grade VARCHAR(20);注册/本人改档/管理员代维护三路径)、个人简介 ≤1000(bio 为 TEXT,应用层限 1000;ValidationUtilsTest 边界用例) |
 | GAP-13 | 设计文档 Maven 隔离方案(项目内 .m2)→ 实际用 tools/maven + 用户默认 ~/.m2(aliyun 镜像),文档已按实际口径改写 |
 | GAP-14 | 核心 Service(service 包)行覆盖门限 ≥60% → P4 补测闭合:53.5%→74.8%(938 行);JobService / AuthService / UserService 100%、LearningPathService 79.8%;DashboardService / DictionaryService 0%(聚合口径达标,看板/字典 UI 走明早人工);推荐算法 MatchEngine 95.9% ≥80% 达标 |
-| GAP-15 | QA-DEF-004(低危,交付后改进):savePreference 传不存在的岗位类别、createJob 传不存在的技能 id → 外键违规包装 DataAccessException("系统繁忙")而非 VAL 友好文案(createJob 的岗位类别经 validateJob 有前置校验 JobService:225,upsertSkill 有前置校验——缺前置校验的仅此两处,2026-12-10 P6 复核收紧原措辞);无脏数据、事务回滚安全、UI 下拉框约束下不可达(静态判断);维持现状不改主码(发布候选冻结),交付后补前置存在性校验 |
+| GAP-15 | 【2026-12-11 已关闭,P8-B P1-5】原 QA-DEF-004(低危):savePreference 传不存在的岗位类别、createJob 传不存在的技能 id → 外键违规包装 DataAccessException("系统繁忙")而非 VAL 友好文案。现已补服务层前置存在性校验:savePreference 先查 JobCategoryDao(不存在 → ValidationException「岗位类别不存在」,类别 null 仍合法)、createJob/updateJob 的 validateJob 先查 SkillDao(不存在 → 「技能不存在」),不再落 FK 兜底;正负路径见 P8bFkAndLengthValidationTest(2026-12-10 P6 登记原文见 qa-report/delivery-plan,处置已落地) |
 | GAP-16 | 学习路径步数:设计口径 4-6 步,实现为固定 4 步(MIN_STEPS=4:差距技能最多 3 个,不足用优势技能与已掌握技能补足;学生技能总数 <4 时 1-3 步;上界 6 不可达);报告/演示按"固定 4 步"表述(2026-12-10 P6 复核更正 §4.1-#4 措辞) |
-| GAP-17 | 密码复杂度:设计 10.4(L1562/L3858)"至少 8 位,包含字母和数字",实现 PASSWORD 仅限 8-64 位长度(复杂度未实现;AC-02 弱密码用例只测 7 位长度);不改主码(发布候选冻结),交付后可补字符类别校验 |
+| GAP-17 | 【2026-12-11 已关闭,P8-B P1-4】密码复杂度:设计 10.4(L1562/L3858)"至少 8 位,包含字母和数字"。requirePassword 现在在 8-64 位长度之上补「至少一个英文字母(A-Za-z)+ 至少一个数字(0-9)」(检查顺序:长度 → 首尾空格 → 复杂度,P8-A 首尾空格语义不变);注册路径全覆盖,纯数字/纯字母/纯中文密码按复杂度拒绝(P8aBrutalPasswordTest Order(3) 同步翻转);种子口令 Admin@123 / Advisor@123 / Student@123 天然合规;登录侧无格式校验不变(口径不动) |
 | GAP-18 | 注册专业:设计 10.4(L3858)"专业必选",实现专业可空(AuthService 注册允许 null,画像显示"未选择",AC-02 v1.1 增补口径);报告按实现口径表述 |
 
 另有 D2 上报的冻结层限制(已知限制,夜间不强补):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 11 类内安全)、管理列表无分页(客户端过滤)。
@@ -92,8 +104,9 @@
 ⏳(P7 后填)
 
 ## 8. 已知限制
-- 登录失败锁定未实现(GAP-02):连续错误无锁定,正确口令随时可登(无隐性锁死)
+- 登录失败锁定为进程内内存实现(GAP-02 已于 2026-12-11 关闭):连错 5 次锁 5 分钟(AUTH-006,锁定期内正确口令也拒),计数不落库 → 应用重启即清零(演示口径可接受)
 - 数据看板筛选器未实现(GAP-10):只显示总榜
 - 管理列表(用户/意向)无分页:客户端过滤,种子量级无压力(ST-09 留记录)
 - 大模型默认关闭;失败自动降级本地建议(结果标注 fallback)
-- 本地独立 MySQL 实例(GAP-05):交付说明按"本机安装的 MySQL 8.4 独立实例"口径,不涉及 Docker
+- Docker Compose 数据库(P8-B P1-3)需 Docker 环境:本机未装,该路径本机未验证,不影响其余启动方式
+- 本地独立 MySQL 实例(GAP-05):交付说明按"本机安装的 MySQL 8.4 独立实例"口径;docker-compose.yml 仅为可选替代路径(需 Docker,本机未验证,不改变交付口径)

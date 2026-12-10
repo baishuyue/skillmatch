@@ -38,8 +38,8 @@
 
 | 组件 | 要求 | 说明 |
 | --- | --- | --- |
-| JDK | 21(Adoptium 便携版即可) | `tools/jdk-21`(项目外目录),由 run 脚本自动引用 |
-| Maven | 便携版 3.9.9(`tools/maven`,项目外目录,run 脚本自动引用) | 无需系统安装 Maven;本地仓库用用户默认 `~/.m2`(本机已预热,走 aliyun 镜像);无 `tools/` 目录时 run 脚本自动回退 Maven Wrapper(`mvnw`) |
+| JDK | 21(Adoptium 便携版即可) | 优先 `tools/jdk-21`(项目外目录);缺失时 run.sh 依次回退 `JAVA_HOME`、系统 PATH 的 `java`(非 21 打印警告但不阻断) |
+| Maven | 便携版 3.9.9(`tools/maven`,项目外目录,run 脚本自动引用) | 无需系统安装 Maven;本地仓库用用户默认 `~/.m2`(本机已预热,走 aliyun 镜像);无 `tools/` 目录时 run 脚本自动回退 `sh ./mvnw`(Maven Wrapper,不要求执行位) |
 | MySQL | 本机已有的 MySQL 8.x 二进制(不装新) | 用 `scripts/setup-db.sh` 起独立实例,只监听 `127.0.0.1:3307`,不碰系统服务(如 MySQL80)与其 3306 端口、不碰它们的数据 |
 | 网络 | 首次构建需要访问 Maven Central | 之后可离线 |
 
@@ -53,7 +53,8 @@ cp .env.example .env
 scripts/setup-db.sh init        # 幂等;Windows Git Bash 执行
 
 # 3) 启动应用(首次启动时应用内 SchemaInitializer/DataSeeder 自动建表与种子数据)
-./run.sh                         # Windows 下也可双击/执行 run.bat
+bash run.sh                      # JDK/Maven 自动按回退链查找;帮助:bash run.sh --help
+                                 # Windows 下也可双击/执行 run.bat
 
 # 4) 用演示账号登录(见下表)
 
@@ -81,17 +82,44 @@ mvn test   # 系统 Maven 或 ../tools/maven/bin/mvn;Wrapper 备用:./mvnw test
 - 集成测试 fail-not-skip:测试库不可达时测试直接失败(不静默跳过、不标记 skipped);
 - 3307 实例在跑时(`scripts/setup-db.sh status` 可查)集成测试全量执行。
 
+## 打包与离线运行(fat jar,P8-B)
+
+```bash
+# 打包(跳过测试;产物在 target/)
+mvn -B package -DskipTests
+
+# fat jar(Main-Class=com.dgut.skillmatch.Launcher):免 Maven 构建,仅需本机 java 命令即可直接运行
+set -a; . ./.env; set +a        # 先加载 .env(口令走环境变量,不打进 jar)
+java -jar target/skillmatch-1.0.0-shaded.jar
+```
+
+- fat jar 为 JavaFX 21 非模块化 shade(JavaFX 不能 shade 成模块化 jar):`Launcher` 不继承 `Application`,由 `Application.launch` 拉起主类,`META-INF/services` 按 `ServicesResourceTransformer` 合并;
+- 既有 `target/skillmatch.jar`(thin jar,无 Main-Class,供 `mvn javafx:run` 等原流程)保持原用途不变,fat jar 以 classifier=`shaded` 附加;
+- 口令仍只从环境变量读取,启动前先加载 `.env`,不要把口令写进任何 jar。
+
+## Docker Compose 数据库(可选,P8-B)
+
+```bash
+docker compose up -d      # 首次启动自动执行 db/init/ 下 01/02/03 初始化脚本
+docker compose down      # 停容器(数据保留在 ./.docker/mysql;加 -v 连数据一起删)
+```
+
+- `docker-compose.yml`:mysql:8.4 容器(容器名 `skillmatch-mysql`),端口只绑 `127.0.0.1:3307`,口令全部读 `.env` 的 `SKILLMATCH_DB_*` 变量(compose 自动加载同目录 `.env`,文件内无明文口令);
+- 与 `scripts/setup-db.sh` 的本地实例二选一(同为 127.0.0.1:3307,不与系统 MySQL 的 3306 冲突,不动系统服务);
+- 需 Docker 环境;本机未装 Docker,此路径在本机未验证,不影响其余启动方式。
+
 ## 目录结构(节选)
 
 ```text
 skillmatch/
 ├── pom.xml                 # Java 21 / JavaFX 21 / JUnit 5 / HikariCP / Jackson
 ├── mvnw / mvnw.cmd / .mvn/ # Maven Wrapper(distributionUrl 固定 Maven Central)
-├── run.sh / run.bat        # 读 .env → 设 JAVA_HOME → mvn javafx:run(优先 tools/maven,无则回退 mvnw)
+├── run.sh / run.bat        # 读 .env → JDK/Maven 回退链(run.sh --help 可查)→ mvn javafx:run
 ├── scripts/
 │   ├── setup-db.sh         # 本地独立 MySQL 实例(init/start/stop/status)
 │   └── sync-sql.sh         # db/schema.sql+seed.sql → db/init/ 与 resources/sql/
 ├── db/                     # schema.sql / seed.sql / init/(01-03)
+├── docker-compose.yml      # 可选:mysql:8.4 容器数据库(口令读 .env,需 Docker)
 ├── .env.example            # 环境变量样例(真实 .env 不提交)
 └── src/
     ├── main/java/com/dgut/skillmatch/   # config/database/exception/model/
@@ -112,7 +140,7 @@ skillmatch/
 - **端口冲突**:`netstat -an | grep 3307` 查占用;本项目实例固定 `127.0.0.1:3307`,系统 MySQL 的 3306 不受影响;
 - **首次构建慢**:Maven 第一次下载依赖到用户主目录 `~/.m2/repository`(约几十 MB),之后离线可用(本机已预热则直接离线);
 - **中文路径报错**:MySQL 数据目录已自动放主目录,若仍异常参考上文"数据目录"说明;
-- **克隆/解压后启动**:仓库内脚本文件模式为 100644(无执行位),用 `bash run.sh` 启动;`run.bat` 不受影响。
+- **克隆/解压后启动**:仓库内脚本文件模式为 100644(无执行位),用 `bash run.sh` 启动(JDK/Maven 按上文回退链自动查找,`mvnw` 由 run.sh 以 `sh ./mvnw` 调用,同样不要求执行位);`run.bat` 不受影响。
 - **忘记 root 口令**:删除数据目录后 `scripts/setup-db.sh init` 重建(数据目录内只有本项目数据)。
 
 ## 安全与合规说明

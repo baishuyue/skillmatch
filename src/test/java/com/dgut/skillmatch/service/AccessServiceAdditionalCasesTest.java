@@ -428,7 +428,7 @@ class AccessServiceAdditionalCasesTest {
         ConnectionManager m = DbFixture.manager();
         return new JobService(accessService(), new TransactionManager(m), new JobDao(m),
                 new JobSkillDao(m), new JobMajorDao(m), new JobCategoryDao(m),
-                new AuditLogDao(m));
+                new SkillDao(m), new AuditLogDao(m));
     }
 
     private static JobInterestService interestService() {
@@ -479,7 +479,7 @@ class AccessServiceAdditionalCasesTest {
                     new TransactionManager(m), studentDao, new MajorDao(m),
                     new StudentSkillDao(m), new SkillDao(m), new ProjectDao(m),
                     new ExperienceDao(m), new CertificateDao(m), new CareerPreferenceDao(m),
-                    new AuditLogDao(m));
+                    new JobCategoryDao(m), new AuditLogDao(m));
         }
 
         StudentService.ProfileView profileView(Session session, long studentId) {

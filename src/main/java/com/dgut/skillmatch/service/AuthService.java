@@ -13,30 +13,55 @@ import com.dgut.skillmatch.repository.UserDao;
 import com.dgut.skillmatch.util.PasswordHasher;
 import com.dgut.skillmatch.util.ValidationUtils;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 认证服务:登录(AUTH-001/002)与学生注册(BIZ-001)。
  * 注册只创建 STUDENT;辅导员/管理员由管理员侧维护。
+ * P8-B(P1-4/GAP-02 关闭,2026-12-11):登录失败锁定——同一用户名连续失败
+ * {@link #MAX_LOGIN_FAILURES} 次锁定 {@link #DEFAULT_LOCK_DURATION},
+ * 锁定期内即使口令正确也拒绝(AUTH-006);内存 ConcurrentHashMap 计数,
+ * 进程重启即失效(不落库,单机课程口径)。
  */
 public class AuthService {
+    /** 连续失败锁定阈值(P1-4):同一用户名连续失败达到该次数即锁定。 */
+    public static final int MAX_LOGIN_FAILURES = 5;
+    /** 默认锁定时长(P1-4)。 */
+    public static final Duration DEFAULT_LOCK_DURATION = Duration.ofMinutes(5);
+
     private final UserDao userDao;
     private final StudentDao studentDao;
     private final TransactionManager tx;
+    private final LoginLockout lockout;
 
     public AuthService(UserDao userDao, StudentDao studentDao, TransactionManager tx) {
+        this(userDao, studentDao, tx, DEFAULT_LOCK_DURATION, Clock.systemDefaultZone());
+    }
+
+    /** 可注入锁定时长与 Clock 的构造器(测试确定性口径:P8-B,不真实 sleep)。 */
+    public AuthService(UserDao userDao, StudentDao studentDao, TransactionManager tx,
+                        Duration lockDuration, Clock clock) {
         this.userDao = userDao;
         this.studentDao = studentDao;
         this.tx = tx;
+        this.lockout = new LoginLockout(clock, lockDuration);
     }
 
     public Session login(String username, String password) {
-        Optional<AuthUser> found = userDao.findAuthByUsername(safe(username));
+        String user = safe(username);
+        lockout.checkLocked(user);
+        Optional<AuthUser> found = userDao.findAuthByUsername(user);
         // v2.0(P0-1):密码按原始输入参与哈希校验,与注册统一不 trim。
         AuthUser auth = found.orElse(null);
         if (auth == null || !PasswordHasher.verify(rawPassword(password), auth.passwordHash())) {
+            lockout.onFailure(user);
             throw new AuthenticationException("AUTH-001", "账号或密码错误");
         }
+        lockout.clear(user);
         if (auth.status() == UserStatus.DISABLED) {
             throw new AuthenticationException("AUTH-002", "账号被禁用");
         }
@@ -52,6 +77,9 @@ public class AuthService {
         ValidationUtils.requireStudentNo(studentNo);
         ValidationUtils.requireRealName(name);
         ValidationUtils.requireGraduationYear(graduationYear);
+        // P8-B(P1-6/GAP-12):年级 ≤20、个人简介 ≤1000,超长在注册路径即拒。
+        ValidationUtils.requireMaxLength(grade, "年级", ValidationUtils.GRADE_MAX_LENGTH);
+        ValidationUtils.requireMaxLength(bio, "个人简介", ValidationUtils.BIO_MAX_LENGTH);
         if (educationLevel == null) {
             throw new ValidationException("请选择学历层次");
         }
@@ -77,5 +105,57 @@ public class AuthService {
 
     private static String safe(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    /**
+     * 登录失败锁定(P8-B P1-4,GAP-02 关闭):同一用户名连续失败达到阈值后,
+     * 锁定时长内拒绝一切登录尝试(口令正确也拒,AUTH-006);到期自动解锁并清零计数。
+     * 内存 ConcurrentHashMap 计数,进程重启即失效(不落库);线程安全(并发登录)。
+     * 时间经 {@link Clock} 读取,测试注入可推进的 Clock 实现确定性验证(不真实 sleep)。
+     */
+    static final class LoginLockout {
+        private final Clock clock;
+        private final Duration lockDuration;
+        private final ConcurrentHashMap<String, Attempt> attempts = new ConcurrentHashMap<>();
+
+        /** 某用户名的失败计数;lockedUntil 非空表示锁定中。 */
+        private record Attempt(int failures, Instant lockedUntil) {
+        }
+
+        LoginLockout(Clock clock, Duration lockDuration) {
+            this.clock = clock;
+            this.lockDuration = lockDuration;
+        }
+
+        /** 锁定期内抛 AUTH-006;已到期则清除锁定与计数(下次从零开始)。 */
+        void checkLocked(String username) {
+            Attempt attempt = attempts.get(username);
+            if (attempt == null || attempt.lockedUntil() == null) {
+                return;
+            }
+            if (clock.instant().isBefore(attempt.lockedUntil())) {
+                throw new AuthenticationException("AUTH-006",
+                        "密码连续输错 " + MAX_LOGIN_FAILURES
+                                + " 次,账号已临时锁定,请稍后再试");
+            }
+            attempts.remove(username, attempt);
+        }
+
+        /** 一次校验失败后计数;达到阈值即锁定(本次尝试仍按 AUTH-001 报错,锁定作用于下次尝试)。 */
+        void onFailure(String username) {
+            attempts.compute(username, (k, current) -> {
+                int failures = (current == null || current.lockedUntil() != null
+                        ? 0 : current.failures()) + 1;
+                if (failures >= MAX_LOGIN_FAILURES) {
+                    return new Attempt(0, clock.instant().plus(lockDuration));
+                }
+                return new Attempt(failures, null);
+            });
+        }
+
+        /** 登录成功清零计数。 */
+        void clear(String username) {
+            attempts.remove(username);
+        }
     }
 }

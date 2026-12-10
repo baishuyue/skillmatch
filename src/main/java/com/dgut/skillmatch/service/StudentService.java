@@ -21,6 +21,7 @@ import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
 import com.dgut.skillmatch.repository.ExperienceDao;
+import com.dgut.skillmatch.repository.JobCategoryDao;
 import com.dgut.skillmatch.repository.MajorDao;
 import com.dgut.skillmatch.repository.ProjectDao;
 import com.dgut.skillmatch.repository.SkillDao;
@@ -50,13 +51,15 @@ public class StudentService {
     private final ExperienceDao experienceDao;
     private final CertificateDao certificateDao;
     private final CareerPreferenceDao careerPreferenceDao;
+    private final JobCategoryDao jobCategoryDao;
     private final AuditLogDao auditLogDao;
 
     public StudentService(AccessService access, TransactionManager tx, StudentDao studentDao,
                           MajorDao majorDao, StudentSkillDao studentSkillDao, SkillDao skillDao,
                           ProjectDao projectDao, ExperienceDao experienceDao,
                           CertificateDao certificateDao,
-                          CareerPreferenceDao careerPreferenceDao, AuditLogDao auditLogDao) {
+                          CareerPreferenceDao careerPreferenceDao, JobCategoryDao jobCategoryDao,
+                          AuditLogDao auditLogDao) {
         this.access = access;
         this.tx = tx;
         this.studentDao = studentDao;
@@ -67,6 +70,7 @@ public class StudentService {
         this.experienceDao = experienceDao;
         this.certificateDao = certificateDao;
         this.careerPreferenceDao = careerPreferenceDao;
+        this.jobCategoryDao = jobCategoryDao;
         this.auditLogDao = auditLogDao;
     }
 
@@ -122,6 +126,9 @@ public class StudentService {
         access.requireRole(session, Role.STUDENT);
         ValidationUtils.requireRealName(name);
         ValidationUtils.requireGraduationYear(graduationYear);
+        // P8-B(P1-6/GAP-12):年级 ≤20、个人简介 ≤1000,超长在本人维护路径即拒。
+        ValidationUtils.requireMaxLength(grade, "年级", ValidationUtils.GRADE_MAX_LENGTH);
+        ValidationUtils.requireMaxLength(bio, "个人简介", ValidationUtils.BIO_MAX_LENGTH);
         if (educationLevel == null) {
             throw new ValidationException("请选择学历层次");
         }
@@ -155,6 +162,9 @@ public class StudentService {
         access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
         ValidationUtils.requireRealName(name);
         ValidationUtils.requireGraduationYear(graduationYear);
+        // P8-B(P1-6/GAP-12):年级 ≤20、个人简介 ≤1000,超长在管理员代维护路径同样拒。
+        ValidationUtils.requireMaxLength(grade, "年级", ValidationUtils.GRADE_MAX_LENGTH);
+        ValidationUtils.requireMaxLength(bio, "个人简介", ValidationUtils.BIO_MAX_LENGTH);
         if (educationLevel == null) {
             throw new ValidationException("请选择学历层次");
         }
@@ -350,6 +360,12 @@ public class StudentService {
         ValidationUtils.requireSalaryRange(salaryMin, salaryMax);
         ValidationUtils.requireMaxLength(preferredCity, "期望城市", 20);
         ValidationUtils.requireMaxLength(notes, "备注", 200);
+        // P8-B(P1-5/GAP-15 关闭):岗位类别前置存在性校验,
+        // 不再让外键违规落成 DataAccessException("系统繁忙")。
+        if (preferredCategoryId != null
+                && jobCategoryDao.findById(preferredCategoryId).isEmpty()) {
+            throw new ValidationException("岗位类别不存在");
+        }
         tx.inTransaction(conn -> {
             careerPreferenceDao.upsert(conn, new CareerPreference(studentId,
                     preferredCategoryId,

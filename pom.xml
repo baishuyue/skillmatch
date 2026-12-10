@@ -101,6 +101,48 @@
         </configuration>
       </plugin>
 
+      <!-- P8-B P1-2 fat jar:非模块化 shade(JavaFX 21 不能 shade 成模块化 jar,
+           Main-Class 指向 Launcher 由 Application.launch 启动)。
+           附加 classifier=shaded 产物(target/skillmatch-1.0.0-shaded.jar,含 Main-Class,
+           可 java -jar 运行);既有 skillmatch.jar(thin jar,无 Main-Class)保持原用途不变。 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <configuration>
+          <shadedArtifactAttached>true</shadedArtifactAttached>
+          <shadedClassifierName>shaded</shadedClassifierName>
+          <createDependencyReducedPom>false</createDependencyReducedPom>
+          <!-- 模块描述符与签名文件在非模块化 fat jar 中无意义且会引发合并冲突 -->
+          <filters>
+            <filter>
+              <artifact>*:*</artifact>
+              <excludes>
+                <exclude>module-info.class</exclude>
+                <exclude>META-INF/*.SF</exclude>
+                <exclude>META-INF/*.DSA</exclude>
+                <exclude>META-INF/*.RSA</exclude>
+              </excludes>
+            </filter>
+          </filters>
+          <transformers>
+            <!-- 合并 META-INF/services(JDBC 驱动等 ServiceLoader 注册) -->
+            <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+            <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+              <mainClass>com.dgut.skillmatch.Launcher</mainClass>
+            </transformer>
+          </transformers>
+        </configuration>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>shade</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
       <!-- 覆盖率(附录 L):G4 阶段 mvn verify 生成报告,门限=推荐算法 ≥80%、核心 Service(service 包)≥60%(技术设计质量属性表原口径) -->
       <plugin>
         <groupId>org.jacoco</groupId>

@@ -13,7 +13,14 @@ import java.util.regex.Pattern;
 public final class ValidationUtils {
     private static final Pattern USERNAME = Pattern.compile("^[A-Za-z0-9_]{3,50}$");
     private static final Pattern PASSWORD = Pattern.compile("^.{8,64}$");
+    /** 密码复杂度(P8-B P1-4):至少一个英文字母 + 至少一个数字(0-9)。 */
+    private static final Pattern HAS_LETTER = Pattern.compile("[A-Za-z]");
+    private static final Pattern HAS_DIGIT = Pattern.compile("[0-9]");
     private static final Pattern STUDENT_NO = Pattern.compile("^\\d{6,30}$");
+    /** 年级长度上界(P8-B P1-6,对应 students.grade VARCHAR(20))。 */
+    public static final int GRADE_MAX_LENGTH = 20;
+    /** 个人简介长度上界(P8-B P1-6,students.bio 为 TEXT,应用层限 1000 字)。 */
+    public static final int BIO_MAX_LENGTH = 1000;
     /** 岗位列表排序字段白名单(防 ORDER BY 注入,4.2 节)。 */
     public static final Set<String> JOB_SORT_FIELDS = Set.of(
             "published_at", "salary_min", "title", "city", "company_name", "id");
@@ -28,8 +35,11 @@ public final class ValidationUtils {
     }
 
     /**
-     * 密码 8-64 个字符(v2.0 P0-1):注册时拒绝首尾空格,
-     * 注册与登录统一不 trim,杜绝"首尾带空格的密码注册成功后永远无法登录"。
+     * 密码 8-64 个字符且至少一个英文字母 + 至少一个数字(检查顺序:长度 → 首尾空格 → 复杂度)。
+     * v2.0(P0-1):注册时拒绝首尾空格,注册与登录统一不 trim,
+     * 杜绝"首尾带空格的密码注册成功后永远无法登录";
+     * P8-B(P1-4/GAP-17 关闭):在 8-64 位长度之上增加复杂度要求,
+     * 字母按英文字母(A-Z/a-z)、数字按阿拉伯数字(0-9)口径。
      */
     public static void requirePassword(String password) {
         if (password == null || !PASSWORD.matcher(password).matches()) {
@@ -37,6 +47,9 @@ public final class ValidationUtils {
         }
         if (password.trim().length() != password.length()) {
             throw new ValidationException("密码不能以空格开头或结尾");
+        }
+        if (!HAS_LETTER.matcher(password).find() || !HAS_DIGIT.matcher(password).find()) {
+            throw new ValidationException("密码须同时包含字母和数字");
         }
     }
 

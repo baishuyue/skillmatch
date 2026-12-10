@@ -132,9 +132,9 @@ public final class AppContext {
         this.authService = new AuthService(userDao, studentDao, tx);
         this.studentService = new StudentService(accessService, tx, studentDao,
                 majorDao, studentSkillDao, skillDao, projectDao, experienceDao,
-                certificateDao, careerPreferenceDao, auditLogDao);
+                certificateDao, careerPreferenceDao, jobCategoryDao, auditLogDao);
         this.jobService = new JobService(accessService, tx, jobDao, jobSkillDao,
-                jobMajorDao, jobCategoryDao, auditLogDao);
+                jobMajorDao, jobCategoryDao, skillDao, auditLogDao);
         this.recommendationService = new RecommendationService(accessService, tx,
                 config, studentDao, majorDao, studentSkillDao, projectDao,
                 experienceDao, certificateDao, careerPreferenceDao, jobDao,

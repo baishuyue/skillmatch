@@ -23,6 +23,7 @@ import com.dgut.skillmatch.repository.JobCategoryDao;
 import com.dgut.skillmatch.repository.JobDao;
 import com.dgut.skillmatch.repository.JobMajorDao;
 import com.dgut.skillmatch.repository.JobSkillDao;
+import com.dgut.skillmatch.repository.SkillDao;
 import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.UserDao;
 import com.dgut.skillmatch.util.JsonUtils;
@@ -620,7 +621,8 @@ class JobServiceCrudLifecycleTest {
         ConnectionManager m = DbFixture.manager();
         return new JobService(new AccessService(new UserDao(m), new StudentDao(m)),
                 new TransactionManager(m), new JobDao(m), new JobSkillDao(m),
-                new JobMajorDao(m), new JobCategoryDao(m), new AuditLogDao(m));
+                new JobMajorDao(m), new JobCategoryDao(m), new SkillDao(m),
+                new AuditLogDao(m));
     }
 
     private static Session studentSession() {

@@ -58,8 +58,9 @@ class ValidationUtilsTest {
     }
 
     static Stream<String> validPasswords() {
-        // v2.0:仅首尾空格被拒,密码中间的空格合法。
-        return Stream.of("12345678", "Demo@Pass123", "x".repeat(64), "abc 12345");
+        // v2.0:仅首尾空格被拒,密码中间的空格合法;
+        // P8-B(GAP-17 关闭):还须至少一个英文字母 + 一个数字,64 位边界用 a1 交替保持。
+        return Stream.of("abc12345", "Demo@Pass123", "a1".repeat(32), "abc 12345");
     }
 
     @ParameterizedTest(name = "[{index}] 非法密码 {0} → 拒绝")
@@ -84,6 +85,20 @@ class ValidationUtilsTest {
 
     static Stream<String> spaceEdgePasswords() {
         return Stream.of(" abc12345 ", " abc12345", "abc12345 ");
+    }
+
+    @ParameterizedTest(name = "[{index}] 纯数字/纯字母/纯符号密码 {0} → 拒绝(GAP-17)")
+    @MethodSource("complexityMissingPasswords")
+    void passwordWithoutLetterOrDigitRejected(String password) {
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword(password));
+        assertTrue(ex.getMessage().contains("字母"), "提示应说明复杂度不足: " + ex.getMessage());
+    }
+
+    static Stream<String> complexityMissingPasswords() {
+        // 长度全部合法(8-64),只缺字母或只缺数字:复杂度独立于长度/空格生效
+        return Stream.of("12345678", "abcdefgh", "x".repeat(64),
+                "1 2345 678", "密码一二三四五六");
     }
 
     // ------------------------------------------------------------ 学号 6-30
@@ -226,6 +241,34 @@ class ValidationUtilsTest {
                 () -> ValidationUtils.requireMaxLength("a".repeat(201), "字段", 200));
     }
 
+    // ------------------------------------------------------------ P8-B P1-6 年级/简介上限
+
+    @Test
+    @DisplayName("P8-B P1-6:年级 <=20、个人简介 <=1000(GAP-12 对照表四边界)")
+    void gradeAndBioMaxBoundaries() {
+        int gradeMax = ValidationUtils.GRADE_MAX_LENGTH;
+        int bioMax = ValidationUtils.BIO_MAX_LENGTH;
+        // 上界通过(20 位年级 / 1000 字简介)
+        assertDoesNotThrow(() -> ValidationUtils.requireMaxLength(
+                "级".repeat(gradeMax), "年级", gradeMax));
+        assertDoesNotThrow(() -> ValidationUtils.requireMaxLength(
+                "简".repeat(bioMax), "个人简介", bioMax));
+        // null 可选字段恒过
+        assertDoesNotThrow(() -> ValidationUtils.requireMaxLength(null, "年级", gradeMax));
+        assertDoesNotThrow(() -> ValidationUtils.requireMaxLength(null, "个人简介", bioMax));
+        // 上界 +1 拒,提示指明上界数值
+        ValidationException grade = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requireMaxLength(
+                        "级".repeat(gradeMax + 1), "年级", gradeMax));
+        assertTrue(grade.getMessage().contains("不能超过"),
+                "年级提示应说明长度上界: " + grade.getMessage());
+        ValidationException bio = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requireMaxLength(
+                        "简".repeat(bioMax + 1), "个人简介", bioMax));
+        assertTrue(bio.getMessage().contains("不能超过"),
+                "简介提示应说明长度上界: " + bio.getMessage());
+    }
+
     // ------------------------------------------------------------ LIKE 转义
 
     @Test
@@ -300,8 +343,9 @@ class ValidationUtilsTest {
         System.out.println("==== ValidationUtils 边界真值表(实际实现口径,GAP-12) ====");
         System.out.println("用户名 requireUsername: 长度 3-50,[A-Za-z0-9_];"
                 + "null/空/2位/51位/非法字符拒");
-        System.out.println("密码 requirePassword: 长度 8-64(不限字符,首尾空格拒);"
-                + "null/空/7位/65位/首尾空格拒");
+        System.out.println("密码 requirePassword: 长度 8-64 + 至少一个英文字母和一个数字"
+                + "(P8-B GAP-17,首尾空格拒);null/空/7位/65位按长度拒,"
+                + "首尾空格拒,纯数字/纯字母/纯中文按复杂度拒");
         System.out.println("学号 requireStudentNo: 6-30 位纯数字;"
                 + "null/空/5位/31位/含字母/含空格拒");
         System.out.println("技能等级 requireLevel: 整数 1-5;0/-1/6/100 拒");
@@ -315,6 +359,8 @@ class ValidationUtilsTest {
                 + " 项目描述 500 / 担任角色 30 / 技术栈 200 / 项目链接 200 / 成绩 30 /"
                 + " 意向备注 200 / 岗位描述 2000 / 职责描述 2000 / 技能名 1-50 / 专业名 1-50 /"
                 + " 专业门类 1-30 / 岗位类别名 1-50");
+        System.out.println("P8-B(P1-6/GAP-12 同步): 年级 <=20(students.grade VARCHAR(20)) /"
+                + " 个人简介 <=1000(bio 为 TEXT,应用层限 1000),注册与改档共用");
         System.out.println("GAP-12 差异: 技术设计 3933 写\"城市不超过 50 字\","
                 + "实现为期望城市 20(JobService 工作城市 2-20);以实现为准,登记 GAP-12");
     }

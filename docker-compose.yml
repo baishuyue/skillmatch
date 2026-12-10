@@ -1,0 +1,26 @@
+# ============================================================
+# SkillMatch 数据库容器(P8-B P1-3,文档 §C2 方案):
+#   用途:免装 MySQL 的可复现开发库(生产/课程演示同口径)。
+#   启动:docker compose up -d(首启会执行 db/init/ 下 01/02/03 脚本);
+#   停止:docker compose down(数据保留在 ./.docker/mysql,不占系统 3306)。
+#   口令:全部读 .env 的 SKILLMATCH_DB_* 变量,compose 自动加载同目录 .env,
+#        本文件不落任何明文口令。
+#   说明:不改动/不停止系统 MySQL 服务;数据卷在项目内(.docker/mysql,
+#        已列入 .gitignore);端口仅绑定 127.0.0.1,不对外网开放。
+#        本机未装 Docker 时该文件不影响其他启动路径(README「Docker Compose 数据库」)。
+# ============================================================
+services:
+  db:
+    image: mysql:8.4
+    container_name: skillmatch-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${SKILLMATCH_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: skillmatch
+      MYSQL_USER: skillmatch
+      MYSQL_PASSWORD: ${SKILLMATCH_DB_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - ./.docker/mysql:/var/lib/mysql
+      - ./db/init:/docker-entrypoint-initdb.d:ro

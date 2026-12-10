@@ -23,3 +23,6 @@ Thumbs.db
 # ---- 本地数据库数据(实际放在仓库外的 tools/mysql-data;此条为防御性条目) ----
 db/data/
 mysql-data/
+
+# ---- Docker Compose 数据卷(P8-B P1-3:./.docker/mysql 挂载为容器数据目录) ----
+.docker/

@@ -25,12 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * P8-A QA 对抗性测试:密码面(P0-1 空格三态与 Unicode 边界)。
+ * P8-A QA 对抗性测试:密码面(P0-1 空格三态与 Unicode 边界;P8-B P1-4 复杂度同步后的口径)。
  *
  * <p>口径实测结论(报告用):
  * <ul>
  * <li>纯空格密码长度 ≥ 8(过 .{8,64})后由「首尾空格」规则拒绝,7 个以内由「长度」规则
  *     拒绝——长度检查在前,文案边界恰在 8 个空格;</li>
+ * <li>P8-B(GAP-17 关闭)在长度之上叠加复杂度:还须「至少一个英文字母 + 一个数字」,
+ *     检查顺序 长度 → 首尾空格 → 复杂度;纯数字/纯字母/纯中文改由复杂度规则拒绝;</li>
  * <li>trim 剥离的不止空格:所有 ≤ U+0020 的字符(tab 等)都算「首尾空格」,
  *     文案统一为「不能以空格开头或结尾」;</li>
  * <li>U+00A0(不间断空格)&gt; U+0020,不被 trim 剥离 → 不算首尾空格,
@@ -123,20 +125,40 @@ class P8aBrutalPasswordTest {
 
     @Test
     @Order(3)
-    @DisplayName("中间空格 / Unicode / 长度上下限:全部按长度规则放行或拒绝,无字母数字复杂度规则")
-    void middleSpaceUnicodeAndLengthBoundsPass() {
-        // 中间空格合法(P0-1 只拒首尾)。
+    @DisplayName("中间空格放行;纯数字/纯字母/纯中文按「复杂度」拒;长度上下限按「长度」拒(GAP-17)")
+    void middleSpaceUnicodeAndLengthBounds() {
+        // 中间空格合法(P0-1 只拒首尾),字母数字齐备 → 放行。
         assertDoesNotThrow(() -> ValidationUtils.requirePassword("abc 12345"));
-        assertDoesNotThrow(() -> ValidationUtils.requirePassword("1 23456 78"));
-        // Unicode 密码:8-64 个字符内放行——P8-A 无字母+数字复杂度规则(P1-4 属 P8-B)。
-        assertDoesNotThrow(() -> ValidationUtils.requirePassword("密码一二三四五六"),
-                "8 个 Unicode 字符应放行");
-        assertDoesNotThrow(() -> ValidationUtils.requirePassword("密 码一二三四五六"),
-                "9 个 Unicode 字符(含中间空格)应放行");
-        // 长度闭区间边界:恰好 64 放行(含 Unicode/空格),65 拒绝。
-        assertDoesNotThrow(() -> ValidationUtils.requirePassword("x".repeat(64)));
-        assertDoesNotThrow(() -> ValidationUtils.requirePassword("密".repeat(64)),
-                "恰好 64 个 Unicode 字符放行");
+        assertDoesNotThrow(() -> ValidationUtils.requirePassword("a 12345 6b"));
+        // 纯数字(中间空格):长度/空格规则都过,由「复杂度」规则拒绝。
+        ValidationException digitsOnly = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword("1 23456 78"),
+                "纯数字密码应被拒绝");
+        assertTrue(digitsOnly.getMessage().contains("字母"),
+                "纯数字报复杂度文案: " + digitsOnly.getMessage());
+        // Unicode 密码:无英文字母/数字,改由「复杂度」规则拒绝(GAP-17)。
+        ValidationException cjk = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword("密码一二三四五六"),
+                "纯中文密码应被拒绝");
+        assertTrue(cjk.getMessage().contains("字母"),
+                "纯中文报复杂度文案: " + cjk.getMessage());
+        ValidationException cjkSpace = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword("密 码一二三四五六"),
+                "纯中文+中间空格同样无字母数字,应拒绝");
+        assertTrue(cjkSpace.getMessage().contains("字母"),
+                "9 个 Unicode 字符(含中间空格)报复杂度文案: " + cjkSpace.getMessage());
+        // 长度闭区间边界:恰好 64 放行(a1 交替满足复杂度),65 拒绝。
+        assertDoesNotThrow(() -> ValidationUtils.requirePassword("a1".repeat(32)));
+        ValidationException letter64 = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword("x".repeat(64)),
+                "64 位纯字母应被复杂度规则拒绝");
+        assertTrue(letter64.getMessage().contains("字母"),
+                "64 位纯字母报复杂度文案: " + letter64.getMessage());
+        ValidationException cjk64 = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword("密".repeat(64)),
+                "64 位纯中文无字母数字,应拒绝");
+        assertTrue(cjk64.getMessage().contains("字母"),
+                "64 位纯中文报复杂度文案: " + cjk64.getMessage());
         ValidationException over65 = assertThrows(ValidationException.class,
                 () -> ValidationUtils.requirePassword("a".repeat(65)), "65 字符拒绝");
         assertTrue(over65.getMessage().contains("8-64"));

@@ -19,6 +19,12 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,8 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   未选专业(major_id NULL)可注册(AC-02 增补口径);
  * - AC-03 登录失败:账号不存在 / 密码错 / null → AUTH-001;
  *   禁用 → AUTH-002;实际口径密码校验先于状态检查(禁用 + 错密 → AUTH-001,不泄露禁用状态);
- * - ST-06 密码暴力(GAP-02 已知限制):两轮 × 连续 5 次错误后,
- *   正确口令仍可登录(无锁定、无隐性锁死副作用);
+ * - ST-06 密码暴力(GAP-02 关闭,P8-B P1-4):5 次失败锁定 5 分钟,
+ *   锁定期内正确口令也拒(AUTH-006),到期自动解锁可登录;计数为进程内
+ *   内存实现(重启失效,注入 Clock 确定性测试,不真实等待 5 分钟);
  * - AC-02 注册校验:重复用户名 VAL / 重复学号 BIZ-001 / 弱密码 / 用户名格式 /
  *   学号格式 / 姓名过短 / 毕业年份越界 / 学历未选,且失败不落库;
  * - 姓名首尾空格落库前 trim;登录用户名首尾空格被安全裁剪,
@@ -161,24 +168,47 @@ class AuthServiceCoverageTest {
         assertEquals(userId, restored.userId(), "重新启用后正确口令可登录(AC-23)");
     }
 
-    // ------------------------------------------------------------ ST-06 密码暴力(GAP-02)
+    // ------------------------------------------------------------ ST-06 密码暴力(GAP-02 关闭)
 
     @Test
     @Order(4)
-    @DisplayName("ST-06:两轮 × 连续 5 次错误登录后,正确口令仍可登录(无锁定,GAP-02 已知限制)")
-    void fiveWrongAttemptsThenCorrectLoginSucceeds() {
-        for (int cycle = 1; cycle <= 2; cycle++) {
-            for (int i = 0; i < 5; i++) {
-                String wrongPassword = "Wrong@Pass" + (i + cycle);
-                AuthenticationException fail = assertThrows(AuthenticationException.class,
-                        () -> authService().login(USERNAME, wrongPassword),
-                        "第 " + cycle + " 轮第 " + (i + 1) + " 次错误登录");
-                assertEquals("AUTH-001", fail.getErrorCode(), "错误登录均 AUTH-001");
-            }
-            Session session = authService().login(USERNAME, PASSWORD);
-            assertEquals(userId, session.userId(),
-                    "第 " + cycle + " 轮 5 次错误后正确口令仍可登录(GAP-02:无隐性锁死)");
+    @DisplayName("ST-06:连续 5 次错密锁定 5 分钟,锁定期内正确口令 AUTH-006,到期后可登录")
+    void fiveWrongAttemptsLockThenUnlockAfterDuration() {
+        MutableTestClock clock = new MutableTestClock();
+        ConnectionManager m = DbFixture.manager();
+        AuthService svc = new AuthService(new UserDao(m), new StudentDao(m),
+                new TransactionManager(m), AuthService.DEFAULT_LOCK_DURATION, clock);
+        // 第 1-4 次错误:计数累积但未到 5,全部 AUTH-001。
+        for (int i = 0; i < 4; i++) {
+            AuthenticationException fail = assertThrows(AuthenticationException.class,
+                    () -> svc.login(USERNAME, "WrongLoop4x"),
+                    "第 " + (i + 1) + " 次错误登录");
+            assertEquals("AUTH-001", fail.getErrorCode(), "4 次以内不锁定");
         }
+        // 第 5 次错误:本次仍 AUTH-001,锁定自本次起生效。
+        AuthenticationException fifth = assertThrows(AuthenticationException.class,
+                () -> svc.login(USERNAME, "Wrong@Pass4"), "第 5 次错误登录");
+        assertEquals("AUTH-001", fifth.getErrorCode(), "第 5 次仍 AUTH-001(锁定自本次起生效)");
+        // 锁定期内:正确口令也拒绝(AUTH-006),文案说明锁定。
+        AuthenticationException locked = assertThrows(AuthenticationException.class,
+                () -> svc.login(USERNAME, PASSWORD), "锁定期内正确口令登录");
+        assertEquals("AUTH-006", locked.getErrorCode(), "锁定期内 AUTH-006");
+        assertTrue(locked.getMessage().contains("锁定"), "锁定文案: " + locked.getMessage());
+        // 时钟推进 5 分钟(注入 Clock,零真实等待):到期自动解锁,正确口令可登录。
+        clock.advance(AuthService.DEFAULT_LOCK_DURATION);
+        Session session = svc.login(USERNAME, PASSWORD);
+        assertEquals(userId, session.userId(), "五分钟到期后自动解锁,正确口令可登录");
+        // 解锁后计数重新累积:再次 5 连错 → 再次进入锁定。
+        for (int i = 0; i < 5; i++) {
+            String wrongPassword = "Wrong@Pass" + (i + 10);
+            AuthenticationException fail = assertThrows(AuthenticationException.class,
+                    () -> svc.login(USERNAME, wrongPassword),
+                    "解锁后第 " + (i + 1) + " 次错误登录");
+            assertEquals("AUTH-001", fail.getErrorCode(), "错误登录均 AUTH-001");
+        }
+        AuthenticationException relocked = assertThrows(AuthenticationException.class,
+                () -> svc.login(USERNAME, PASSWORD), "第二次锁定期内正确口令");
+        assertEquals("AUTH-006", relocked.getErrorCode(), "成功登录清零计数后可再次锁定");
     }
 
     // ------------------------------------------------------------ AC-02 注册校验
@@ -323,5 +353,29 @@ class AuthServiceCoverageTest {
     private static AuthService authService() {
         ConnectionManager m = DbFixture.manager();
         return new AuthService(new UserDao(m), new StudentDao(m), new TransactionManager(m));
+    }
+
+    /** 可拨动的测试时钟:锁定/到期只看注入的时钟,确定性推进 5 分钟,不真实等待。 */
+    private static final class MutableTestClock extends Clock {
+        private Instant now = Instant.parse("2026-12-11T08:00:00Z");
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
     }
 }

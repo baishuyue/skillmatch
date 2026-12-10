@@ -11,6 +11,7 @@ import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
 import com.dgut.skillmatch.repository.ExperienceDao;
+import com.dgut.skillmatch.repository.JobCategoryDao;
 import com.dgut.skillmatch.repository.MajorDao;
 import com.dgut.skillmatch.repository.ProjectDao;
 import com.dgut.skillmatch.repository.SkillDao;
@@ -287,7 +288,7 @@ class ServiceFixRegressionTest {
                 new TransactionManager(m), new StudentDao(m), new MajorDao(m),
                 new StudentSkillDao(m), new SkillDao(m), new ProjectDao(m),
                 new ExperienceDao(m), new CertificateDao(m), new CareerPreferenceDao(m),
-                new AuditLogDao(m));
+                new JobCategoryDao(m), new AuditLogDao(m));
     }
 
     private static Session studentSession() {

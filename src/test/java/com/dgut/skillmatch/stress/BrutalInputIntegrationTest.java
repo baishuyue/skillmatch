@@ -3,7 +3,6 @@ package com.dgut.skillmatch.stress;
 import com.dgut.skillmatch.DbFixture;
 import com.dgut.skillmatch.database.ConnectionManager;
 import com.dgut.skillmatch.database.TransactionManager;
-import com.dgut.skillmatch.exception.DataAccessException;
 import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.model.EducationRequirement;
 import com.dgut.skillmatch.model.EmploymentType;
@@ -60,9 +59,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   经 PreparedStatement 落库并回读逐字符一致;可选字段 null 安全;
  * - ST-04 注入关键词:% _ \\ '; DROP TABLE jobs;-- 经 escapeLike 转义 →
  *   0 结果、无异常、岗位行数不变;
- * - 引用完整性实际口径(QA-DEF-004 低优先级):upsertSkill 有前导校验(VAL 技能不存在),
- *   savePreference/createJob 对不存在外键引用无服务层校验 →
- *   FK 兜底 DataAccessException(可读文案,事务全回滚);
+ * - 引用完整性(P8-B P1-5/GAP-15 关闭):upsertSkill/savePreference/createJob
+ *   全部有服务层前导校验,不存在引用 → 明确 VAL 文案(技能不存在/岗位类别不存在),
+ *   不再落 FK 兜底 DataAccessException;
  * - 幂等:upsertSkill 二次提交覆盖不重复、savePreference 二次 upsert 单行、
  *   deleteExperience 二次 VAL、removeSkill 二次静默无操作(实际行为);
  * - 日期边界:start==end 放行、end<start 拒绝、未来日期放行。
@@ -285,29 +284,28 @@ class BrutalInputIntegrationTest {
                 "全部注入查询前后岗位行数不变(无注入生效)");
     }
 
-    // ------------------------------------------------------------ 引用完整性实际口径(QA-DEF-004)
+    // ------------------------------------------------------------ 引用完整性(P1-5/GAP-15 关闭)
 
     @Test
     @Order(5)
-    @DisplayName("引用越界实际口径:upsertSkill VAL;savePreference/createJob FK 兜底(QA-DEF-004)")
-    void invalidReferencesActualBehavior() {
+    @DisplayName("引用越界:upsertSkill/savePreference/createJob 全部前导 VAL(不再 FK 兜底)")
+    void invalidReferencesRejectedByValidation() {
         StudentService svc = studentService();
         Session stu = studentSession();
         expectVal(() -> svc.upsertSkill(stu, studentId, 999_999L, 3, "佐证"),
                 "技能不存在");
 
-        DataAccessException preference = assertThrows(DataAccessException.class,
-                () -> svc.savePreference(stu, studentId, 999_999L, "广州",
+        // P8-B(P1-5/GAP-15 关闭):savePreference 前置校验岗位类别存在性,
+        // 不存在 → 明确 VAL 文案,不再落 FK 兜底 DataAccessException(系统繁忙)。
+        expectVal(() -> svc.savePreference(stu, studentId, 999_999L, "广州",
                         3_000, 5_000, null, null, null),
-                "不存在的岗位类别引用");
-        assertTrue(preference.getMessage().contains("系统繁忙"),
-                "FK 兜底可读文案(QA-DEF-004): " + preference.getMessage());
+                "岗位类别不存在");
         assertEquals(0, DbFixture.count("career_preferences",
                 "WHERE student_id = " + studentId), "失败偏好不落库");
 
         JobService jobSvc = jobService();
-        DataAccessException phantomSkill = assertThrows(DataAccessException.class,
-                () -> jobSvc.createJob(adminSession(),
+        // createJob 的技能前导校验:不存在的技能 → VAL 文案(不是系统繁忙)。
+        expectVal(() -> jobSvc.createJob(adminSession(),
                         new Job(0L, "t-br-fk 岗位", categoryId, "暴力科技", "广州",
                                 3_000, 5_000, EducationRequirement.BACHELOR, 2026, 2028,
                                 "暴力测试岗位描述", "暴力测试职责描述",
@@ -317,11 +315,9 @@ class BrutalInputIntegrationTest {
                                 RequirementType.REQUIRED, 3, new BigDecimal("1.5"))),
                         List.of(new JobMajor(0L, majorId, "软件工程", "计算机类",
                                 RequirementType.REQUIRED))),
-                "createJob 引用不存在技能");
-        assertTrue(phantomSkill.getMessage().contains("系统繁忙"),
-                "createJob FK 兜底文案(QA-DEF-004): " + phantomSkill.getMessage());
+                "技能不存在");
         assertEquals(0, DbFixture.count("jobs", "WHERE title LIKE 't-br-%'"),
-                "事务全回滚:岗位与技能行都不落库");
+                "失败创建不落库:岗位与技能行都不落库");
     }
 
     // ------------------------------------------------------------ 幂等与重复提交
@@ -410,14 +406,15 @@ class BrutalInputIntegrationTest {
                 new TransactionManager(m), new StudentDao(m), new MajorDao(m),
                 new StudentSkillDao(m), new SkillDao(m), new ProjectDao(m),
                 new ExperienceDao(m), new CertificateDao(m), new CareerPreferenceDao(m),
-                new AuditLogDao(m));
+                new JobCategoryDao(m), new AuditLogDao(m));
     }
 
     private static JobService jobService() {
         ConnectionManager m = DbFixture.manager();
         return new JobService(new AccessService(new UserDao(m), new StudentDao(m)),
                 new TransactionManager(m), new JobDao(m), new JobSkillDao(m),
-                new JobMajorDao(m), new JobCategoryDao(m), new AuditLogDao(m));
+                new JobMajorDao(m), new JobCategoryDao(m), new SkillDao(m),
+                new AuditLogDao(m));
     }
 
     private static Session studentSession() {
