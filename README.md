@@ -11,6 +11,7 @@
 | `docs/algorithm-design-v3.md` | **GraphSkill Match v3.0（图谱特征组件）**：技能图谱 + 个性化 PageRank + 最小成本学习路径 + 反事实解释 |
 | `docs/algorithm-design-v4.md` | **SkillMatch LTR v4.0（主创新）**：多路召回 + 35 维特征 + Pairwise LTR + 校准 + MMR 重排 + 归因/反事实 + 服务化；含合成数据、Java 实现、评估、演示脚本 |
 | `docs/advanced-features.md` | **高级求职功能 Demo 设计（免费）**：简历诊断、竞争力分析、岗位竞争度、简历导出、岗位订阅；含评分公式、PII 脱敏、模拟同伴池、权限与审计 |
+| `docs/assignment-compliance.md` | **作业合规性检查**：逐条对照作业要求、评分权重、选题对应关系、交付缺口、提交优先级 |
 | `docs/optimization-plan.md` | **优化与提交计划**：P0/P1/P2 任务、负责人、验收标准、时间表 |
 | `docs/code-review-2026-12-10.md` | **代码审查与模拟验收报告**：构建、222 测试、覆盖率、算法/数据库/权限/LLM/UI/交付材料审查 |
 | `docs/implementation-notes.md` | 实现说明、偏差登记、测试与验收结果 |
@@ -24,6 +25,7 @@
 - **提交材料尚未完成**：Word/PDF/PPT/截图/源码包待补；
 - **P0 缺陷**：密码首尾空格、置信度经历完整度、GUI 未验收、报告材料未完成；
 - 算法 v2.0 安全基线、v3.0 图谱特征、v4.0 主创新 LTR 设计已写入 `docs/algorithm-design.md`、`docs/algorithm-design-v3.md`、`docs/algorithm-design-v4.md`，可直接在 Windows 上按步骤落实。
+- **合规检查（2026-12-10）：选题不背离作业要求，但当前交付状态不符合作业要求；优先补 GUI 截图、报告/PDF/PPT、源码包，v4/高级功能作为加分项。**
 
 ## 功能概览
 
