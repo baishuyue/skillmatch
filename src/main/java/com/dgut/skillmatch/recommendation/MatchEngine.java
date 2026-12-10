@@ -39,21 +39,35 @@ public final class MatchEngine {
     private MatchEngine() {
     }
 
-    /** 主入口:对单个岗位计算匹配结果。 */
+    /** 主入口:对单个岗位计算匹配结果(v2.0 口径:技能名归一化、经历完整度含项目)。 */
     public static MatchResult compute(long runId, long studentId,
                                        StudentProfile p, JobRequirement r) {
+        return compute(runId, studentId, p, r, false);
+    }
+
+    /**
+     * v1.0 历史口径(附录 A 原实现),供离线评估对比:
+     * 项目相关性按技术栈精确字符串匹配(不归一化),经历完整度只看实习。
+     */
+    public static MatchResult computeV1(long runId, long studentId,
+                                         StudentProfile p, JobRequirement r) {
+        return compute(runId, studentId, p, r, true);
+    }
+
+    private static MatchResult compute(long runId, long studentId,
+                                       StudentProfile p, JobRequirement r, boolean legacy) {
         double skill = round1(skillScore(p, r));
         double pref = round1(preferenceScore(p, r));
         double bg = round1(backgroundScore(p, r));
-        double exp = round1(experienceScore(p, r));
+        double exp = round1(experienceScore(p, r, legacy));
         double pot = round1(potentialScore(p));
         double total = round1(skill + pref + bg + exp + pot);
-        double conf = round3(confidence(p));
+        double conf = round3(confidence(p, legacy));
         MatchLevel level = MatchLevel.fromScore(total);
 
         List<Map<String, Object>> strengths = strengthItems(p, r);
         List<Map<String, Object>> gaps = gapItems(p, r);
-        String explanation = explanation(p, r, skill, pref, bg, exp, pot, total, conf, level);
+        String explanation = explanation(p, r, skill, pref, bg, exp, pot, total, conf, level, legacy);
 
         return new MatchResult(runId, studentId, r.job().id(),
                 dec1(total), dec1(skill), dec1(pref), dec1(bg), dec1(exp), dec1(pot),
@@ -235,26 +249,40 @@ public final class MatchEngine {
     // A.5 经历(10 分):相关项目 0/2/4 + 相关实习 4(否则任意实习 2)+ 项目质量 2
     // ------------------------------------------------------------------
 
-    static double experienceScore(StudentProfile p, JobRequirement r) {
-        return relatedProjectScore(p, r) + relatedExperienceScore(p, r) + qualityScore(p);
+    static double experienceScore(StudentProfile p, JobRequirement r, boolean legacy) {
+        return relatedProjectScore(p, r, legacy) + relatedExperienceScore(p, r) + qualityScore(p);
     }
 
-    /** 相关项目:技术栈与岗位技能名(忽略大小写)有交集即相关;0/1/≥2 段 → 0/2/4。 */
-    static double relatedProjectScore(StudentProfile p, JobRequirement r) {
-        long n = p.projects().stream().filter(prj -> isRelatedProject(prj, r)).count();
+    /** 相关项目:技术栈与岗位技能名有交集即相关;0/1/≥2 段 → 0/2/4。 */
+    static double relatedProjectScore(StudentProfile p, JobRequirement r, boolean legacy) {
+        long n = p.projects().stream().filter(prj -> isRelatedProject(prj, r, legacy)).count();
         if (n >= 2) {
             return 4.0;
         }
         return n == 1 ? 2.0 : 0.0;
     }
 
-    static boolean isRelatedProject(Project prj, JobRequirement r) {
+    /**
+     * v2.0:技术栈与岗位技能名都经 {@link SkillNormalizer#normalizeSkill} 归一化
+     * (SpringBoot≡Spring Boot、Vue.js≡Vue、NodeJS≡Node.js 等)后有交集即相关;
+     * v1.0(legacy):两边仅小写后精确匹配,技术栈写别名(如 vue.js)不算相关。
+     */
+    static boolean isRelatedProject(Project prj, JobRequirement r, boolean legacy) {
+        if (legacy) {
+            Set<String> jobSkillNames = r.skills().stream()
+                    .map(js -> safe(js.skillName()).trim().toLowerCase())
+                    .filter(s -> !s.isBlank())
+                    .collect(Collectors.toSet());
+            return Arrays.stream(ValidationUtils.splitTechStack(prj.techStack()))
+                    .map(String::toLowerCase)
+                    .anyMatch(jobSkillNames::contains);
+        }
         Set<String> jobSkillNames = r.skills().stream()
-                .map(js -> safe(js.skillName()).trim().toLowerCase())
+                .map(js -> SkillNormalizer.normalizeSkill(js.skillName()))
                 .filter(s -> !s.isBlank())
                 .collect(Collectors.toSet());
         return Arrays.stream(ValidationUtils.splitTechStack(prj.techStack()))
-                .map(String::toLowerCase)
+                .map(SkillNormalizer::normalizeSkill)
                 .anyMatch(jobSkillNames::contains);
     }
 
@@ -373,16 +401,16 @@ public final class MatchEngine {
     // A.8 置信度:0.35 技能 + 0.25 项目 + 0.20 偏好 + 0.20 实习
     // ------------------------------------------------------------------
 
-    static double confidence(StudentProfile p) {
+    static double confidence(StudentProfile p, boolean legacy) {
         return 0.35 * skillCompleteness(p)
                 + 0.25 * projectCompleteness(p)
                 + 0.20 * preferenceCompleteness(p)
-                + 0.20 * experienceCompleteness(p);
+                + 0.20 * experienceCompleteness(p, legacy);
     }
 
-    /** 画像完整度(0-1,即 A.8 置信度公式):看板/首页展示用公开包装。 */
+    /** 画像完整度(0-1,即 A.8 置信度公式,v2.0 口径):看板/首页展示用公开包装。 */
     public static double profileCompleteness(StudentProfile p) {
-        return confidence(p);
+        return confidence(p, false);
     }
 
     /** 技能完整度 = 0.6×min(数,5)/5 + 0.4×有佐证数/总数。 */
@@ -426,9 +454,15 @@ public final class MatchEngine {
         return score;
     }
 
-    /** 实习完整度:≥1 段 1.0,否则 0.0。 */
-    static double experienceCompleteness(StudentProfile p) {
-        return p.experiences().isEmpty() ? 0.0 : 1.0;
+    /**
+     * 经历完整度(v2.0,P0-2 修正):项目或实习至少一类 → 1.0,两者皆无 → 0.0。
+     * v1.0(legacy)只看实习;有项目无实习的学生 v2.0 置信度不再被低估。
+     */
+    static double experienceCompleteness(StudentProfile p, boolean legacy) {
+        if (legacy) {
+            return p.experiences().isEmpty() ? 0.0 : 1.0;
+        }
+        return (p.projects().isEmpty() && p.experiences().isEmpty()) ? 0.0 : 1.0;
     }
 
     // ------------------------------------------------------------------
@@ -474,7 +508,8 @@ public final class MatchEngine {
 
     static String explanation(StudentProfile p, JobRequirement r,
                                double skill, double pref, double bg, double exp,
-                               double pot, double total, double conf, MatchLevel level) {
+                               double pot, double total, double conf, MatchLevel level,
+                               boolean legacy) {
         List<Map<String, Object>> strengths = strengthItems(p, r);
         List<Map<String, Object>> gaps = gapItems(p, r);
         double reqCov = weightedCoverage(p, r.requiredSkills());
@@ -494,7 +529,7 @@ public final class MatchEngine {
                 + joinSkills(gaps, false)));
         explanation.put("preference", preferenceExplanation(p, r));
         explanation.put("background", backgroundExplanation(p, r));
-        explanation.put("experience", experienceExplanation(p, r));
+        explanation.put("experience", experienceExplanation(p, r, legacy));
         explanation.put("potential", potentialExplanation(p));
         explanation.put("confidence", "画像完整度 " + String.format(Locale.ROOT, "%.3f", conf));
         List<String> related = relatedExperiences(p, r);
@@ -559,12 +594,12 @@ public final class MatchEngine {
         return String.join(",", parts) + "。";
     }
 
-    private static String experienceExplanation(StudentProfile p, JobRequirement r) {
+    private static String experienceExplanation(StudentProfile p, JobRequirement r, boolean legacy) {
         if (p.projects().isEmpty() && p.experiences().isEmpty()) {
             return "暂无项目与实习经历,建议从课程实践和小型项目开始积累。";
         }
         List<String> parts = new ArrayList<>();
-        long relatedProjects = p.projects().stream().filter(prj -> isRelatedProject(prj, r)).count();
+        long relatedProjects = p.projects().stream().filter(prj -> isRelatedProject(prj, r, legacy)).count();
         parts.add(p.projects().isEmpty() ? "暂无项目经历"
                 : relatedProjects + " 段相关项目/" + p.projects().size() + " 段项目");
         List<String> relatedExp = relatedExperiences(p, r);

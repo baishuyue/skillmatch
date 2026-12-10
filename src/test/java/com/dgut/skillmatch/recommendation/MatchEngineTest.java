@@ -108,6 +108,20 @@ class MatchEngineTest {
 
     // ------------------------------------------------------------ 用例
 
+    // ------------------------------------------------- v2.0 增补工厂
+
+    /** 完整项目(role/techStack/description 全非空,§4.4 口径)。 */
+    private static Project prj(String name, String techStack, String description) {
+        return new Project(1, 1, name, "后端开发", techStack, description,
+                LocalDate.of(2026, 3, 1), LocalDate.of(2026, 6, 30), null);
+    }
+
+    /** 无技能画像(质量分/经历分边界用;项目列表可变)。 */
+    private static StudentProfile profileWith(List<Project> projects) {
+        return new StudentProfile(student(), major(), List.of(), projects,
+                List.of(), List.of(), fullPreference(1, "东莞"));
+    }
+
     @Test
     @DisplayName("1 完全匹配:必需技能等级全部达标 → 技能分接近 45")
     void fullMatchSkillScoreNear45() {
@@ -261,5 +275,103 @@ class MatchEngineTest {
         // 等级徽标与总分一致(A.7)
         assertEquals(MatchLevel.fromScore(result.totalScore().doubleValue()),
                 result.matchLevel(), "等级由总分映射");
+    }
+
+    @Test
+    @DisplayName("9 v2.0 置信度(P0-2):有项目无实习 → 经历完整度 1.0,不再低估")
+    void confidenceCountsProjectsWithoutInternship() {
+        // 有项目、5 项技能全佐证、偏好完整,但无实习:
+        // v2.0 经历完整度 1.0(v1.0 只看实习 → 0.0),置信度 0.925 而非 0.725。
+        List<StudentSkill> fiveSkills = List.of(
+                new StudentSkill(1, 1, 3, "证据"),
+                new StudentSkill(1, 24, 3, "证据"),
+                new StudentSkill(1, 9, 3, "证据"),
+                new StudentSkill(1, 55, 3, "证据"),
+                new StudentSkill(1, 49, 3, "证据"));
+        StudentProfile noIntern = new StudentProfile(student(), major(), fiveSkills,
+                List.of(prj("项目A", "Java,Spring Boot,MySQL", "完整描述")),
+                List.of(), List.of(), fullPreference(1, "东莞"));
+        assertEquals(1.0, MatchEngine.experienceCompleteness(noIntern, false), 1e-9,
+                "v2.0:项目或实习至少一类 → 1.0(有项目无实习也算)");
+        assertEquals(0.0, MatchEngine.experienceCompleteness(noIntern, true), 1e-9,
+                "v1.0 口径:只看实习 → 0.0");
+        // 0.35×技能 1.0 + 0.25×0.7(1 段项目) + 0.20×偏好 1.0 + 0.20×1.0 = 0.925
+        assertEquals(0.925, MatchEngine.round3(MatchEngine.confidence(noIntern, false)), 1e-9,
+                "v2.0 置信度 0.925(v1.0 会给 0.725)");
+        assertEquals(0.725, MatchEngine.round3(MatchEngine.confidence(noIntern, true)), 1e-9,
+                "v1.0 口径对照:经历完整度 0 → 0.725");
+        // 项目与实习都无 → 两口径都 0.0
+        StudentProfile emptyBoth = new StudentProfile(student(), major(), List.of(),
+                List.of(), List.of(), List.of(), fullPreference(1, "东莞"));
+        assertEquals(0.0, MatchEngine.experienceCompleteness(emptyBoth, false), 1e-9);
+        assertEquals(0.0, MatchEngine.experienceCompleteness(emptyBoth, true), 1e-9);
+    }
+
+    @Test
+    @DisplayName("10 项目质量分四档(§4.4):完整≥2→2 / 完整=1→1.5 / 仅不完整→1 / 无→0")
+    void qualityScoreFourTiersPerSpec() {
+        Project completeA = prj("项目A", "Java,Spring Boot,MySQL", "完整描述");
+        Project completeB = prj("项目B", "Vue,JavaScript", "完整描述");
+        // 不完整:3 种缺项形式(缺描述 / 缺角色 / 缺技术栈)都算不完整项目。
+        Project missingDesc = new Project(3, 1, "项目C", "后端开发", "Java",
+                null, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 6, 30), null);
+        Project missingRole = new Project(4, 1, "项目D", null, "Java",
+                "描述", LocalDate.of(2026, 3, 1), LocalDate.of(2026, 6, 30), null);
+        Project missingStack = new Project(5, 1, "项目E", "后端开发", null,
+                "描述", LocalDate.of(2026, 3, 1), LocalDate.of(2026, 6, 30), null);
+        assertEquals(2.0, MatchEngine.qualityScore(profileWith(List.of(completeA, completeB))), 1e-9,
+                "完整项目 ≥2 段 → 2.0");
+        assertEquals(1.5, MatchEngine.qualityScore(profileWith(List.of(completeA, missingDesc))), 1e-9,
+                "完整项目 =1 段(另 1 段不完整)→ 1.5");
+        assertEquals(1.5, MatchEngine.qualityScore(
+                profileWith(List.of(completeA, missingRole, missingStack))), 1e-9,
+                "完整仍 =1 段 → 1.5(多个不完整项目不降档)");
+        assertEquals(1.0, MatchEngine.qualityScore(
+                profileWith(List.of(missingDesc, missingRole))), 1e-9,
+                "无完整但有项目 → 1.0");
+        assertEquals(0.0, MatchEngine.qualityScore(profileWith(List.of())), 1e-9,
+                "无项目 → 0.0");
+    }
+
+    @Test
+    @DisplayName("11 技能名归一化:技术栈写别名 vue.js → v2.0 相关项目、v1.0 不相关")
+    void normalizationAffectsProjectRelatednessOnly() {
+        // 岗位:前端,必需 Vue(名 "Vue")/JavaScript,与学生技能 ID 无交集(学生无技能)。
+        JobRequirement frontEnd = new JobRequirement(job(3, 2, "广州"), "前端开发",
+                List.of(js(21, "Vue", RequirementType.REQUIRED, 2, 2.0),
+                        js(12, "JavaScript", RequirementType.REQUIRED, 3, 3.0)),
+                List.of(jm(1, RequirementType.REQUIRED)));
+        // 学生唯一项目技术栈只写别名 "vue.js"(v1.0 精确匹配命不中,v2.0 归一化为 "vue")。
+        StudentProfile aliasOnly = new StudentProfile(student(), major(), List.of(),
+                List.of(prj("活动报名页", "vue.js", "基于 Vue.js 的页面")),
+                List.of(), List.of(), fullPreference(2, "广州"));
+        assertTrue(MatchEngine.isRelatedProject(
+                aliasOnly.projects().get(0), frontEnd, false), "v2.0:vue.js ≡ Vue → 相关");
+        assertTrue(!MatchEngine.isRelatedProject(
+                aliasOnly.projects().get(0), frontEnd, true), "v1.0:vue.js ≠ vue → 不相关");
+        // 经历分:v2 = 相关项目 2.0 + 质量 1.5(1 段完整)= 3.5;v1 = 0 + 1.5 = 1.5。
+        assertEquals(3.5, MatchEngine.experienceScore(aliasOnly, frontEnd, false), 1e-9);
+        assertEquals(1.5, MatchEngine.experienceScore(aliasOnly, frontEnd, true), 1e-9);
+        // 技能分与置信度不受归一化影响(技能覆盖按技能 ID,别名不产生覆盖)。
+        MatchResult v2 = MatchEngine.compute(0, 1, aliasOnly, frontEnd);
+        MatchResult v1 = MatchEngine.computeV1(0, 1, aliasOnly, frontEnd);
+        assertEquals(0, v1.skillScore().compareTo(v2.skillScore()),
+                "技能分按技能 ID 计算,两口径一致(都不受技术栈别名影响)");
+        assertEquals(0.0, v2.skillScore().doubleValue(), 1e-9, "无技能 → 技能分 0");
+        assertEquals(2.0, v2.totalScore().doubleValue() - v1.totalScore().doubleValue(), 1e-9,
+                "总分差只来自相关项目(v2 = v1 + 2.0)");
+    }
+
+    @Test
+    @DisplayName("12 v1.0 口径对照:技术栈写规范名时 v1/v2 总分一致")
+    void legacyAndV2AgreeOnCanonicalNames() {
+        StudentProfile full = fullProfile();
+        JobRequirement requirement = backendRequirement(1);
+        MatchResult v2 = MatchEngine.compute(0, 1, full, requirement);
+        MatchResult v1 = MatchEngine.computeV1(0, 1, full, requirement);
+        assertEquals(0, v1.totalScore().compareTo(v2.totalScore()),
+                "fullProfile 技术栈写规范技能名(精确匹配即相关)→ 两口径总分一致");
+        assertEquals(0, v1.confidence().compareTo(v2.confidence()),
+                "fullProfile 有实习 → 两口径经历完整度都为 1.0 → 置信度一致");
     }
 }

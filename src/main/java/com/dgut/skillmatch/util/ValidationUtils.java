@@ -27,9 +27,16 @@ public final class ValidationUtils {
         }
     }
 
+    /**
+     * 密码 8-64 个字符(v2.0 P0-1):注册时拒绝首尾空格,
+     * 注册与登录统一不 trim,杜绝"首尾带空格的密码注册成功后永远无法登录"。
+     */
     public static void requirePassword(String password) {
         if (password == null || !PASSWORD.matcher(password).matches()) {
             throw new ValidationException("密码长度须为 8-64 个字符");
+        }
+        if (password.trim().length() != password.length()) {
+            throw new ValidationException("密码不能以空格开头或结尾");
         }
     }
 

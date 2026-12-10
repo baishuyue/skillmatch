@@ -64,8 +64,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - ST-10 边界:已发布岗位全部临时归档 → generate 抛 BIZ-006
  *   「暂无可推荐岗位」;try/finally 恰还原所存 id 的行,发布数回到原值
  *   (该用例最后执行,不干扰其余用例;种子岗位状态被完整还原);
- *   伴生边界:无任何技能的学生在发布岗位存在时 generate 照常成功
- *   (源码实际行为:零技能分候选,无技能校验拒绝);
+ *   伴生边界:无技能但填了偏好的学生在发布岗位存在时 generate 照常成功
+ *   (源码实际行为:零技能分候选,无技能校验拒绝;v2.0 完全空画像
+ *   保护口径见 RecommendationEmptyProfileTest);
  * - ST-12 冒烟时延(预算宽松,非基准):预热一次 generate 后,
  *   generate < 1000ms、getMatchDetail(详情读) < 200ms、
  *   学生首屏 activePath < 500ms。
@@ -138,9 +139,11 @@ class StressAndBoundaryTest {
         userBoundary = DbFixture.insertTestUser("t-stbnd", Role.STUDENT, "边界生");
         studentBoundary = DbFixture.insertTestStudent(userBoundary, "20246501", "边界生", true);
         DbFixture.insertTestStudentSkill(studentBoundary, javaSkill, JAVA_SKILL_LEVEL);
-        // 伴生边界:无任何技能的学生(不插 student_skills 行)
+        // 伴生边界:无任何技能的学生(不插 student_skills 行;v2.0 起补一条求职偏好,
+        // 只拦「四无」空画像的 BIZ-007 不影响「无技能但填了偏好」的画像生成)
         userNoSkill = DbFixture.insertTestUser("t-stnos", Role.STUDENT, "无技生");
         studentNoSkill = DbFixture.insertTestStudent(userNoSkill, "20246601", "无技生", true);
+        insertTestPreference(studentNoSkill);
         // ST-12:计时学生(带 Java 技能 + 一条 ACTIVE 学习路径供首屏 activePath 读)
         userTiming = DbFixture.insertTestUser("t-sttim", Role.STUDENT, "计时生");
         studentTiming = DbFixture.insertTestStudent(userTiming, "20246701", "计时生", true);
@@ -236,10 +239,12 @@ class StressAndBoundaryTest {
      * 源码实际行为:loadProfile 放行空技能画像,publishedJobs 非空即继续,
      * MatchEngine 对未掌握技能计 0 分 → 生成成功(零技能分候选),
      * 不存在「无技能则拒绝」的校验分支。断言该实际行为。
+     * (v2.0:该学生带一条求职偏好,不触发 BIZ-007 完全空画像保护;
+     * 「四无」画像被拦的口径由 RecommendationEmptyProfileTest 覆盖。)
      */
     @Test
     @Order(3)
-    @DisplayName("无技能学生 generate 实际行为:零技能分候选,生成成功不抛异常")
+    @DisplayName("无技能学生(已填偏好)generate 实际行为:零技能分候选,生成成功不抛异常")
     void noSkillStudentGenerateSucceedsWithZeroSkillCandidates() {
         assertEquals(0, DbFixture.count("student_skills",
                         "WHERE student_id = " + studentNoSkill),
@@ -390,6 +395,24 @@ class StressAndBoundaryTest {
     }
 
     /** 给计时学生直插一条 4 步 ACTIVE 路径(首屏 activePath 读到真实条目)。 */
+    /**
+     * 无技能学生补一条求职偏好(v2.0 BIZ-007 只拦「无技能+无项目+无实习+无偏好」
+     * 的完全空画像;无技能但填了偏好的画像照常生成,本测试断言的正是后者)。
+     */
+    private static void insertTestPreference(long studentId) {
+        DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO career_preferences (student_id, preferred_category_id,"
+                            + " preferred_city, salary_min, salary_max)"
+                            + " VALUES (?, 1, '东莞', 4000, 6000)")) {
+                ps.setLong(1, studentId);
+                ps.executeUpdate();
+            }
+            return null;
+        });
+    }
+
     private static void insertActivePathForTimingStudent() {
         long[] skillIds = {
                 DbFixture.queryLong("SELECT id FROM skills WHERE name = 'Java'"),

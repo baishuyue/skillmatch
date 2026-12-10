@@ -59,4 +59,25 @@ class PasswordHasherTest {
         assertFalse(PasswordHasher.verify(RAW, null), "null 存储串按不匹配处理");
         assertFalse(PasswordHasher.verify(RAW, "not-a-valid-format"), "非法存储格式按不匹配处理");
     }
+
+    @Test
+    @DisplayName("5 v2.0(P0-1)首尾空格密码:校验层拒绝,哈希层忠实原样")
+    void leadingTrailingSpacePasswordRejectedAndHashedVerbatim() {
+        // 注册口径:8-64 位且首尾不能有空格(v2.0 拒绝,杜绝"注册成功但永远登录不上")。
+        assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword(" abc12345 "),
+                "首尾空格口令应被校验层拒绝");
+        assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword(" abc12345"),
+                "仅首部空格也应被拒绝");
+        assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword("abc12345 "),
+                "仅尾部空格也应被拒绝");
+        // 哈希层忠实原样(不 trim):同一原样口令可验证,去空格版本不通过。
+        String stored = PasswordHasher.hash(" abc12345 ");
+        assertTrue(PasswordHasher.verify(" abc12345 ", stored),
+                "哈希层不做 trim:原样口令可验证");
+        assertFalse(PasswordHasher.verify("abc12345", stored),
+                "带空格与去空格是不同口令");
+    }
 }

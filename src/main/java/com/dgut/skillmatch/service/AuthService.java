@@ -32,8 +32,9 @@ public class AuthService {
 
     public Session login(String username, String password) {
         Optional<AuthUser> found = userDao.findAuthByUsername(safe(username));
+        // v2.0(P0-1):密码按原始输入参与哈希校验,与注册统一不 trim。
         AuthUser auth = found.orElse(null);
-        if (auth == null || !PasswordHasher.verify(safe(password), auth.passwordHash())) {
+        if (auth == null || !PasswordHasher.verify(rawPassword(password), auth.passwordHash())) {
             throw new AuthenticationException("AUTH-001", "账号或密码错误");
         }
         if (auth.status() == UserStatus.DISABLED) {
@@ -67,6 +68,11 @@ public class AuthService {
             return studentDao.insert(conn, userId, studentNo.trim(), name.trim(),
                     majorId, grade, educationLevel, graduationYear, bio);
         });
+    }
+
+    /** v2.0(P0-1):密码按原始输入参与哈希校验(仅 null 转空串,不 trim),与注册侧 hash(password) 口径一致。 */
+    private static String rawPassword(String password) {
+        return password == null ? "" : password;
     }
 
     private static String safe(String value) {

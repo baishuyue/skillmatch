@@ -21,8 +21,8 @@ class AppConfigTest {
     @DisplayName("load:classpath app.properties 可加载,字面值键精确读取")
     void loadClasspathProperties() {
         AppConfig config = AppConfig.load();
-        assertEquals("1.0", config.get("recommendation.algorithm_version"),
-                "algorithm_version 是字面值,无占位符");
+        assertEquals("2.0", config.get("recommendation.algorithm_version"),
+                "algorithm_version 是字面值(v2.0),无占位符");
         assertEquals("20", config.get("recommendation.top_n"), "top_n 字面值 20");
     }
 
@@ -43,7 +43,7 @@ class AppConfigTest {
         assertEquals(42, config.getInt("no.such.key", 42), "缺失键取默认");
         assertEquals(20, config.getInt("recommendation.top_n", 99), "字面整数 20");
         assertEquals(77, config.getInt("recommendation.algorithm_version", 77),
-                "\"1.0\" 非整数 → 默认值");
+                "\"2.0\" 非整数 → 默认值");
     }
 
     @Test
@@ -59,10 +59,10 @@ class AppConfigTest {
     // ------------------------------------------------------------ 业务配置方法
 
     @Test
-    @DisplayName("algorithmVersion/topN:1.0 / 20")
+    @DisplayName("algorithmVersion/topN:2.0 / 20")
     void algorithmVersionAndTopN() {
         AppConfig config = AppConfig.load();
-        assertEquals("1.0", config.algorithmVersion());
+        assertEquals("2.0", config.algorithmVersion(), "v2.0 算法版本");
         assertEquals(20, config.topN());
     }
 

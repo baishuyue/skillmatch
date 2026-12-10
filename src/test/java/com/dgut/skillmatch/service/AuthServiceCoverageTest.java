@@ -33,7 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   正确口令仍可登录(无锁定、无隐性锁死副作用);
  * - AC-02 注册校验:重复用户名 VAL / 重复学号 BIZ-001 / 弱密码 / 用户名格式 /
  *   学号格式 / 姓名过短 / 毕业年份越界 / 学历未选,且失败不落库;
- * - 姓名首尾空格落库前 trim;登录词首尾空格被安全裁剪。
+ * - 姓名首尾空格落库前 trim;登录用户名首尾空格被安全裁剪,
+ *   密码按原始输入参与校验(v2.0 P0-1 不再 trim,首尾空格密码注册时拒绝)。
  *
  * <p>夹具用户名 tauth 前缀(用户名正则不允许连字符,不在 wipeTestRows 的 t-% 通配内,
  * 故 @BeforeAll/@AfterAll 先自清 tauth 行再走 DbFixture.wipeTestRows())。
@@ -269,6 +270,35 @@ class AuthServiceCoverageTest {
                 "users.real_name 落库前 trim");
         Session session = authService().login("tauth03", PASSWORD);
         assertEquals("首尾空格生", session.realName(), "登录会话取到 trim 后的姓名");
+    }
+
+    // ------------------------------------------------------------ v2.0 P0-1 密码空格口径
+
+    @Test
+    @Order(7)
+    @DisplayName("v2.0(P0-1)密码空格三路径:注册拒/原样注册登录成/带空格登录拒")
+    void passwordSpaceUnificationThreePaths() {
+        // 路径 1:注册 " abc12345 " 被校验层拒绝(明确文案),失败不落库。
+        ValidationException space = assertThrows(ValidationException.class,
+                () -> authService().register("tauth04", " abc12345 ", "20248104", "空格密甲",
+                        null, "2024级", EducationLevel.BACHELOR, 2028, null),
+                "首尾空格密码注册");
+        assertTrue(space.getMessage().contains("空格"),
+                "密码空格文案: " + space.getMessage());
+        assertEquals(0, DbFixture.count("users", "WHERE username = 'tauth04'"),
+                "被拒注册不落库");
+        // 路径 2:注册 "abc12345" 后用同一密码登录成功(v1.0 缺陷口径下此类账号不可登录)。
+        long studentId = authService().register("tauth04", "abc12345", "20248104",
+                "空格密甲", null, "2024级", EducationLevel.BACHELOR, 2028, null);
+        assertTrue(studentId > 0, "规范密码注册成功");
+        Session session = authService().login("tauth04", "abc12345");
+        assertTrue(session.userId() > 0, "注册密码原样登录成功(注册/登录统一不 trim)");
+        // 路径 3:登录带首尾空格密码 " abc12345 " → AUTH-001(密码不 trim,与哈希不一致)。
+        AuthenticationException padded = assertThrows(AuthenticationException.class,
+                () -> authService().login("tauth04", " abc12345 "),
+                "带首尾空格的密码登录");
+        assertEquals("AUTH-001", padded.getErrorCode(),
+                "带空格密码与哈希不一致 → AUTH-001(不再产生不可登录账号)");
     }
 
     // ------------------------------------------------------------ 装配

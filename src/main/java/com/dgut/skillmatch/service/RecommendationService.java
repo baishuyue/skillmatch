@@ -109,6 +109,7 @@ public class RecommendationService {
         access.checkStudentAccess(session, studentId, AccessLevel.GENERATE);
 
         StudentProfile profile = loadProfile(studentId);
+        requireNonEmptyProfile(profile);
         List<Job> candidates = publishedJobs();
         if (candidates.isEmpty()) {
             throw new BusinessException("BIZ-006", "暂无可推荐岗位");
@@ -222,6 +223,17 @@ public class RecommendationService {
     }
 
     // ------------------------------------------------------------ 内部
+
+    /**
+     * v2.0(BIZ-007):画像完全为空(无技能、无项目、无实习、无求职偏好)时不生成推荐,
+     * 引导学生先完善画像;只有技能或只有项目等任一维度非空均放行。
+     */
+    private static void requireNonEmptyProfile(StudentProfile profile) {
+        if (profile.skills().isEmpty() && profile.projects().isEmpty()
+                && profile.experiences().isEmpty() && profile.preference() == null) {
+            throw new BusinessException("BIZ-007", "请先完善画像,再生成推荐");
+        }
+    }
 
     /** 画像快照(引擎输入;全部事务外读取)。 */
     private StudentProfile loadProfile(long studentId) {

@@ -58,7 +58,8 @@ class ValidationUtilsTest {
     }
 
     static Stream<String> validPasswords() {
-        return Stream.of("12345678", "Demo@Pass123", "x".repeat(64));
+        // v2.0:仅首尾空格被拒,密码中间的空格合法。
+        return Stream.of("12345678", "Demo@Pass123", "x".repeat(64), "abc 12345");
     }
 
     @ParameterizedTest(name = "[{index}] 非法密码 {0} → 拒绝")
@@ -71,6 +72,18 @@ class ValidationUtilsTest {
 
     static Stream<String> invalidPasswords() {
         return Stream.of("1234567", "x".repeat(65), null, "");
+    }
+
+    @ParameterizedTest(name = "[{index}] v2.0 首尾空格密码 {0} → 拒绝(P0-1)")
+    @MethodSource("spaceEdgePasswords")
+    void passwordWithLeadingTrailingSpaceRejected(String password) {
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> ValidationUtils.requirePassword(password));
+        assertTrue(ex.getMessage().contains("空格"), "提示应指明空格问题: " + ex.getMessage());
+    }
+
+    static Stream<String> spaceEdgePasswords() {
+        return Stream.of(" abc12345 ", " abc12345", "abc12345 ");
     }
 
     // ------------------------------------------------------------ 学号 6-30
@@ -287,8 +300,8 @@ class ValidationUtilsTest {
         System.out.println("==== ValidationUtils 边界真值表(实际实现口径,GAP-12) ====");
         System.out.println("用户名 requireUsername: 长度 3-50,[A-Za-z0-9_];"
                 + "null/空/2位/51位/非法字符拒");
-        System.out.println("密码 requirePassword: 长度 8-64(不限字符);"
-                + "null/空/7位/65位拒");
+        System.out.println("密码 requirePassword: 长度 8-64(不限字符,首尾空格拒);"
+                + "null/空/7位/65位/首尾空格拒");
         System.out.println("学号 requireStudentNo: 6-30 位纯数字;"
                 + "null/空/5位/31位/含字母/含空格拒");
         System.out.println("技能等级 requireLevel: 整数 1-5;0/-1/6/100 拒");
