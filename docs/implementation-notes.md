@@ -3,7 +3,7 @@
 - 定位:课程交付的"实现与偏差说明"——修复清单、演示账号、构建/运行、与设计文档(v1.4)的偏差登记。
 - 配套:README.md(快速开始)、docs/pipeline/delivery-plan.md(交付流水线记录)、docs/pipeline/acceptance-cases.md(验收用例 v1.1)。
 
-> 2026-12-10 补充:外部代码审查见 `docs/code-review-2026-12-10.md`;算法 v2.0 安全基线见 `docs/algorithm-design.md`;v3.0 图谱特征见 `docs/algorithm-design-v3.md`;v4.0 主创新 LTR 见 `docs/algorithm-design-v4.md`;提交优化计划见 `docs/optimization-plan.md`。当前 P0:密码空格、置信度经历完整度、GUI 截图、报告/PPT/PDF/源码包。
+> 2026-12-10 补充:外部代码审查见 `docs/code-review-2026-12-10.md`;算法 v2.0 安全基线见 `docs/algorithm-design.md`;v3.0 图谱特征见 `docs/algorithm-design-v3.md`;v4.0 主创新 LTR 见 `docs/algorithm-design-v4.md`;付费功能 Demo 见 `docs/premium-features.md`;提交优化计划见 `docs/optimization-plan.md`。当前 P0:密码空格、置信度经历完整度、GUI 截图、报告/PPT/PDF/源码包。
 
 ## 1. 环境(个人笔记本)
 - JDK 21.0.13.1(Temurin,便携目录 tools/jdk-21,不依赖系统 JDK)
