@@ -36,6 +36,7 @@ import com.dgut.skillmatch.service.AuthService;
 import com.dgut.skillmatch.service.CompetitivenessService;
 import com.dgut.skillmatch.service.DashboardService;
 import com.dgut.skillmatch.service.DictionaryService;
+import com.dgut.skillmatch.service.JobCompetitionService;
 import com.dgut.skillmatch.service.JobInterestService;
 import com.dgut.skillmatch.service.JobService;
 import com.dgut.skillmatch.service.LearningPathService;
@@ -98,6 +99,7 @@ public final class AppContext {
     private final LlmService llmService;
     private final ResumeAnalysisService resumeAnalysisService;
     private final CompetitivenessService competitivenessService;
+    private final JobCompetitionService jobCompetitionService;
 
     private Navigator navigator;
 
@@ -173,6 +175,8 @@ public final class AppContext {
                 studentDao, majorDao, studentSkillDao, projectDao,
                 experienceDao, certificateDao, careerPreferenceDao, jobDao,
                 jobSkillDao, jobMajorDao, jobCategoryDao, auditLogDao);
+        this.jobCompetitionService = new JobCompetitionService(accessService, jobDao,
+                jobSkillDao, studentDao, majorDao, studentSkillDao, jobCategoryDao);
     }
 
     public static AppContext create() {
@@ -356,5 +360,9 @@ public final class AppContext {
 
     public CompetitivenessService competitivenessService() {
         return competitivenessService;
+    }
+
+    public JobCompetitionService jobCompetitionService() {
+        return jobCompetitionService;
     }
 }

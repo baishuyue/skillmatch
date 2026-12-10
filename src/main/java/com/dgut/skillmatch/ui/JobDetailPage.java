@@ -1,9 +1,11 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.competition.PeerPool;
 import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobMajor;
 import com.dgut.skillmatch.model.JobSkill;
 import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.service.JobCompetitionService.CompetitionResult;
 import com.dgut.skillmatch.service.JobInterestService.InterestState;
 import com.dgut.skillmatch.service.JobService.JobDetail;
 import com.dgut.skillmatch.service.Session;
@@ -19,6 +21,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 /**
@@ -41,6 +44,8 @@ public class JobDetailPage extends Page {
     private final Button favoriteButton = new Button();
     private final Button intentionButton = new Button();
     private Card interestCard;
+    private final VBox competitionBox = new VBox(6);
+    private Card competitionCard;
 
     public JobDetailPage(AppContext ctx, SessionManager sessions, long jobId) {
         super(ctx, sessions);
@@ -103,6 +108,7 @@ public class JobDetailPage extends Page {
         interestBox.getChildren().addAll(favoriteButton, intentionButton);
 
         interestCard = new Card("收藏与求职意向", interestBox, privacyHint);
+        competitionCard = new Card("竞争分析(模拟)", competitionBox);
 
         Card header = new Card(titleLabel, companyLine, tagLine, salaryLine,
                 eduLine, yearLine);
@@ -111,7 +117,7 @@ public class JobDetailPage extends Page {
         Card skillCard = new Card("技能要求", skillTable);
         Card majorCard = new Card("专业要求", majorTable);
         getChildren().addAll(backButton, header, descCard, respCard, skillCard,
-                majorCard, interestCard);
+                majorCard, competitionCard, interestCard);
     }
 
     @Override
@@ -123,7 +129,9 @@ public class JobDetailPage extends Page {
             JobDetail detail = ctx.jobService().getJobDetail(session, id);
             InterestState state = student
                     ? ctx.interestService().getInterestState(session, id) : null;
-            return new Loaded(detail, state);
+            CompetitionResult competition =
+                    ctx.jobCompetitionService().analyze(session, id);
+            return new Loaded(detail, state, competition);
         }, this::fill, e -> UI.error("加载失败", e));
     }
 
@@ -159,6 +167,7 @@ public class JobDetailPage extends Page {
             favoriteButton.setText(favorited ? "★ 已收藏(点击取消)" : "☆ 收藏岗位");
             intentionButton.setText(intended ? "撤回求职意向" : "提交求职意向");
         }
+        fillCompetition(loaded.competition());
     }
 
     // ------------------------------------------------------------ 收藏 / 意向
@@ -271,6 +280,93 @@ public class JobDetailPage extends Page {
         return "毕业年份:" + min + "-" + max;
     }
 
-    private record Loaded(JobDetail detail, InterestState state) {
+    // ------------------------------------------------------------ 竞争分析卡片(P8-D §4)
+
+    /** 岗位竞争分析卡片(§4.1):指数/匹配候选人/覆盖率/你的排名/热门技能/
+     * 薪资对比/建议;全部数字为模拟口径,页面只做展示不做计算。 */
+    private void fillCompetition(CompetitionResult competition) {
+        competitionBox.getChildren().clear();
+        Label indexLabel = new Label("竞争指数:" + num(competition.competitionIndex())
+                + " / 100(" + competition.level() + "竞争,模拟)");
+        indexLabel.getStyleClass().add("kpi-value");
+        Label matchedLabel = new Label("匹配候选人:" + competition.matchedCount()
+                + " / " + competition.candidateCount()
+                + "(必需技能加权覆盖率 ≥ 60%,模拟)");
+        Label avgLabel = new Label("平均必需技能覆盖率:"
+                + pct(competition.avgCoverage()) + "(模拟)");
+        Label topLabel = new Label("最高候选人覆盖率:"
+                + pct(competition.topCoverage()) + "(模拟)");
+        competitionBox.getChildren().addAll(indexLabel, matchedLabel,
+                avgLabel, topLabel);
+
+        Label yoursLabel;
+        if (competition.yourCoverage() != null && competition.yourRank() != null) {
+            yoursLabel = new Label("你的覆盖率:" + pct(competition.yourCoverage())
+                    + ",排名 " + competition.yourRank() + " / "
+                    + competition.rankTotal() + "(模拟)");
+        } else {
+            yoursLabel = new Label("以学生身份登录可查看自己对该岗位的覆盖率与排名"
+                    + "(当前为聚合数据,不含个人信息)");
+            yoursLabel.getStyleClass().add("muted");
+        }
+        yoursLabel.setWrapText(true);
+        competitionBox.getChildren().add(yoursLabel);
+
+        String hotText = competition.hotSkills().isEmpty()
+                ? "该岗位暂无必需技能要求"
+                : String.join("、", competition.hotSkills());
+        Label hotLabel = new Label("热门技能(岗位权重核心):" + hotText + "(模拟)");
+        hotLabel.setWrapText(true);
+        Label salaryLabel = new Label(salaryComparisonText(competition));
+        salaryLabel.setWrapText(true);
+        Label compositionLabel = new Label("指数构成:匹配率 30% + 平均覆盖 25%"
+                + " + 最高覆盖 20% + 技能稀缺度 15% + 薪资吸引力 10%(模拟)");
+        compositionLabel.getStyleClass().add("muted");
+        compositionLabel.setWrapText(true);
+        Label sampleLabel = new Label(competition.insufficient()
+                ? "候选人样本不足,仅供参考"
+                : "以上为模拟口径:演示学生 + " + PeerPool.SYNTHETIC_COUNT
+                        + " 名合成同伴聚合,非真实申请人统计");
+        sampleLabel.getStyleClass().add("muted");
+        sampleLabel.setWrapText(true);
+
+        VBox adviceBox = new VBox(6);
+        for (int i = 0; i < competition.suggestions().size(); i++) {
+            Label line = new Label((i + 1) + ". "
+                    + competition.suggestions().get(i));
+            line.setWrapText(true);
+            adviceBox.getChildren().add(line);
+        }
+        competitionBox.getChildren().addAll(hotLabel, salaryLabel,
+                compositionLabel, sampleLabel, adviceBox);
+    }
+
+    /** 薪资对比文案:与同类岗位(同类别 PUBLISHED)薪资中位数比,样本不足时如实标注。 */
+    private static String salaryComparisonText(CompetitionResult competition) {
+        Integer midpoint = competition.jobSalaryMidpoint();
+        if (midpoint == null) {
+            return "薪资水平:面议(暂不参与同类薪资比较,模拟)";
+        }
+        if (competition.categorySampleSize() <= 0
+                || competition.categoryMedianSalary() <= 0) {
+            return "薪资水平:中位数 " + midpoint + " 元/月(同类薪资样本不足,模拟)";
+        }
+        long median = competition.categoryMedianSalary();
+        String relation = midpoint < median ? "低于"
+                : midpoint > median ? "高于" : "持平于";
+        return "薪资水平:中位数 " + midpoint + " 元/月," + relation
+                + "同类岗位中位数 " + median + "(模拟)";
+    }
+
+    private static String num(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+    }
+
+    private static String pct(double value) {
+        return Math.round(value * 100.0) + "%";
+    }
+
+    private record Loaded(JobDetail detail, InterestState state,
+                           CompetitionResult competition) {
     }
 }

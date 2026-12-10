@@ -1,0 +1,352 @@
+package com.dgut.skillmatch.service;
+
+import com.dgut.skillmatch.competition.CompetitivenessCalculator;
+import com.dgut.skillmatch.competition.CoverageMetric;
+import com.dgut.skillmatch.competition.JobCompetitionCalculator;
+import com.dgut.skillmatch.competition.JobCompetitionCalculator.CoverageAggregates;
+import com.dgut.skillmatch.competition.JobCompetitionCalculator.IndexParts;
+import com.dgut.skillmatch.competition.PeerPool;
+import com.dgut.skillmatch.exception.ValidationException;
+import com.dgut.skillmatch.model.Job;
+import com.dgut.skillmatch.model.JobSkill;
+import com.dgut.skillmatch.model.JobSummary;
+import com.dgut.skillmatch.model.RequirementType;
+import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.model.Student;
+import com.dgut.skillmatch.model.StudentSkill;
+import com.dgut.skillmatch.repository.JobCategoryDao;
+import com.dgut.skillmatch.repository.JobDao;
+import com.dgut.skillmatch.repository.JobSkillDao;
+import com.dgut.skillmatch.repository.MajorDao;
+import com.dgut.skillmatch.repository.StudentDao;
+import com.dgut.skillmatch.repository.StudentSkillDao;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.LongToIntFunction;
+
+/**
+ * 岗位竞争度服务(P8-D 高级功能 §4):单个岗位的模拟竞争画像。
+ *
+ * <p>候选人池(§4.2):4 名演示学生(真实画像,必需覆盖走 CoverageMetric,
+ * 与推荐引擎同口径——张三对 J01 = 8/8.5)+ 120 名固定种子合成同伴
+ * (PeerPool 原始覆盖值);全部只做聚合统计,不展示候选人个人姓名。
+ * 指数五元组(§4.3):匹配率(覆盖 ≥ 0.6)/平均覆盖/最高覆盖/
+ * 技能稀缺度(1 - 平均掌握比例)/薪资吸引力(同类 PUBLISHED 岗位
+ * 薪资中位数,截断 [0,1.5] 后归一),权重 30/25/20/15/10。
+ *
+ * <p>权限(§8.4):requireLogin——所有登录用户可看聚合数据,不写审计;
+ * 「你的覆盖率 / 排名」(§4.4:rank = 1 + 覆盖率高于你的候选人数,同分不晋级)
+ * 仅对登录学生本人计算(账号无学生档案时退化为纯聚合)。
+ * 岗位需存在(不要求已发布:管理员可预览草稿岗位的竞争卡片,与详情页口径一致)。
+ *
+ * <p>合成同伴无逐技能等级,稀缺度统计按「权重降序前缀掌握」确定性近似:
+ * 总覆盖 c 的同伴掌握累计权重占比 ≤ c 的前缀技能(从最高权重技能向下掌握),
+ * 演示学生按真实等级(level &gt; 0 即掌握该技能)。
+ */
+public class JobCompetitionService {
+
+    private final AccessService access;
+    private final JobDao jobDao;
+    private final JobSkillDao jobSkillDao;
+    private final StudentDao studentDao;
+    private final MajorDao majorDao;
+    private final StudentSkillDao studentSkillDao;
+    private final JobCategoryDao jobCategoryDao;
+
+    public JobCompetitionService(AccessService access, JobDao jobDao,
+                                  JobSkillDao jobSkillDao, StudentDao studentDao,
+                                  MajorDao majorDao, StudentSkillDao studentSkillDao,
+                                  JobCategoryDao jobCategoryDao) {
+        this.access = access;
+        this.jobDao = jobDao;
+        this.jobSkillDao = jobSkillDao;
+        this.studentDao = studentDao;
+        this.majorDao = majorDao;
+        this.studentSkillDao = studentSkillDao;
+        this.jobCategoryDao = jobCategoryDao;
+    }
+
+    /**
+     * 竞争分析结果(§4.1 卡片字段):全部为模拟口径聚合;
+     * yourCoverage/yourRank 仅登录学生本人非空(无档案账号为 null);
+     * jobSalaryMidpoint 为 null 表示面议;categoryMedianSalary 为 0
+     * 表示同类薪资样本不足;insufficient = 候选人 &lt; 10(仅供参考)。
+     */
+    public record CompetitionResult(double competitionIndex, String level,
+                                      int candidateCount, int matchedCount,
+                                      double matchRate, double avgCoverage,
+                                      double topCoverage, Double yourCoverage,
+                                      Integer yourRank, int rankTotal,
+                                      List<String> hotSkills, double skillRarity,
+                                      double salaryAttractiveness,
+                                      Integer jobSalaryMidpoint,
+                                      long categoryMedianSalary,
+                                      int categorySampleSize,
+                                      List<String> suggestions, boolean insufficient) {
+    }
+
+    /** 岗位竞争分析入口(§4.6:所有登录用户可看聚合;不写审计)。 */
+    public CompetitionResult analyze(Session session, long jobId) {
+        access.requireLogin(session);
+        Job job = jobDao.findById(jobId)
+                .orElseThrow(() -> new ValidationException("岗位不存在"));
+        List<JobSkill> required = jobSkillDao.listByJob(jobId).stream()
+                .filter(js -> js.importance() == RequirementType.REQUIRED)
+                .toList();
+        List<JobSkill> preferred = jobSkillDao.listByJob(jobId).stream()
+                .filter(js -> js.importance() == RequirementType.PREFERRED)
+                .toList();
+
+        // ---- 候选人池:演示学生(真实口径,排除本人)+ 合成同伴(原始覆盖) ----
+        Long subjectId = null;
+        if (session.role() == Role.STUDENT) {
+            subjectId = studentDao.findByUserId(session.userId())
+                    .map(Student::id).orElse(null);
+        }
+        List<Candidate> pool = new ArrayList<>();
+        for (Student demo : demoStudents()) {
+            if (subjectId != null && demo.id() == subjectId) {
+                continue;
+            }
+            Map<Long, Integer> levels = levelsOf(demo.id());
+            pool.add(new DemoCandidate(CoverageMetric.requiredCoverage(
+                    required, levelOf(levels)), levels));
+        }
+        for (PeerPool.Peer peer : PeerPool.syntheticPeers(
+                majorDao.list(), jobCategoryDao.list())) {
+            pool.add(new SyntheticCandidate(
+                    required.isEmpty() ? 0.0 : peer.targetJobCoverage()));
+        }
+
+        // ---- 聚合:匹配率 / 平均覆盖 / 最高覆盖 + 技能稀缺度 ----
+        List<Double> coverages = pool.stream().map(Candidate::coverage).toList();
+        CoverageAggregates aggregates = JobCompetitionCalculator.aggregates(coverages);
+        List<JobSkill> requiredByWeight = byWeightDesc(required);
+        double skillRarity = JobCompetitionCalculator.skillRarity(
+                masteryFractions(requiredByWeight, pool));
+
+        // ---- 薪资吸引力:同类 PUBLISHED 岗位薪资中位数,截断 [0,1.5] 归一 ----
+        List<Double> categoryMidpoints = categorySalaryMidpoints(job);
+        long categoryMedian = categoryMidpoints.isEmpty() ? 0L
+                : Math.round(CompetitivenessCalculator.median(categoryMidpoints));
+        Integer jobMidpoint = salaryMidpoint(job);
+        double salaryAttractiveness = JobCompetitionCalculator.salaryAttractiveness(
+                jobMidpoint == null ? 0L : jobMidpoint, categoryMedian);
+
+        // ---- 指数与等级(§4.3)----
+        double index = JobCompetitionCalculator.index(new IndexParts(
+                aggregates.matchRate(), aggregates.avgCoverage(),
+                aggregates.topCoverage(), skillRarity, salaryAttractiveness));
+        String level = JobCompetitionCalculator.levelOf(index);
+
+        // ---- 你的覆盖率与排名(§4.4:仅登录学生本人)----
+        Double yourCoverage = null;
+        Integer yourRank = null;
+        int rankTotal = pool.size();
+        if (subjectId != null) {
+            Map<Long, Integer> subjectLevels = levelsOf(subjectId);
+            yourCoverage = CoverageMetric.requiredCoverage(required,
+                    levelOf(subjectLevels));
+            yourRank = JobCompetitionCalculator.rankOf(yourCoverage, coverages);
+            rankTotal = pool.size() + 1;
+        }
+
+        // ---- 热门技能:权重降序前 4 必需技能(岗位核心技能)----
+        List<String> hotSkills = requiredByWeight.stream()
+                .limit(4).map(JobSkill::skillName).toList();
+
+        List<String> suggestions = suggestions(subjectId == null ? null
+                : levelsOf(subjectId), requiredByWeight, byWeightDesc(preferred),
+                index, hotSkills);
+        boolean insufficient = pool.size() < JobCompetitionCalculator.MIN_CANDIDATES;
+        return new CompetitionResult(index, level, pool.size(),
+                aggregates.matchedCount(), aggregates.matchRate(),
+                aggregates.avgCoverage(), aggregates.topCoverage(),
+                yourCoverage, yourRank, rankTotal, hotSkills, skillRarity,
+                salaryAttractiveness, jobMidpoint, categoryMedian,
+                categoryMidpoints.size(), suggestions, insufficient);
+    }
+
+    // ------------------------------------------------------------ 候选人池
+
+    /** 候选人:必需覆盖率 + 逐技能掌握判定。 */
+    private interface Candidate {
+        double coverage();
+
+        boolean masters(long skillId, double cumulativeShare);
+    }
+
+    /** 演示学生候选人:真实等级快照(level > 0 即掌握该技能)。 */
+    private record DemoCandidate(double coverage, Map<Long, Integer> levels)
+            implements Candidate {
+        @Override
+        public boolean masters(long skillId, double cumulativeShare) {
+            return levels.getOrDefault(skillId, 0) > 0;
+        }
+    }
+
+    /**
+     * 合成同伴候选人:无逐技能等级,按「权重降序前缀掌握」确定性近似——
+     * 总覆盖 c 的同伴掌握累计权重占比 ≤ c 的前缀技能(从最高权重技能向下
+     * 掌握,掌握量与其总覆盖自洽);只用于稀缺度聚合统计,不展示个人。
+     */
+    private record SyntheticCandidate(double coverage) implements Candidate {
+        @Override
+        public boolean masters(long skillId, double cumulativeShare) {
+            return coverage >= cumulativeShare;
+        }
+    }
+
+    /** 各必需技能被候选人掌握的比例(演示=真实等级,合成=前缀近似)。 */
+    private static List<Double> masteryFractions(List<JobSkill> requiredByWeight,
+                                                 List<Candidate> pool) {
+        if (requiredByWeight.isEmpty() || pool.isEmpty()) {
+            return List.of();
+        }
+        double totalWeight = requiredByWeight.stream()
+                .mapToDouble(js -> js.weight().doubleValue()).sum();
+        List<Double> fractions = new ArrayList<>(requiredByWeight.size());
+        double cumulative = 0.0;
+        for (JobSkill js : requiredByWeight) {
+            cumulative += js.weight().doubleValue();
+            double cumulativeShare = totalWeight > 0 ? cumulative / totalWeight : 1.0;
+            long mastered = pool.stream()
+                    .filter(c -> c.masters(js.skillId(), cumulativeShare)).count();
+            fractions.add((double) mastered / pool.size());
+        }
+        return fractions;
+    }
+
+    /** 权重降序(同权重按技能 id 升序,保证确定性);热门技能与建议排序共用。 */
+    private static List<JobSkill> byWeightDesc(List<JobSkill> skills) {
+        return skills.stream()
+                .sorted((a, b) -> {
+                    int cmp = b.weight().compareTo(a.weight());
+                    return cmp != 0 ? cmp : Long.compare(a.skillId(), b.skillId());
+                })
+                .toList();
+    }
+
+    // ------------------------------------------------------------ 建议(§4.1)
+
+    /** 建议:封顶 3 条、全为正向措辞;登录学生联动画像,非学生给岗位级建议。 */
+    private static List<String> suggestions(Map<Long, Integer> subjectLevels,
+                                             List<JobSkill> requiredByWeight,
+                                             List<JobSkill> preferredByWeight,
+                                             double index, List<String> hotSkills) {
+        List<String> result = new ArrayList<>();
+        if (subjectLevels == null) {
+            if (hotSkills.isEmpty()) {
+                result.add("该岗位暂无必需技能要求,可从岗位描述与职责入手准备。");
+            } else {
+                result.add("岗位核心技能:「" + String.join("、", hotSkills)
+                        + "」为权重最高的必需技能,可优先准备。");
+            }
+            result.add(levelAdvice(index));
+            return result;
+        }
+        if (requiredByWeight.isEmpty()) {
+            result.add("该岗位暂无必需技能要求,竞争指数主要来自同类薪资与稀缺度(模拟)。");
+        }
+        // 必需技能:完全未掌握的优先补(权重最高一个);已有基础的提示「已接近」。
+        List<JobSkill> missing = new ArrayList<>();
+        List<JobSkill> close = new ArrayList<>();
+        for (JobSkill js : requiredByWeight) {
+            int level = levelValue(subjectLevels, js);
+            if (level <= 0) {
+                missing.add(js);
+            } else if (level < js.minLevel()) {
+                close.add(js);
+            }
+        }
+        if (!missing.isEmpty() && result.size() < 3) {
+            JobSkill js = missing.get(0);
+            result.add("与岗位差距:可优先学习「" + js.skillName()
+                    + "」,达到岗位要求的 " + js.minLevel() + " 级。");
+        }
+        for (JobSkill js : close) {
+            if (result.size() >= 2) {
+                break;
+            }
+            result.add("你的「" + js.skillName() + "」已接近岗位要求(当前 "
+                    + levelValue(subjectLevels, js) + " 级,要求 "
+                    + js.minLevel() + " 级),再提升一步即可。");
+        }
+        if (result.size() < 3) {
+            List<String> bonus = preferredByWeight.stream()
+                    .filter(js -> levelValue(subjectLevels, js) < js.minLevel())
+                    .limit(2).map(JobSkill::skillName).toList();
+            if (!bonus.isEmpty()) {
+                result.add("可再补「" + String.join("、", bonus)
+                        + "」等加分技能(岗位优先技能)。");
+            }
+        }
+        if (result.isEmpty()) {
+            result.add("必需技能已全覆盖:保持当前节奏,在简历中突出项目与量化结果即可。");
+        }
+        return result;
+    }
+
+    /** 竞争等级 → 准备节奏建议(正向措辞,不做负向评价)。 */
+    private static String levelAdvice(double index) {
+        if (index > JobCompetitionCalculator.HIGH_LOWER_BOUND) {
+            return "模拟竞争度较高:可尽早投递,并在简历中突出项目与实习经历。";
+        }
+        if (index >= JobCompetitionCalculator.LOW_UPPER_BOUND) {
+            return "模拟竞争度中等:按既定节奏准备即可,可适当突出差异化技能。";
+        }
+        return "模拟竞争度较低:可把握窗口期投递,同时补齐岗位核心技能。";
+    }
+
+    private static int levelValue(Map<Long, Integer> levels, JobSkill js) {
+        return levels.getOrDefault(js.skillId(), 0);
+    }
+
+    // ------------------------------------------------------------ 数据访问
+
+    /** 同类(同岗位类别)PUBLISHED 岗位的薪资中位数样本((最低+最高)/2)。 */
+    private List<Double> categorySalaryMidpoints(Job job) {
+        List<JobSummary> sameCategory = jobDao.searchPublished(new JobDao.JobSearch(
+                null, job.categoryId(), null, null, null,
+                "published_at", "DESC", 1, 200));
+        return sameCategory.stream()
+                .filter(j -> j.salaryMin() != null && j.salaryMax() != null)
+                .map(j -> (j.salaryMin() + j.salaryMax()) / 2.0)
+                .toList();
+    }
+
+    /** 岗位薪资中位数((最低+最高)/2 四舍五入);面议(任一为空)返回 null。 */
+    private static Integer salaryMidpoint(Job job) {
+        if (job.salaryMin() == null || job.salaryMax() == null) {
+            return null;
+        }
+        return (int) Math.round((job.salaryMin() + job.salaryMax()) / 2.0);
+    }
+
+    /** 4 名演示学生(学号 202442330101-104,DataSeeder 口径)。 */
+    private List<Student> demoStudents() {
+        List<String> demoNos = List.of("202442330101", "202442330102",
+                "202442330103", "202442330104");
+        return studentDao.listAll().stream()
+                .filter(s -> demoNos.contains(s.studentNo()))
+                .map(s -> studentDao.findById(s.id()).orElse(null))
+                .filter(s -> s != null)
+                .toList();
+    }
+
+    /** 学生技能等级快照(skillId → level)。 */
+    private Map<Long, Integer> levelsOf(long studentId) {
+        Map<Long, Integer> levels = new HashMap<>();
+        for (StudentSkill skill : studentSkillDao.listByStudent(studentId)) {
+            levels.put(skill.skillId(), skill.level());
+        }
+        return levels;
+    }
+
+    private static LongToIntFunction levelOf(Map<Long, Integer> levels) {
+        return skillId -> levels.getOrDefault(skillId, 0);
+    }
+}

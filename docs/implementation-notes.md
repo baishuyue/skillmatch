@@ -19,7 +19,7 @@
 - 运行回退链(P8-B P1-1,run.sh):JDK 依次 tools/jdk-21 → JAVA_HOME → PATH 的 java(非 21 打印警告不阻断);Maven 依次 tools/maven → sh ./mvnw(不要求执行位);`run.sh --help` 查用法,未知参数 exit 2
 - 离线运行(P8-B P1-2):`mvn -B package -DskipTests` → target/skillmatch-1.0.0-shaded.jar(Main-Class=com.dgut.skillmatch.Launcher,JavaFX 21 非模块化 shade + SERVICES 合并);既有 target/skillmatch.jar(thin,无 Main-Class)保持原用途;`java -jar` 前需先加载 .env(口令仍走环境变量)
 - 容器数据库(P8-B P1-3):docker-compose.yml(mysql:8.4,容器名 skillmatch-mysql,口令读 .env 的 SKILLMATCH_DB_* 变量,只绑 127.0.0.1:3307,数据卷 ./.docker/mysql 已入 .gitignore);与 setup-db.sh 本地实例二选一,不动系统 MySQL 服务;需 Docker 环境,本机未装 Docker → 此路径本机未验证
-- 数据库:scripts/setup-db.sh start/status/stop/init;应用内 SchemaInitializer + DataSeeder 幂等自启(首启自建 22 表 + 字典/演示数据)
+- 数据库:scripts/setup-db.sh start/status/stop/init;应用内 SchemaInitializer + DataSeeder 幂等自启(首启自建 23 表 = 22 业务表 + P8-D 新增 resume_analyses(4.7);老库按幂等补建路径自动补齐)+ 字典/演示数据
 - 测试库:skillmatch_test,由测试夹具自建(断言 SELECT DATABASE();详见测试基座类)
 
 ## 3. 演示账号(种子数据全虚构;口令为交付演示内容)
@@ -65,6 +65,13 @@
 - P1-6 年级 ≤20 / 个人简介 ≤1000(GAP-12 补真值):ValidationUtils 常量 GRADE_MAX_LENGTH=20 / BIO_MAX_LENGTH=1000,注册 / 本人改档 / 管理员代维护三路径全覆盖,边界 20/21、1000/1001 有用例
 - 测试口径:P8-B 后全量 mvn -B test → Tests run: 268(基线 259 + 新增 9:ValidationUtilsTest +6 至 76、P8bFkAndLengthValidationTest 新增 3),Failures: 0,Errors: 0,Skipped: 0,BUILD SUCCESS;既有测试同步:StudentService/JobService 构造器新增 JobCategoryDao/SkillDao 参数 → 6 个测试文件调用点更新(JobServiceCrudLifecycleTest / ServiceFixRegressionTest / StudentServiceAdminAuditTest / JobListVolumeTest / BrutalInputIntegrationTest / AccessServiceAdditionalCasesTest),P8aBrutalPasswordTest Order(3) 纯数字/纯字母/纯中文口令按复杂度改判,AuthServiceCoverageTest ST-06 重写为锁定全流程(fiveWrongAttemptsLockThenUnlockAfterDuration)
 
+### 4.7 P8-D 高级求职功能三件套(2026-12-11 夜,设计:docs/advanced-features.md;全为免费本地 Demo、模拟口径、全程无大模型调用)
+- 总口径:推荐主算法零改动(recommendation 包与 MatchEngine 不动,黄金数字张三 91.3/李四 83.2/王五 52.0/赵六 81.2 保持);页面 19→21(新增 ResumeAnalysisPage 简历诊断、CompetitivenessPage 竞争力分析;岗位竞争度为 JobDetailPage 内嵌「竞争分析」卡片,不新增页面);表 22→23(resume_analyses,幂等补建:db/init/01-schema.sql、db/schema.sql、resources/sql/schema.sql 与 SchemaInitializer 四路同步);测试 273 基线 → 件一 314 → 件二 327 → 件三 335 全绿
+- 件一 简历诊断(commit aa141c3,41 例):PiiRedactor 五类脱敏(手机/邮箱/身份证/档案姓名/学号,固定替换序、身份证先于手机号防长号段误切)+ ResumeParser 段落识别与技能抽取(词典 + 紧凑拼写变体 + 内置中文别名词典,GAP-19)+ ResumeScorer 六维(结构 20/关键词 25/证据 20/表达 15/格式 10/契合 10;关键词覆盖 0.7×必需+0.3×优先,与 MatchEngine 口径对齐)+ ResumeSuggestionBuilder 正向建议与量化改写示例;ResumeAnalysisService 落库只存 SHA-256 哈希 + 脱敏文本 + 分数 + JSON 建议(不存原文);岗位契合复用 MatchEngine.compute 纯计算、不落 match_results;老师经学生工作区(share=1)只读 + RESUME_ANALYSIS_ACCESS 审计(detail.action=LIST_HISTORY/ANALYZE/DELETE);LLM 改写设计预留、默认关闭(GAP-20);测试 PiiRedactor 5 / ResumeParser 10 / ResumeScorer 10 / ResumeSuggestionBuilder 8 / ResumeAnalysisService 8
+- 件二 竞争力分析(commit 0afaaee,13 例):competition 包四个纯类——CoverageMetric(必需技能加权覆盖与 MatchEngine.weightedCoverage 同口径:等级≤0 记 0、min(等级/要求等级,1) 按权重加权;独立成类因推荐包私有实现不可跨包引用,张三对 J01 = 8/8.5 黄金口径锁定)/ PeerPool(固定种子 20261211 生成 120 名合成同伴,设计区间 100-200)/ CompetitivenessCalculator(六维 0.35 目标岗位覆盖 + 0.20 技能等级 + 0.15 项目质量 + 0.15 实习 + 0.10 证书 + 0.05 偏好匹配,真实学生与合成同伴同一 normalize 归一路径)/ PercentileCalculator(count(peer<me)/(N-1)×100,N<10 样本不足,同分不算「超过」);CompetitivenessService 池 = 4 名演示学生(除本人)+ 120 合成同伴,本人六维取真实画像(偏好 MatchEngine.compute 纯计算 preferenceScore/20,不落库);老师/管理员经学生工作区分析写 COMPETITIVENESS_ACCESS 审计(detail.action=ANALYZE);建议「提升空间」式正向措辞并联动目标岗位差距;CompetitivenessPage 专业/方向/年级三级筛选(含「不限」)+ 综合分 + 「超过 X% 的模拟同伴」+ 六维雷达 + 样本量标注;导航学生/工作区双分支「竞争力分析」
+- 件三 岗位竞争度(同批提交,8 例):JobCompetitionCalculator(§4.3:指数 = 100×0.30 匹配率 + 0.25 平均覆盖 + 0.20 最高覆盖 + 0.15 技能稀缺度 + 0.10 薪资吸引力;匹配候选人 = 加权覆盖 ≥ 0.6;等级 <40 低 / 40-70 中 / >70 高,边界归「中」;薪资吸引力 = 岗位中位数/同类(同类别 PUBLISHED)岗位中位数,截断 [0,1.5] 后 ÷1.5 归一,样本缺失取中性值 1/1.5)+ JobCompetitionService(§8.4 requireLogin:所有登录用户可看聚合、无审计;「你的覆盖率/排名」仅登录学生本人,rank = 1 + 覆盖率高于你的候选人数、同分不晋级;池 = 4 演示学生真实口径(CoverageMetric,张三 8/8.5)+ 120 合成同伴 PeerPool 原始覆盖;热门技能 = 权重降序前 4 必需技能;合成同伴逐技能掌握按「权重降序前缀」确定性近似,GAP-22)+ JobDetailPage 内嵌「竞争分析(模拟)」卡片(majorCard 后、refresh 内 UI.db 加载、不动既有内容;所有数字标「模拟」;非学生不显示「你的排名」;样本不足标注「样本不足」);测试:指数公式与等级边界 / 薪资截断归一 / 空池聚合(无候选人)/ 张三 J01 真实口径与同种子池复算(8/8.5、池 123、匹配/平均/最高/排名复算)/ 同类薪资中位数复算 / 非学生与无档案账号只看聚合且零审计 / requireLogin AUTH-003 与岗位不存在 / 措辞无负向人身比较且不出现候选人姓名
+- 免费口径(设计 §9/§10):三件套不宣称真实竞争人数/真实薪资/真实用户对比;模拟同伴与竞争数据全部标注「模拟」;无新增外部依赖、无大模型调用,全部本地计算
+
 ## 5. 偏差登记(与设计 v1.4)
 完整登记见 delivery-plan.md §2.3(GAP-01..13)与本表(GAP-01..18,实现侧终表);实现侧汇总:
 | 编号 | 偏差 |
@@ -87,6 +94,10 @@
 | GAP-16 | 学习路径步数:设计口径 4-6 步,实现为固定 4 步(MIN_STEPS=4:差距技能最多 3 个,不足用优势技能与已掌握技能补足;学生技能总数 <4 时 1-3 步;上界 6 不可达);报告/演示按"固定 4 步"表述(2026-12-10 P6 复核更正 §4.1-#4 措辞) |
 | GAP-17 | 【2026-12-11 已关闭,P8-B P1-4】密码复杂度:设计 10.4(L1562/L3858)"至少 8 位,包含字母和数字"。requirePassword 现在在 8-64 位长度之上补「至少一个英文字母(A-Za-z)+ 至少一个数字(0-9)」(检查顺序:长度 → 首尾空格 → 复杂度,P8-A 首尾空格语义不变);注册路径全覆盖,纯数字/纯字母/纯中文密码按复杂度拒绝(P8aBrutalPasswordTest Order(3) 同步翻转);种子口令 Admin@123 / Advisor@123 / Student@123 天然合规;登录侧无格式校验不变(口径不动) |
 | GAP-18 | 注册专业:设计 10.4(L3858)"专业必选",实现专业可空(AuthService 注册允许 null,画像显示"未选择",AC-02 v1.1 增补口径);报告按实现口径表述 |
+| GAP-19 | 【P8-D 件一】技能抽取口径:设计(L139-140)"使用 skills + skill_aliases 表,支持中文别名(如「消息队列」→RabbitMQ)" → 实现库无 skill_aliases 表 → 内置中文别名词典(代码内常量映射,与技能词典、紧凑拼写变体配合);无 DB 依赖、本地确定性;后续扩充改词典常量并重跑 ResumeParserTest 即可 |
+| GAP-20 | 【P8-D 件一】改写示例口径:设计 §2.10(L188-194)"可选 LLM 改写,LLM 只做改写不做打分" → 实现全程本地模板改写(含量化指标示例),LLM 路径设计预留、默认关闭(与 §8 已知限制「大模型默认关闭」同口径);简历原文不进日志、不进 LLM、不进报告(设计 L498 隐私原则兑现) |
+| GAP-21 | 【P8-D 三件套】老师/管理员只读视图与审计的落地方式:设计 L230/L233/L490-491「老师查看已授权学生的诊断/竞争力(只读)、访问写审计」→ 件一/件二经学生工作区(share=1 授权数据看板入口)只读 + RESUME_ANALYSIS_ACCESS(detail.action=LIST_HISTORY/ANALYZE/DELETE)/ COMPETITIVENESS_ACCESS(detail.action=ANALYZE)审计;件三岗位竞争度按设计 §8.4 为所有登录用户只读聚合,设计未要求审计、实现未写审计(测试断言无审计增量);「你的覆盖率/排名」仅学生本人可见,非学生仅聚合 |
+| GAP-22 | 【P8-D 件三】合成同伴逐技能口径:设计 §4.3 技能稀缺度按「掌握该技能的候选人比例」统计,但合成同伴(PeerPool)无逐技能等级、设计未定义其数据来源 → 「权重降序前缀掌握」确定性近似:总覆盖 c 的同伴掌握累计权重占比 ≤ c 的前缀技能(从最高权重技能向下掌握,掌握量与其总覆盖自洽);演示学生按真实等级(level>0 即掌握);岗位无必需技能时合成同伴覆盖记 0;高权重技能相对普及、低权重技能相对稀缺,与稀缺度语义方向一致 |
 
 另有 D2 上报的冻结层限制(已知限制,夜间不强补):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 11 类内安全)、管理列表无分页(客户端过滤)。
 
@@ -99,6 +110,7 @@
 - JaCoCo(行覆盖):MatchEngine 95.9%(≥80% 达标);service 包 74.8%(938 行,≥60% 达标,GAP-14 闭合);非 UI 业务码(剔除 ui 包与根包)75.6%(2678/3540),全量 33.1%
 - EV-01 稳定性:复跑持平 P@3=0.333 / P@5=0.200 / MRR=1.000,Top-3 明细无漂移(确定性可复现);演示实测数字:张三 Top-1=J01 总分 91.3、李四 J03 83.2、王五 J01 52.0、赵六 J04 81.2(设计稿 G.2"总分 86"系估算,以实测为准)
 - ValidationUtils 真值表:ValidationUtilsTest 66 例 + BrutalInputIntegrationTest 1-2(14 字段 maxLength 逐项)
+- P8-D 三件套(2026-12-11 夜):全量 mvn -B test → Tests run: 335(273 基线 + 件一 41 + 件二 13 + 件三 8),Failures: 0,Errors: 0,Skipped: 0,BUILD SUCCESS;七个新测试类 62 例 = PiiRedactorTest 5 / ResumeParserTest 10 / ResumeScorerTest 10 / ResumeSuggestionBuilderTest 8 / ResumeAnalysisServiceTest 8(件一)/ CompetitivenessServiceTest 13(件二)/ JobCompetitionServiceTest 8(件三);实现口径与偏差见 §4.7 / GAP-19..22;推荐黄金数字无漂移(eval-report 两文件跑后还原)
 
 ## 7. 截图清单(11.3 手工验收项)
 ⏳(P7 后填)
