@@ -132,6 +132,11 @@ public final class Navigator {
         swap("智能推荐", "recommendation", new RecommendationPage(ctx, sessions));
     }
 
+    /** 简历诊断(P8-D):学生本人可诊断,老师经学生工作区只读。 */
+    public void resumeAnalysis() {
+        swap("简历诊断", "resume-analysis", new ResumeAnalysisPage(ctx, sessions));
+    }
+
     public void matchDetail(long runId, long jobId) {
         swap("匹配详情", "recommendation",
                 new MatchDetailPage(ctx, sessions, runId, jobId));

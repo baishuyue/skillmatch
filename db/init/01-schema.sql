@@ -12,6 +12,7 @@
 
 
 -- 仅用于本地重复初始化;正式环境应使用迁移工具
+DROP TABLE IF EXISTS resume_analyses;
 DROP TABLE IF EXISTS llm_logs;
 DROP TABLE IF EXISTS audit_logs;
 DROP TABLE IF EXISTS learning_path_items;
@@ -464,5 +465,32 @@ CREATE TABLE llm_logs (
   KEY idx_llm_created (created_at),
   CONSTRAINT fk_llm_user
     FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- P8-D 高级功能(简历诊断):默认不保存原文,只存 resume_hash + 脱敏文本;
+-- 学生可查看本人历史并删除本人记录(权限学生本人,老师只读)。
+CREATE TABLE resume_analyses (
+  id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id             BIGINT UNSIGNED NOT NULL,
+  student_id          BIGINT UNSIGNED NULL,
+  job_id              BIGINT UNSIGNED NULL,
+  resume_hash         VARCHAR(64) NOT NULL,
+  resume_text_redacted TEXT NULL,
+  score               DECIMAL(5,1) NOT NULL,
+  missing_keywords    JSON NULL,
+  suggestions         JSON NULL,
+  created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_resume_user (user_id, created_at),
+  KEY idx_resume_job (job_id),
+  CONSTRAINT fk_resume_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_resume_student
+    FOREIGN KEY (student_id) REFERENCES students(id)
+    ON DELETE SET NULL,
+  CONSTRAINT fk_resume_job
+    FOREIGN KEY (job_id) REFERENCES jobs(id)
     ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -113,11 +113,13 @@ public class MainLayoutController {
         if (role == Role.STUDENT) {
             addNav("jobs", "岗位库", nav::jobs);
             addNav("recommendation", "智能推荐", nav::recommendation);
+            addNav("resume-analysis", "简历诊断", nav::resumeAnalysis);
             addNav("history", "推荐历史", nav::history);
             addNav("path", "学习路径", nav::learningPath);
             addNav("ai", "AI 助手", nav::aiAssistant);
         } else {
             addNav("recommendation", "推荐结果", nav::recommendation);
+            addNav("resume-analysis", "简历诊断", nav::resumeAnalysis);
             addNav("history", "推荐历史", nav::history);
             addNav("path", "学习路径", nav::learningPath);
             addNav("ai", "AI 助手", nav::aiAssistant);

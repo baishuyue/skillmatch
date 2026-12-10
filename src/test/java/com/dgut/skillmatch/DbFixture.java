@@ -129,6 +129,7 @@ public final class DbFixture {
         List<String> studentIds = studentIdsOfTestUsers(conn);
         if (!studentIds.isEmpty()) {
             String inStudent = "(" + String.join(",", studentIds) + ")";
+            exec(conn, "DELETE FROM resume_analyses WHERE user_id IN " + testUserIds(conn));
             exec(conn, "DELETE FROM llm_logs WHERE user_id IN " + testUserIds(conn));
             exec(conn, "DELETE FROM audit_logs WHERE user_id IN " + testUserIds(conn));
             exec(conn, "DELETE FROM learning_path_items WHERE path_id IN "

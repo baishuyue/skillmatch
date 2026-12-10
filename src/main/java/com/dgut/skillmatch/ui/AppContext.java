@@ -25,6 +25,7 @@ import com.dgut.skillmatch.repository.MajorDao;
 import com.dgut.skillmatch.repository.MatchResultDao;
 import com.dgut.skillmatch.repository.ProjectDao;
 import com.dgut.skillmatch.repository.RecommendationRunDao;
+import com.dgut.skillmatch.repository.ResumeAnalysisDao;
 import com.dgut.skillmatch.repository.SkillCategoryDao;
 import com.dgut.skillmatch.repository.SkillDao;
 import com.dgut.skillmatch.repository.StudentDao;
@@ -38,11 +39,12 @@ import com.dgut.skillmatch.service.JobInterestService;
 import com.dgut.skillmatch.service.JobService;
 import com.dgut.skillmatch.service.LearningPathService;
 import com.dgut.skillmatch.service.RecommendationService;
+import com.dgut.skillmatch.service.ResumeAnalysisService;
 import com.dgut.skillmatch.service.StudentService;
 import com.dgut.skillmatch.service.UserService;
 
 /**
- * 装配根(进程唯一):配置 → 连接池 → 事务管理器 → 21 个 DAO → 服务层。
+ * 装配根(进程唯一):配置 → 连接池 → 事务管理器 → 22 个 DAO → 服务层。
  * 层层手工构造(不引入 Spring,12.3 装配顺序与依赖一目了然)。
  * Navigator 的生命周期晚于 AppContext(在 start() 里创建),经 setNavigator 注入。
  */
@@ -79,6 +81,7 @@ public final class AppContext {
     private final LearningResourceDao learningResourceDao;
     private final AuditLogDao auditLogDao;
     private final LlmLogDao llmLogDao;
+    private final ResumeAnalysisDao resumeAnalysisDao;
 
     // ------------------------------------------------------------ 服务
     private final AccessService accessService;
@@ -92,6 +95,7 @@ public final class AppContext {
     private final UserService userService;
     private final DashboardService dashboardService;
     private final LlmService llmService;
+    private final ResumeAnalysisService resumeAnalysisService;
 
     private Navigator navigator;
 
@@ -126,6 +130,7 @@ public final class AppContext {
         this.learningResourceDao = new LearningResourceDao(connectionManager);
         this.auditLogDao = new AuditLogDao(connectionManager);
         this.llmLogDao = new LlmLogDao(connectionManager);
+        this.resumeAnalysisDao = new ResumeAnalysisDao(connectionManager);
 
         // ---- 服务(依赖 DAO + 事务管理器)
         this.accessService = new AccessService(userDao, studentDao);
@@ -157,6 +162,11 @@ public final class AppContext {
                 studentDao, userDao, majorDao, skillDao, studentSkillDao, projectDao,
                 experienceDao, certificateDao, jobDao, jobCategoryDao, jobSkillDao,
                 runDao, matchResultDao, llmLogDao, auditLogDao);
+        this.resumeAnalysisService = new ResumeAnalysisService(accessService, tx,
+                studentDao, majorDao, studentSkillDao, projectDao,
+                experienceDao, certificateDao, careerPreferenceDao, jobDao,
+                jobSkillDao, jobMajorDao, jobCategoryDao, skillDao,
+                resumeAnalysisDao, auditLogDao);
     }
 
     public static AppContext create() {
@@ -286,6 +296,10 @@ public final class AppContext {
         return llmLogDao;
     }
 
+    public ResumeAnalysisDao resumeAnalysisDao() {
+        return resumeAnalysisDao;
+    }
+
     public AccessService accessService() {
         return accessService;
     }
@@ -328,5 +342,9 @@ public final class AppContext {
 
     public LlmService llmService() {
         return llmService;
+    }
+
+    public ResumeAnalysisService resumeAnalysisService() {
+        return resumeAnalysisService;
     }
 }

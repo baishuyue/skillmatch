@@ -24,6 +24,11 @@ public final class SchemaInitializer {
                 SqlScriptRunner.runResource(conn, "/sql/schema.sql");
                 SqlScriptRunner.runResource(conn, "/sql/seed.sql");
             }
+            if (!tableExists(conn, "resume_analyses")) {
+                // P8-D 简历诊断:22→23 张表。已建库的老库幂等补建该表,
+                // 新库则已由 schema.sql 全量建好,此处直接跳过。
+                SqlScriptRunner.runResource(conn, "/sql/resume_analyses.sql");
+            }
             DataSeeder.seedIfEmpty(conn);
         });
     }
