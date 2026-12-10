@@ -113,7 +113,34 @@
 - P8-D 三件套(2026-12-11 夜):全量 mvn -B test → Tests run: 335(273 基线 + 件一 41 + 件二 13 + 件三 8),Failures: 0,Errors: 0,Skipped: 0,BUILD SUCCESS;七个新测试类 62 例 = PiiRedactorTest 5 / ResumeParserTest 10 / ResumeScorerTest 10 / ResumeSuggestionBuilderTest 8 / ResumeAnalysisServiceTest 8(件一)/ CompetitivenessServiceTest 13(件二)/ JobCompetitionServiceTest 8(件三);实现口径与偏差见 §4.7 / GAP-19..22;推荐黄金数字无漂移(eval-report 两文件跑后还原)
 
 ## 7. 截图清单(11.3 手工验收项)
-⏳(P7 后填)
+✅(2026-12-11 夜 P8-C 完成):`src/test/java/com/dgut/skillmatch/ui/ScreenshotHarness.java` 程序化驱动真实 UI(Platform.startup 起 JavaFX、ViewLoader controllerFactory 注入真实控制器、页面切换全走真实导航方法,无鼠标机器人)生成 18 张 PNG,统一 1280×780,输出至 `docs/screenshots/`:
+
+| # | 文件 | 身份/状态 | 内容要点 |
+|---|------|-----------|----------|
+| 01 | 01-login.png | 登录态 | 账号/密码框空态(无明文口令)、SkillMatch 蓝标、演示账号提示行 |
+| 02 | 02-home.png | 学生01 张三 | 首页:KPI 行 + 最新推荐运行表(匹配徽标) |
+| 03 | 03-skills.png | 学生01 | 技能画像:七维雷达(Git/Java/Linux/MySQL/RabbitMQ/Redis/Spring Boot)+ 技能表斑马纹 |
+| 04 | 04-jobs.png | 学生01 | 岗位库:搜索栏 + 7 列表格 + 分页 |
+| 05 | 05-job-detail.png | 学生01 | 岗位详情 J01:分类标签 + 必需技能/适配专业表 |
+| 06 | 06-recommendation.png | 学生01 | 智能推荐:KPI + 推荐运行表 + 生成按钮 + 匹配徽标 |
+| 07 | 07-match-detail.png | 学生01 | 最新运行 J01 匹配详情:KPI + 技能等级徽标 + AI 建议 |
+| 08 | 08-learning-path.png | 学生01 | 学习路径:生成按钮 + 历史表 |
+| 09 | 09-ai-assistant.png | 学生01 | AI 助手:LLM 默认关闭 → 本地降级内容(fallback 徽标 + 免责说明) |
+| 10 | 10-dashboard.png | 学生01 | 数据看板:全站汇总 KPI×5 + 技能采纳榜/岗位需求榜 + 匿名统计说明 |
+| 11 | 11-job-admin.png | admin | 岗位管理表格 + 操作按钮 |
+| 12 | 12-user-admin.png | admin | 用户管理表格 |
+| 13 | 13-resume-analysis-input.png | 学生01 | 简历诊断输入:隐私提示 banner + 全虚构演示简历文本 + 目标岗位 J01 |
+| 14 | 14-resume-analysis-result.png | 学生01 | 诊断结果:总分 + 六维雷达 + 缺失关键词标签 + 建议 |
+| 15 | 15-competitiveness.png | 学生01 | 竞争力分析(目标 J01):综合竞争力分 + 六维雷达 |
+| 16 | 16-competitiveness-detail.png | 学生01 | 竞争力下滚视图:优势维度/差距/建议 |
+| 17 | 17-job-competition.png | 学生01 | J01 详情页内嵌竞争分析卡片上半(竞争指数/匹配候选人/覆盖率/你的覆盖率与排名) |
+| 18 | 18-job-competition-2.png | 学生01 | J09 全栈岗卡片下半(热门技能/薪资对比/指数构成/建议) |
+
+- 运行口径:`../tools/maven/bin/mvn -B test -Dtest=ScreenshotHarness -Dui.screenshots=true`(约 30s);类名无 Test 后缀 → 常规 `mvn -B test` 不扫描该类(Skipped 保持 0);类内再以 Assumptions.assumeTrue 双保险(不传 ui.screenshots=true 即整体跳过不产图)
+- 自查口径:每张像素级校验(尺寸 1280×780、导航高亮 rank 与身份菜单数 16/16 或 6/6、选中块 #1F4E79 平涂 + 白字、核心内容色块计数——雷达填充/列头带/匹配徽标四色/主按钮/斑马纹/KPI 蓝等)+ 视觉模型看图抽查(01 空口令无明文、03 七维雷达网格环轴线标签清晰、10 红色近邻像素为图表橙柱而非报错):18/18 通过;文本颜色因 LCD 亚像素抗锯齿无精确色点,统一容差计数;禁用按钮经 Modena 半透明混色只登记不判定
+- 过程实证修复一处真缺陷:app.css `.table .column-header-background{#EEF2F8}` 单独不生效——Modena 对每个 `.column-header` 格子按三层背景(-fx-box-border/-fx-inner-border/-fx-body-color)逐格绘制、整条盖住背景面板;已补 `.table .column-header,.table .filler` 同底色(隔离探针 A/B 复现:修复前整带 #EEF2F8 475px+灰梯 7996px,修复后 13333px 平涂零残留),含表页重截后列头带实测平涂 #EEF2F8(23946-50424px)
+- 非缺陷口径登记:1)登录/注册表单为「整场景卡片」布局(login.fxml 注释明示;StackPane 将卡片拉伸满窗而非居中 380px 卡,register.fxml 同款);2)雷达网格环/轴线为 1px AA 线(像素级无精确色点,容差计数仍数万)但视觉清晰;3)页面 ERROR_RED 近邻像素(实测 16-6466px)为匹配徽标红字/图表橙柱/LCD-AA 文字边缘,散点图证实非报错元素,不作报错判定
+- 复验:常规 `mvn -B test` → Tests run: 371(P8-D QA 36 例已并入基线),Failures: 0,Errors: 0,Skipped: 0(截图类无 Test 后缀不进常规扫描),BUILD SUCCESS;eval 黄金数字无漂移(两文件跑后还原)
 
 ## 8. 已知限制
 - 登录失败锁定为进程内内存实现(GAP-02 已于 2026-12-11 关闭):连错 5 次锁 5 分钟(AUTH-006,锁定期内正确口令也拒),计数不落库 → 应用重启即清零(演示口径可接受)。锁定按用户名隔离且不校验来源:陌生人连错 5 次可把任意账号(含 admin)锁 5 分钟——课程单机演示口径的已知取舍

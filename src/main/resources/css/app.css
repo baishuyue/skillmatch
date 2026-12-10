@@ -267,6 +267,13 @@
     -fx-border-color: transparent transparent #E3E8EF transparent;
 }
 
+/* Modena 按列头格逐格绘制背景,只写 .column-header-background 时设计底色
+   被默认灰阶覆盖不生效;为每个列头格与 filler 补同一底色(2026-12-11 实证修复)。 */
+.table .column-header,
+.table .filler {
+    -fx-background-color: #EEF2F8;
+}
+
 .table .column-header .label {
     -fx-font-weight: bold;
     -fx-text-fill: #43505E;
