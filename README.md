@@ -12,6 +12,7 @@
 | `docs/algorithm-design-v4.md` | **SkillMatch LTR v4.0（主创新）**：多路召回 + 35 维特征 + Pairwise LTR + 校准 + MMR 重排 + 归因/反事实 + 服务化；含合成数据、Java 实现、评估、演示脚本 |
 | `docs/advanced-features.md` | **高级求职功能 Demo 设计（免费）**：简历诊断、竞争力分析、岗位竞争度、简历导出、岗位订阅；含评分公式、PII 脱敏、模拟同伴池、权限与审计 |
 | `docs/assignment-compliance.md` | **作业合规性检查**：逐条对照作业要求、评分权重、选题对应关系、交付缺口、提交优先级 |
+| `docs/final-optimization-plan.md` | **最终优化方案（2026-12-11）**：最新代码缺陷与 bug、功能优化、V3/V4 算法执行计划、可直接执行的 UI 优化方案、时间表与验收 |
 | `docs/optimization-plan.md` | **优化与提交计划**：P0/P1/P2 任务、负责人、验收标准、时间表 |
 | `docs/code-review-2026-12-10.md` | **代码审查与模拟验收报告**：构建、222 测试、覆盖率、算法/数据库/权限/LLM/UI/交付材料审查 |
 | `docs/implementation-notes.md` | 实现说明、偏差登记、测试与验收结果 |
