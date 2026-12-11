@@ -784,7 +784,8 @@
 }
 
 .auth-brand-glow {
-    -fx-background-color: radial-gradient(radius 100%, #2E6FA8, transparent);
+    -fx-background-color: radial-gradient(center 50% 50%, radius 160,
+        #35A8C4 0%, #24608E 45%, rgba(22, 50, 78, 0) 100%);
     -fx-min-width: 320;
     -fx-min-height: 320;
     -fx-pref-width: 320;
@@ -792,7 +793,7 @@
     -fx-max-width: 320;
     -fx-max-height: 320;
     -fx-background-radius: 999;
-    -fx-opacity: 0.35;
+    -fx-opacity: 0.55;
 }
 
 .auth-brand-ring {
