@@ -12,13 +12,31 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 启动脚本结构回归(D-03/D-8,final-optimization-plan §1):
+ * 启动脚本与行尾口径结构回归(D-03/D-8/F-03/F-04/F-05):
  * 脚本依赖本机解释器(cmd/bourne shell),JUnit 内不做进程级执行,
- * 断言回退链关键行存在、旧的硬依赖写法不存在。
- * 行为级验证(沙箱 stub mvn/mvnw + 真实 JDK/PATH)见提交说明与
- * docs/pipeline/p9-app.md。
+ * 断言回退链/JDK 21 版本校验/UTF-8 代码页等关键行存在、
+ * 旧的硬依赖写法不存在;.gitattributes 断言 *.bat CRLF、*.sh 与 mvnw LF。
+ * 行为级验证(沙箱 stub mvn/mvnw + 真实 JDK/PATH + git archive 字节检查)
+ * 见提交说明与 docs/pipeline/p9-app.md。
  */
 class RunScriptsTest {
+
+    @Test
+    @DisplayName("F-03:.gitattributes 行尾口径——*.bat/*.cmd CRLF,*.sh 与 mvnw LF,二进制不转换")
+    void gitAttributesNormalizeLineEndings() throws IOException {
+        String attrs = Files.readString(Path.of(".gitattributes"),
+                StandardCharsets.UTF_8);
+        assertTrue(attrs.contains("* text=auto"), "文本统一自动判型,入库归一 LF");
+        assertTrue(attrs.contains("*.bat text eol=crlf"),
+                "Windows 批处理检出/归档为 CRLF(cmd.exe 解析要求)");
+        assertTrue(attrs.contains("*.cmd text eol=crlf"), "mvnw.cmd 同 *.bat 口径");
+        assertTrue(attrs.contains("*.sh text eol=lf"),
+                "shell 脚本检出/归档为 LF(sh 解释器兼容性)");
+        assertTrue(attrs.contains("mvnw text eol=lf"), "mvnw 与 *.sh 同口径(POSIX 脚本)");
+        assertTrue(attrs.contains("*.png binary"), "二进制文件不做行尾转换");
+        assertFalse(attrs.lines().anyMatch(line -> line.startsWith("* binary")),
+                "全局 binary 会关掉全部文本判型,不得出现");
+    }
 
     @Test
     @DisplayName("D-03:run.bat JDK 回退链 tools\\jdk-21 → JAVA_HOME → PATH 的 java,找不到时清晰中文提示 + exit /b 1")
