@@ -1,49 +1,85 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 登录页(E.1):整场景卡片。控制器由 ViewLoader 的 controllerFactory 注入依赖。 -->
+<!-- 登录页(E.1 / 设计系统 §13.1):左侧品牌区(渐变+几何图形,纯 CSS 无图片)
+     + 右侧表单卡片;演示账号提示弱化在卡片底部。控制器由 ViewLoader 注入依赖。 -->
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 <StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
            styleClass="auth-root"
            fx:controller="com.dgut.skillmatch.ui.LoginController">
-    <VBox styleClass="auth-card" spacing="10" prefWidth="380">
-        <padding>
-            <Insets top="28" right="28" bottom="28" left="28"/>
-        </padding>
-        <Label text="SkillMatch" styleClass="auth-logo"/>
-        <Label text="学生能力画像与人岗智能匹配平台" styleClass="auth-subtitle"/>
-        <Label text="账号登录" styleClass="auth-title">
-            <VBox.margin>
-                <Insets top="14"/>
-            </VBox.margin>
-        </Label>
-        <TextField fx:id="usernameField" promptText="用户名" styleClass="field"
-                   prefHeight="36"/>
-        <PasswordField fx:id="passwordField" promptText="密码" styleClass="field"
-                       prefHeight="36" onAction="#login"/>
-        <Label fx:id="errorLabel" styleClass="error-text" wrapText="true"
-               visible="false" managed="false">
-            <VBox.margin>
-                <Insets top="4"/>
-            </VBox.margin>
-        </Label>
-        <Button text="登 录" styleClass="btn-primary" onAction="#login"
-                maxWidth="Infinity" defaultButton="true" prefHeight="36">
-            <VBox.margin>
-                <Insets top="10"/>
-            </VBox.margin>
-        </Button>
-        <Hyperlink text="没有账号?注册学生账号" styleClass="auth-link"
-                   onAction="#goRegister">
-            <VBox.margin>
-                <Insets top="8"/>
-            </VBox.margin>
-        </Hyperlink>
-        <Label text="演示账号:admin / advisor / student01(密码见 docs/implementation-notes.md)"
-               styleClass="auth-demo" wrapText="true">
-            <VBox.margin>
-                <Insets top="12"/>
-            </VBox.margin>
-        </Label>
-    </VBox>
+    <HBox styleClass="auth-split" maxWidth="Infinity" maxHeight="Infinity">
+        <!-- 左:品牌区(深蓝渐变 + 光晕/圆环几何图形) -->
+        <VBox styleClass="auth-brand" spacing="22">
+            <StackPane prefWidth="320" prefHeight="320" minWidth="320" minHeight="320">
+                <Region styleClass="auth-brand-glow"/>
+                <Region styleClass="auth-brand-ring"/>
+                <Label text="◆" styleClass="auth-brand-glyph"/>
+            </StackPane>
+            <Label text="SkillMatch" styleClass="auth-brand-title"/>
+            <Label text="学生能力画像与人岗智能匹配平台" styleClass="auth-brand-subtitle">
+                <VBox.margin>
+                    <Insets top="-12"/>
+                </VBox.margin>
+            </Label>
+            <VBox spacing="10">
+                <VBox.margin>
+                    <Insets top="10"/>
+                </VBox.margin>
+                <Label text="● 能力画像:技能等级雷达与六维竞争力评估" styleClass="auth-brand-point"/>
+                <Label text="● 智能匹配:必需技能加权覆盖率 + 五维打分排序" styleClass="auth-brand-point"/>
+                <Label text="● 学习闭环:差距生成学习路径,AI 助手陪跑求职" styleClass="auth-brand-point"/>
+            </VBox>
+            <Region VBox.vgrow="ALWAYS"/>
+            <Label text="课程演示平台:人物与统计数据均为虚构种子数据" styleClass="auth-brand-point"/>
+        </VBox>
+        <!-- 右:表单区(卡片居中) -->
+        <StackPane styleClass="auth-form-area" HBox.hgrow="ALWAYS">
+            <VBox styleClass="auth-card" spacing="10" prefWidth="400">
+                <Label text="账号登录" styleClass="auth-title"/>
+                <Label text="输入账号密码进入平台" styleClass="auth-subtitle">
+                    <VBox.margin>
+                        <Insets top="-4"/>
+                    </VBox.margin>
+                </Label>
+                <TextField fx:id="usernameField" promptText="用户名" styleClass="field"
+                           prefHeight="40">
+                    <VBox.margin>
+                        <Insets top="12"/>
+                    </VBox.margin>
+                </TextField>
+                <PasswordField fx:id="passwordField" promptText="密码" styleClass="field"
+                               prefHeight="40" onAction="#login"/>
+                <Label fx:id="errorLabel" styleClass="error-text" wrapText="true"
+                       visible="false" managed="false">
+                    <VBox.margin>
+                        <Insets top="6"/>
+                    </VBox.margin>
+                </Label>
+                <Button fx:id="loginButton" text="登 录" styleClass="btn-primary"
+                        onAction="#login" maxWidth="Infinity" defaultButton="true"
+                        prefHeight="40">
+                    <VBox.margin>
+                        <Insets top="14"/>
+                    </VBox.margin>
+                </Button>
+                <Hyperlink text="没有账号?注册学生账号" styleClass="auth-link"
+                           onAction="#goRegister">
+                    <VBox.margin>
+                        <Insets top="10"/>
+                    </VBox.margin>
+                </Hyperlink>
+                <Separator VBox.vgrow="NEVER">
+                    <VBox.margin>
+                        <Insets top="14"/>
+                    </VBox.margin>
+                </Separator>
+                <Label text="演示账号:admin / advisor / student01(密码见 docs/implementation-notes.md)"
+                       styleClass="auth-demo" wrapText="true">
+                    <VBox.margin>
+                        <Insets top="4"/>
+                    </VBox.margin>
+                </Label>
+            </VBox>
+        </StackPane>
+    </HBox>
 </StackPane>
