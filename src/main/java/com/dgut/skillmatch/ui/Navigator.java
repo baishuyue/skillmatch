@@ -179,6 +179,11 @@ public final class Navigator {
         swap("用户管理", "user-admin", new UserAdminPage(ctx, sessions));
     }
 
+    /** 审计与 AI 用量(F-01,仅管理员导航;服务层 AUTH-004 兜底)。 */
+    public void auditUsage() {
+        swap("审计与 AI 用量", "audit-usage", new AuditAdminPage(ctx, sessions));
+    }
+
     public void interests() {
         swap("收藏与意向", "interest", new InterestPage(ctx, sessions));
     }

@@ -32,10 +32,12 @@ import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
 import com.dgut.skillmatch.repository.UserDao;
 import com.dgut.skillmatch.service.AccessService;
+import com.dgut.skillmatch.service.AuditQueryService;
 import com.dgut.skillmatch.service.AuthService;
 import com.dgut.skillmatch.service.CompetitivenessService;
 import com.dgut.skillmatch.service.DashboardService;
 import com.dgut.skillmatch.service.DictionaryService;
+import com.dgut.skillmatch.service.ExportAuditService;
 import com.dgut.skillmatch.service.JobCompetitionService;
 import com.dgut.skillmatch.service.JobInterestService;
 import com.dgut.skillmatch.service.JobService;
@@ -100,6 +102,8 @@ public final class AppContext {
     private final ResumeAnalysisService resumeAnalysisService;
     private final CompetitivenessService competitivenessService;
     private final JobCompetitionService jobCompetitionService;
+    private final ExportAuditService exportAuditService;
+    private final AuditQueryService auditQueryService;
 
     private Navigator navigator;
 
@@ -177,6 +181,10 @@ public final class AppContext {
                 jobSkillDao, jobMajorDao, jobCategoryDao, auditLogDao);
         this.jobCompetitionService = new JobCompetitionService(accessService, jobDao,
                 jobSkillDao, studentDao, majorDao, studentSkillDao, jobCategoryDao);
+        // F-06/F-01:导出审计统一入口 + 管理员审计/AI 用量查询。
+        this.exportAuditService = new ExportAuditService(accessService, tx, auditLogDao);
+        this.auditQueryService = new AuditQueryService(accessService, tx, auditLogDao,
+                llmLogDao, exportAuditService);
     }
 
     public static AppContext create() {
@@ -364,5 +372,13 @@ public final class AppContext {
 
     public JobCompetitionService jobCompetitionService() {
         return jobCompetitionService;
+    }
+
+    public ExportAuditService exportAuditService() {
+        return exportAuditService;
+    }
+
+    public AuditQueryService auditQueryService() {
+        return auditQueryService;
     }
 }

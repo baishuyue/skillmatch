@@ -101,6 +101,8 @@ public class MainLayoutController {
             addNav("dict-admin", "技能与专业管理", nav::dictAdmin);
             addNav("user-admin", "用户管理", nav::userAdmin);
             addNav("interest", "收藏与意向", nav::interests);
+            // F-01:审计与 AI 用量(管理员专用,页面 Tabs:审计日志/AI 用量)。
+            addNav("audit-usage", "审计与 AI 用量", nav::auditUsage);
             return;
         }
         // 学生数据页组(本人或工作区目标学生共用;老师只读、横幅提示)
