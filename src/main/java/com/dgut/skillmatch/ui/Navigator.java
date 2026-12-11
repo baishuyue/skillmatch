@@ -5,6 +5,7 @@ import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.llm.AiTask;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Student;
+import com.dgut.skillmatch.service.JobAlertService;
 import com.dgut.skillmatch.service.Session;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -124,6 +125,16 @@ public final class Navigator {
         swap("岗位库", "jobs", new JobListPage(ctx, sessions));
     }
 
+    /** 岗位库(带订阅条件预填,F-04 首页提醒/我的订阅跳转用)。 */
+    public void jobs(JobAlertService.AlertConditions conditions) {
+        swap("岗位库", "jobs", new JobListPage(ctx, sessions, conditions));
+    }
+
+    /** 我的岗位订阅(F-04,仅学生导航;服务层 AUTH-004 兜底)。 */
+    public void jobAlerts() {
+        swap("我的订阅", "job-alerts", new JobAlertPage(ctx, sessions));
+    }
+
     public void jobDetail(long jobId) {
         swap("岗位详情", "jobs", new JobDetailPage(ctx, sessions, jobId));
     }
@@ -135,6 +146,11 @@ public final class Navigator {
     /** 简历诊断(P8-D):学生本人可诊断,老师经学生工作区只读。 */
     public void resumeAnalysis() {
         swap("简历诊断", "resume-analysis", new ResumeAnalysisPage(ctx, sessions));
+    }
+
+    /** 简历导出(F-03,仅学生导航;服务层限学生本人)。 */
+    public void resumeExport() {
+        swap("简历导出", "resume-export", new ResumeExportPage(ctx, sessions));
     }
 
     public void competitiveness() {
@@ -177,6 +193,11 @@ public final class Navigator {
 
     public void userAdmin() {
         swap("用户管理", "user-admin", new UserAdminPage(ctx, sessions));
+    }
+
+    /** 审计与 AI 用量(F-01,仅管理员导航;服务层 AUTH-004 兜底)。 */
+    public void auditUsage() {
+        swap("审计与 AI 用量", "audit-usage", new AuditAdminPage(ctx, sessions));
     }
 
     public void interests() {

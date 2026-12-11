@@ -192,12 +192,19 @@ public class ResumeAnalysisService {
         return resumeAnalysisDao.listByStudent(studentId, HISTORY_LIMIT);
     }
 
-    /** 删除本人记录(管理员可删任意);老师不可删(只读)。 */
+    /**
+     * 删除本人记录(管理员可删任意);老师不可删(只读)。
+     * 归属按诊断对象学生(student_id)判定:管理员代发的记录行 user_id 是管理员,
+     * 但 student_id 是学生本人 → 学生本人可删(D-01);非本人且非管理员 → AUTH-005。
+     */
     public void delete(Session session, long analysisId) {
         access.requireRole(session, Role.STUDENT, Role.ADMIN);
         ResumeAnalysisDao.ResumeAnalysisRow row = resumeAnalysisDao.findById(analysisId)
                 .orElseThrow(() -> new ValidationException("诊断记录不存在"));
-        boolean own = row.userId() == session.userId();
+        boolean own = row.userId() == session.userId()
+                || (row.studentId() != null
+                && studentDao.findByUserId(session.userId())
+                        .map(s -> s.id() == row.studentId()).orElse(false));
         if (session.role() != Role.ADMIN && !own) {
             throw new com.dgut.skillmatch.exception.AuthorizationException(
                     "AUTH-005", "只能删除本人的诊断记录");

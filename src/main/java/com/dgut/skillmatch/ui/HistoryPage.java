@@ -4,14 +4,21 @@ import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.util.CsvExporter;
 import javafx.collections.FXCollections;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 推荐历史页(E.16):历次推荐运行列表(时间/算法版本/候选数/入榜数);
@@ -20,9 +27,14 @@ import java.util.List;
  * 本人/已授权老师/管理员可见(服务层 READ 校验);页面无写操作。
  */
 public class HistoryPage extends Page {
+    /** F-06:推荐结果 CSV 列头(用人单位口径)。 */
+    private static final List<String> RESULT_CSV_HEADERS = List.of(
+            "排名", "岗位", "用人单位", "城市", "总分", "置信度", "匹配等级");
+
     private final TableView<RecommendationRun> runTable = new TableView<>();
     private final TableView<Ranked> resultTable = new TableView<>();
     private final Label resultBanner = new Label();
+    private final Button exportButton = new Button("导出结果 CSV");
     private final Label resultHint =
             new Label("双击结果行查看该次匹配详情;历史结果只读,不覆盖当前推荐。");
     private final Label emptyResultLabel =
@@ -83,9 +95,16 @@ public class HistoryPage extends Page {
         resultHint.getStyleClass().add("muted");
         emptyResultLabel.getStyleClass().add("muted");
 
+        // F-06:导出当前选中运行的 Top-N 结果 CSV(写导出审计 RECOMMENDATION_EXPORT)。
+        exportButton.getStyleClass().add("btn-ghost");
+        exportButton.setOnAction(event -> exportCsv());
+        HBox resultToolbar = new HBox(10);
+        resultToolbar.getStyleClass().add("toolbar");
+        resultToolbar.getChildren().add(exportButton);
+
         Card runCard = new Card("推荐历史", runTable);
         Card resultCard = new Card("历次推荐结果",
-                resultBanner, resultTable, resultHint);
+                resultBanner, resultToolbar, resultTable, resultHint);
         VBox.setVgrow(runCard, javafx.scene.layout.Priority.ALWAYS);
         VBox.setVgrow(resultCard, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(new VBox(0, runCard, resultCard));
@@ -143,6 +162,58 @@ public class HistoryPage extends Page {
         resultTable.setItems(FXCollections.observableArrayList(rows));
         resultBanner.setText("运行 #" + currentRunId + " · "
                 + rows.size() + " 条入榜结果(点击左侧运行切换)");
+    }
+
+    /** F-06:导出当前选中运行的 Top-N 结果 CSV(未选运行时提示;写导出审计)。 */
+    private void exportCsv() {
+        long runId = currentRunId;
+        if (runId <= 0) {
+            UI.warn("导出结果", "请先在上方选择一次推荐运行,再导出该次结果。");
+            return;
+        }
+        File file = FileSaver.pickSaveFile(this, "推荐结果.csv", "CSV 文件");
+        if (file == null) {
+            return;
+        }
+        Session session = sessions.session();
+        UI.db(() -> {
+            List<MatchDetail> results =
+                    ctx.recommendationService().getRunResults(session, runId);
+            List<MatchDetail> safe = results == null ? List.of() : results;
+            // 查看结果已过服务层 READ 校验;导出统一经 ExportAuditService 留痕。
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("runId", runId);
+            detail.put("resultCount", safe.size());
+            ctx.exportAuditService().logExport(session, "RECOMMENDATION_EXPORT",
+                    "recommendation_runs", runId, detail);
+            return safe;
+        }, results -> {
+            List<List<String>> rows = new ArrayList<>();
+            for (int i = 0; i < results.size(); i++) {
+                rows.add(resultCsvRow(i + 1, results.get(i)));
+            }
+            String csv = CsvExporter.export(RESULT_CSV_HEADERS, rows);
+            try {
+                FileSaver.writeText(file, csv);
+            } catch (IOException e) {
+                UI.error("导出失败", e);
+                return;
+            }
+            UI.info("导出成功", "已导出运行 #" + runId + " 的 " + rows.size()
+                    + " 条推荐结果到:" + file.getName());
+        }, e -> UI.error("导出失败", e));
+    }
+
+    /** 推荐结果行 → CSV 单元格(总分/置信度与表格同口径文本)。 */
+    private static List<String> resultCsvRow(int rank, MatchDetail detail) {
+        return List.of(
+                String.valueOf(rank),
+                detail.jobTitle(),
+                detail.companyName(),
+                detail.city(),
+                MatchLevel.formatScore(detail.totalScore().doubleValue()),
+                MatchLevel.formatScore(detail.confidence().doubleValue() * 100) + "%",
+                detail.matchLevel().label());
     }
 
     private record Ranked(int rank, MatchDetail detail) {

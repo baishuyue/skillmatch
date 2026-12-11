@@ -13,6 +13,7 @@ import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
 import com.dgut.skillmatch.repository.ExperienceDao;
+import com.dgut.skillmatch.repository.JobAlertDao;
 import com.dgut.skillmatch.repository.JobCategoryDao;
 import com.dgut.skillmatch.repository.JobDao;
 import com.dgut.skillmatch.repository.JobInterestDao;
@@ -32,16 +33,20 @@ import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
 import com.dgut.skillmatch.repository.UserDao;
 import com.dgut.skillmatch.service.AccessService;
+import com.dgut.skillmatch.service.AuditQueryService;
 import com.dgut.skillmatch.service.AuthService;
 import com.dgut.skillmatch.service.CompetitivenessService;
 import com.dgut.skillmatch.service.DashboardService;
 import com.dgut.skillmatch.service.DictionaryService;
+import com.dgut.skillmatch.service.ExportAuditService;
+import com.dgut.skillmatch.service.JobAlertService;
 import com.dgut.skillmatch.service.JobCompetitionService;
 import com.dgut.skillmatch.service.JobInterestService;
 import com.dgut.skillmatch.service.JobService;
 import com.dgut.skillmatch.service.LearningPathService;
 import com.dgut.skillmatch.service.RecommendationService;
 import com.dgut.skillmatch.service.ResumeAnalysisService;
+import com.dgut.skillmatch.service.ResumeExportService;
 import com.dgut.skillmatch.service.StudentService;
 import com.dgut.skillmatch.service.UserService;
 
@@ -76,6 +81,7 @@ public final class AppContext {
     private final JobSkillDao jobSkillDao;
     private final JobMajorDao jobMajorDao;
     private final JobCategoryDao jobCategoryDao;
+    private final JobAlertDao jobAlertDao;
     private final RecommendationRunDao runDao;
     private final MatchResultDao matchResultDao;
     private final JobInterestDao interestDao;
@@ -100,6 +106,10 @@ public final class AppContext {
     private final ResumeAnalysisService resumeAnalysisService;
     private final CompetitivenessService competitivenessService;
     private final JobCompetitionService jobCompetitionService;
+    private final JobAlertService jobAlertService;
+    private final ResumeExportService resumeExportService;
+    private final ExportAuditService exportAuditService;
+    private final AuditQueryService auditQueryService;
 
     private Navigator navigator;
 
@@ -127,6 +137,7 @@ public final class AppContext {
         this.jobSkillDao = new JobSkillDao(connectionManager);
         this.jobMajorDao = new JobMajorDao(connectionManager);
         this.jobCategoryDao = new JobCategoryDao(connectionManager);
+        this.jobAlertDao = new JobAlertDao(connectionManager);
         this.runDao = new RecommendationRunDao(connectionManager);
         this.matchResultDao = new MatchResultDao(connectionManager);
         this.interestDao = new JobInterestDao(connectionManager);
@@ -177,6 +188,16 @@ public final class AppContext {
                 jobSkillDao, jobMajorDao, jobCategoryDao, auditLogDao);
         this.jobCompetitionService = new JobCompetitionService(accessService, jobDao,
                 jobSkillDao, studentDao, majorDao, studentSkillDao, jobCategoryDao);
+        this.jobAlertService = new JobAlertService(accessService, tx, jobAlertDao,
+                jobCategoryDao, auditLogDao);
+        // F-03:简历导出(画像 → Markdown/HTML;保存与审计在页面层两步走)。
+        this.resumeExportService = new ResumeExportService(accessService, studentDao,
+                majorDao, studentSkillDao, projectDao, experienceDao, certificateDao,
+                careerPreferenceDao, jobDao, jobCategoryDao, jobSkillDao);
+        // F-06/F-01:导出审计统一入口 + 管理员审计/AI 用量查询。
+        this.exportAuditService = new ExportAuditService(accessService, tx, auditLogDao);
+        this.auditQueryService = new AuditQueryService(accessService, tx, auditLogDao,
+                llmLogDao, exportAuditService);
     }
 
     public static AppContext create() {
@@ -364,5 +385,21 @@ public final class AppContext {
 
     public JobCompetitionService jobCompetitionService() {
         return jobCompetitionService;
+    }
+
+    public JobAlertService jobAlertService() {
+        return jobAlertService;
+    }
+
+    public ResumeExportService resumeExportService() {
+        return resumeExportService;
+    }
+
+    public ExportAuditService exportAuditService() {
+        return exportAuditService;
+    }
+
+    public AuditQueryService auditQueryService() {
+        return auditQueryService;
     }
 }

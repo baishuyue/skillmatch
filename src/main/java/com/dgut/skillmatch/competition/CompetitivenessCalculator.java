@@ -12,8 +12,8 @@ import java.util.List;
  *   + 0.10×证书(min(数, 2)/2) + 0.05×偏好匹配(引擎 preferenceScore/20)</pre>
  *
  * <p>同一归一化路径适用于真实学生与合成同伴(CompetitivenessCalculator.normalize),
- * 六维均为 0-1 归一值;总分另 ×100 展示(0-100)。完整项目口径复用简历诊断
- * ResumeScorer.isCompleteEntry(动作 + 数字 + 结果)。
+ * 六维均为 0-1 归一值;总分另 ×100 展示(0-100)。完整项目口径与匹配引擎一致
+ * (role/techStack/description 全非空,D-02 统一)。
  */
 public final class CompetitivenessCalculator {
 

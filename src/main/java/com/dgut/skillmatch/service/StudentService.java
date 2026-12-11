@@ -289,7 +289,7 @@ public class StudentService {
                                String description) {
         access.requireRole(session, Role.STUDENT, Role.ADMIN);
         access.checkStudentAccess(session, studentId, AccessLevel.EDIT);
-        ValidationUtils.requireLength(company, "公司名称", 2, 50);
+        ValidationUtils.requireLength(company, "用人单位名称", 2, 50);
         ValidationUtils.requireLength(position, "岗位名称", 2, 50);
         ValidationUtils.requireMaxLength(description, "工作内容", 500);
         validateDateRange(start, end);

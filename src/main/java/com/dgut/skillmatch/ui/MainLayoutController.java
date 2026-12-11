@@ -101,6 +101,8 @@ public class MainLayoutController {
             addNav("dict-admin", "技能与专业管理", nav::dictAdmin);
             addNav("user-admin", "用户管理", nav::userAdmin);
             addNav("interest", "收藏与意向", nav::interests);
+            // F-01:审计与 AI 用量(管理员专用,页面 Tabs:审计日志/AI 用量)。
+            addNav("audit-usage", "审计与 AI 用量", nav::auditUsage);
             return;
         }
         // 学生数据页组(本人或工作区目标学生共用;老师只读、横幅提示)
@@ -112,9 +114,13 @@ public class MainLayoutController {
         addNav("preference", "求职偏好", nav::preference);
         if (role == Role.STUDENT) {
             addNav("jobs", "岗位库", nav::jobs);
+            // F-04:我的岗位订阅(岗位库「保存为订阅」的配套页 + 首页提醒)。
+            addNav("job-alerts", "我的订阅", nav::jobAlerts);
             addNav("recommendation", "智能推荐", nav::recommendation);
             addNav("competitiveness", "竞争力分析", nav::competitiveness);
             addNav("resume-analysis", "简历诊断", nav::resumeAnalysis);
+            // F-03:简历导出(画像 → Markdown/HTML,下载到本地文件)。
+            addNav("resume-export", "简历导出", nav::resumeExport);
             addNav("history", "推荐历史", nav::history);
             addNav("path", "学习路径", nav::learningPath);
             addNav("ai", "AI 助手", nav::aiAssistant);

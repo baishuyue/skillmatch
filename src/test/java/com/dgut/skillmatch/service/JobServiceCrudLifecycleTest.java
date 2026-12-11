@@ -222,8 +222,8 @@ class JobServiceCrudLifecycleTest {
                                 WorkMode.ONSITE, JobStatus.DRAFT, null, null),
                         requiredJavaSkill(), softwareMajor()),
                 "1 字公司名应拒绝");
-        assertTrue(company.getMessage().contains("公司名称须为 2-50"),
-                "公司文案: " + company.getMessage());
+        assertTrue(company.getMessage().contains("用人单位名称须为 2-50"),
+                "单位文案: " + company.getMessage());
         ValidationException city = assertThrows(ValidationException.class,
                 () -> svc.createJob(admin, jobOf("t-js-ok", "东", 4000, 6000,
                         EducationRequirement.BACHELOR, 2026, 2028,

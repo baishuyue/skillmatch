@@ -190,8 +190,8 @@ class ServiceFixRegressionTest {
                 () -> svc.saveExperience(studentSession(), studentId, null,
                         " ", "岗位", null, null, null),
                         "1 字公司应拒绝");
-        assertTrue(blank.getMessage().contains("公司名称须为 2-50"),
-                "公司文案: " + blank.getMessage());
+        assertTrue(blank.getMessage().contains("用人单位名称须为 2-50"),
+                "单位文案: " + blank.getMessage());
         ValidationException inverted = assertThrows(ValidationException.class,
                 () -> svc.saveExperience(studentSession(), studentId, null,
                         "日期倒序公司", "岗位", LocalDate.of(2026, 6, 1),

@@ -32,7 +32,6 @@ import com.dgut.skillmatch.repository.MajorDao;
 import com.dgut.skillmatch.repository.ProjectDao;
 import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
-import com.dgut.skillmatch.resume.ResumeScorer;
 import com.dgut.skillmatch.util.JsonUtils;
 
 import java.util.ArrayList;
@@ -250,7 +249,7 @@ public class CompetitivenessService {
         double skillLevel = levels.isEmpty() ? 0.0
                 : levels.stream().mapToInt(Integer::intValue).average().orElse(0) / 5.0;
         long completeProjects = profile.projects().stream()
-                .filter(p -> ResumeScorer.isCompleteEntry(p.description()))
+                .filter(CompetitivenessService::isCompleteProject)
                 .count();
         boolean internship = !profile.experiences().isEmpty();
         int certificates = profile.certificates().size();
@@ -258,6 +257,20 @@ public class CompetitivenessService {
                 requirement).preferenceScore().doubleValue() / 20.0;
         return CompetitivenessCalculator.normalize(coverage, skillLevel,
                 (int) completeProjects, internship, certificates, preferenceMatch);
+    }
+
+    /**
+     * 完整项目口径(与匹配引擎 MatchEngine.isCompleteProject / 推荐项目质量分
+     * 同口径,D-02 统一):role / techStack / description 全非空即完整。
+     * 简历诊断段落的「动作+数字+结果」口径仍保留在 ResumeScorer(段落级证据用)。
+     */
+    private static boolean isCompleteProject(Project project) {
+        return project != null && notBlank(project.role())
+                && notBlank(project.techStack()) && notBlank(project.description());
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     /** 建议生成(§3.5):取低于中位数的维度 + 目标岗位差距联动,封顶 3 条,全为正向措辞。 */

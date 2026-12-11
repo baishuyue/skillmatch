@@ -210,8 +210,9 @@ class CompetitivenessServiceTest {
                 "目标岗位覆盖与推荐引擎同口径(张三 J01 = 8/8.5)");
         assertEquals(19.0 / 35.0, first.dimensionValues().get(1), 1e-9,
                 "技能等级 = 平均等级 19/7 ÷ 5");
-        assertEquals(0.0, first.dimensionValues().get(2), 1e-9,
-                "张三项目描述无量化数字 → 0 个完整项目(口径同简历诊断)");
+        assertEquals(2.0 / 3.0, first.dimensionValues().get(2), 1e-9,
+                "张三 2 个项目 role/techStack/description 全非空 → 2 个完整项目"
+                        + "(口径同匹配引擎,D-02 统一)");
         assertEquals(1.0, first.dimensionValues().get(3), 1e-9, "张三有实习经历");
         assertEquals(1.0, first.dimensionValues().get(4), 1e-9, "张三 2 张证书 → 封顶归一");
 
@@ -250,6 +251,24 @@ class CompetitivenessServiceTest {
         assertEquals(before, DbFixture.count("audit_logs",
                         "WHERE action = 'COMPETITIVENESS_ACCESS' AND user_id = " + studentUser),
                 "学生本人分析不写审计");
+    }
+
+    @Test
+    @DisplayName("D-02 回归:项目质量口径同匹配引擎(role+techStack+description 全非空即完整)")
+    void projectQualityCriterionMatchesEngine() {
+        long projUser = DbFixture.insertTestUser("t-d02stu", Role.STUDENT, "口径生");
+        long projId = DbFixture.insertTestStudent(projUser, "202442339401",
+                "口径生", true);
+        insertTestProject(projId);
+
+        CompetitivenessService svc = service();
+        CompetitivenessService.CompetitivenessResult result =
+                svc.analyze(new Session(projUser, "t-d02stu", Role.STUDENT, "口径生"),
+                        projId, j01Id, null);
+
+        assertEquals(1.0 / 3.0, result.dimensionValues().get(2), 1e-9,
+                "项目描述无动作/数字/结果但 role/techStack/description 全非空 →"
+                        + " 引擎口径完整 1 个 → 项目质量 = 1/3(修复前误用简历诊断口径得 0)");
     }
 
     // ------------------------------------------------------------ 集成:筛选与样本量
@@ -475,6 +494,22 @@ class CompetitivenessServiceTest {
     private static JobSkill jobSkill(long skillId, int minLevel, String weight) {
         return new JobSkill(1L, skillId, "测试技能", RequirementType.REQUIRED,
                 minLevel, new BigDecimal(weight));
+    }
+
+    /** 直插一段引擎口径完整项目(role/techStack/description 全非空,描述无量化数字)。 */
+    private static void insertTestProject(long studentId) {
+        DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO student_projects (student_id, name, role, tech_stack,"
+                            + " description, start_date, end_date)"
+                            + " VALUES (?, 'D-02 口径项目', '后端开发', 'Java',"
+                            + " '负责模块联调与课程作品整理', '2026-03-01', '2026-06-30')")) {
+                ps.setLong(1, studentId);
+                ps.executeUpdate();
+            }
+            return null;
+        });
     }
 
     /** 测试草稿岗位(t-comp- 前缀,@AfterAll 清理)。 */

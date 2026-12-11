@@ -119,7 +119,7 @@ class BrutalInputIntegrationTest {
         expectVal(() -> svc.saveProject(stu, studentId, null, "     ",
                 null, null, null, null, null, null), "项目名称须为 2-50");
         expectVal(() -> svc.saveExperience(stu, studentId, null, "      ",
-                "后端实习生", null, null, null), "公司名称须为 2-50");
+                "后端实习生", null, null, null), "用人单位名称须为 2-50");
         expectVal(() -> svc.addCertificate(stu, studentId, "", "颁发机构",
                 LocalDate.of(2026, 5, 1), "90"), "证书名称须为 2-50");
         expectVal(() -> svc.savePreference(stu, studentId, categoryId, "广州",
@@ -157,7 +157,7 @@ class BrutalInputIntegrationTest {
         expectVal(() -> svc.saveProject(stu, studentId, null, "边界项目名",
                 null, null, null, null, null, "u".repeat(201)), "项目链接不能超过 200");
         expectVal(() -> svc.saveExperience(stu, studentId, null, "公".repeat(51),
-                "后端实习生", null, null, null), "公司名称须为 2-50");
+                "后端实习生", null, null, null), "用人单位名称须为 2-50");
         expectVal(() -> svc.saveExperience(stu, studentId, null, "边界公司名",
                 "岗".repeat(51), null, null, null), "岗位名称须为 2-50");
         expectVal(() -> svc.saveExperience(stu, studentId, null, "边界公司名",

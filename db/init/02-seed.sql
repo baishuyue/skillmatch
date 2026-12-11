@@ -164,7 +164,7 @@ INSERT INTO jobs (id, title, category_id, company_name, city,
                   description, responsibilities,
                   employment_type, work_mode, status, source, published_at) VALUES
   (1, 'Java 后端开发实习生', 1, '星图科技', '东莞', 4000, 6000, 'BACHELOR', 2026, 2028,
-   '参与公司核心业务系统的后端开发,在导师指导下完成接口设计与编码、单元测试和缺陷修复,学习生产级 Java 服务的开发与协作流程。',
+   '参与用人单位核心业务系统的后端开发,在导师指导下完成接口设计与编码、单元测试和缺陷修复,学习生产级 Java 服务的开发与协作流程。',
    '参与需求评审与技术方案讨论;编写 RESTful 接口与数据库访问代码;编写单元测试并跟进缺陷修复;编写技术文档。',
    'INTERNSHIP', 'ONSITE', 'PUBLISHED', 'SEED', '2026-12-01 09:00:00'),
 
@@ -174,7 +174,7 @@ INSERT INTO jobs (id, title, category_id, company_name, city,
    'INTERNSHIP', 'ONSITE', 'PUBLISHED', 'SEED', '2026-12-02 10:00:00'),
 
   (3, '前端开发实习生', 2, '云桥软件', '广州', 5000, 7000, 'BACHELOR', 2026, 2028,
-   '参与公司产品的前端页面开发,基于 Vue 完成组件编写与页面交互实现,配合设计师与后端工程师完成接口联调与体验优化。',
+   '参与用人单位产品的前端页面开发,基于 Vue 完成组件编写与页面交互实现,配合设计师与后端工程师完成接口联调与体验优化。',
    '依据设计稿实现页面与交互;编写可复用的 Vue 组件;配合后端完成接口联调;参与代码评审。',
    'INTERNSHIP', 'HYBRID', 'PUBLISHED', 'SEED', '2026-12-01 14:00:00'),
 
@@ -189,7 +189,7 @@ INSERT INTO jobs (id, title, category_id, company_name, city,
    'INTERNSHIP', 'ONSITE', 'PUBLISHED', 'SEED', '2026-12-02 15:00:00'),
 
   (6, '运维开发实习生', 7, '磐石运维', '广州', 4500, 6000, 'BACHELOR', 2026, 2028,
-   '参与公司基础设施的日常运维与自动化工具开发,学习 Docker 容器化部署与 CI/CD 流水线搭建,保障线上服务稳定运行。',
+   '参与用人单位基础设施的日常运维与自动化工具开发,学习 Docker 容器化部署与 CI/CD 流水线搭建,保障线上服务稳定运行。',
    '排查服务日志与网络问题;编写 Shell/Python 自动化脚本;维护 Docker 镜像与部署脚本;参与值班与故障复盘。',
    'INTERNSHIP', 'ONSITE', 'PUBLISHED', 'SEED', '2026-12-03 11:00:00'),
 

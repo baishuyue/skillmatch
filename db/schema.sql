@@ -14,6 +14,7 @@ SET NAMES utf8mb4;
 
 -- 仅用于本地重复初始化;正式环境应使用迁移工具
 DROP TABLE IF EXISTS resume_analyses;
+DROP TABLE IF EXISTS job_alerts;
 DROP TABLE IF EXISTS llm_logs;
 DROP TABLE IF EXISTS audit_logs;
 DROP TABLE IF EXISTS learning_path_items;
@@ -494,4 +495,31 @@ CREATE TABLE resume_analyses (
   CONSTRAINT fk_resume_job
     FOREIGN KEY (job_id) REFERENCES jobs(id)
     ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ------------------------------------------------------------
+-- 岗位订阅提醒(F-04)
+-- ------------------------------------------------------------
+
+CREATE TABLE job_alerts (
+  id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id           BIGINT UNSIGNED NOT NULL,
+  category_id       BIGINT UNSIGNED NULL,
+  city              VARCHAR(50) NULL,
+  salary_min        INT NULL,
+  salary_max        INT NULL,
+  employment_type   ENUM('INTERNSHIP','FULL_TIME','BOTH') NULL,
+  remote_preference ENUM('ANY','ONSITE','REMOTE','HYBRID') NOT NULL DEFAULT 'ANY',
+  enabled           TINYINT NOT NULL DEFAULT 1,
+  created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_job_alerts_user (user_id, enabled),
+  CONSTRAINT fk_job_alerts_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_job_alerts_category
+    FOREIGN KEY (category_id) REFERENCES job_categories(id)
+    ON DELETE SET NULL,
+  CONSTRAINT chk_job_alerts_salary
+    CHECK (salary_min IS NULL OR salary_max IS NULL OR salary_min <= salary_max)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

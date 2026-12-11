@@ -331,6 +331,43 @@ class AuthServiceCoverageTest {
                 "带空格密码与哈希不一致 → AUTH-001(不再产生不可登录账号)");
     }
 
+    // ------------------------------------------------------------ D-07 大小写变体锁定键
+
+    @Test
+    @Order(8)
+    @DisplayName("D-07 回归:大小写变体共享失败计数(5 次即锁定,变体不解锁,会话取规范用户名)")
+    void caseVariantUsernamesShareLockoutCount() {
+        MutableTestClock clock = new MutableTestClock();
+        ConnectionManager m = DbFixture.manager();
+        AuthService svc = new AuthService(new UserDao(m), new StudentDao(m),
+                new TransactionManager(m), AuthService.DEFAULT_LOCK_DURATION, clock);
+
+        // 三种大小写变体轮流输错:ai_ci 下命中同一账号,失败计数按规范用户名共享,
+        // 修复前(按原始输入记键)每个变体各 5 次 → 15 次也锁不住。
+        String[] variants = {USERNAME, "TAUTH01", "Tauth01"};
+        for (int i = 0; i < AuthService.MAX_LOGIN_FAILURES; i++) {
+            String variant = variants[i % variants.length];
+            String wrongPassword = "Wrong@Case" + i;
+            AuthenticationException fail = assertThrows(AuthenticationException.class,
+                    () -> svc.login(variant, wrongPassword),
+                    "第 " + (i + 1) + " 次(" + variant + ")错误登录");
+            assertEquals("AUTH-001", fail.getErrorCode(), "阈值前一律 AUTH-001");
+        }
+        // 第 5 次失败已锁定:正确口令无论哪种大小写形式都拒绝(AUTH-006)。
+        AuthenticationException lockedLower = assertThrows(AuthenticationException.class,
+                () -> svc.login(USERNAME, PASSWORD), "锁定期内正确口令(规范形式)");
+        assertEquals("AUTH-006", lockedLower.getErrorCode(), "大小写混合计数 → 锁定生效");
+        AuthenticationException lockedUpper = assertThrows(AuthenticationException.class,
+                () -> svc.login("TAUTH01", PASSWORD), "锁定期内正确口令(全大写变体)");
+        assertEquals("AUTH-006", lockedUpper.getErrorCode(), "变体不能绕过/重置锁定");
+
+        // 推进注入的 Clock 5 分钟:到期自动解锁,变体形式登录成功,会话取规范用户名。
+        clock.advance(AuthService.DEFAULT_LOCK_DURATION);
+        Session restored = svc.login("tAuth01", PASSWORD);
+        assertEquals(userId, restored.userId(), "到期解锁后任意大小写变体可正常登录");
+        assertEquals(USERNAME, restored.username(), "会话用户名取数据库规范形式");
+    }
+
     // ------------------------------------------------------------ 装配
 
     /** tauth 用户名不含连字符,不在 wipeTestRows 的 t-% 通配内;本类自清(幂等)。 */

@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 注册只创建 STUDENT;辅导员/管理员由管理员侧维护。
  * P8-B(P1-4/GAP-02 关闭,2026-12-11):登录失败锁定——同一用户名连续失败
  * {@link #MAX_LOGIN_FAILURES} 次锁定 {@link #DEFAULT_LOCK_DURATION},
- * 锁定期内即使口令正确也拒绝(AUTH-006);内存 ConcurrentHashMap 计数,
+ * 锁定期内即使口令正确也拒绝(AUTH-006);锁定键取数据库规范用户名,
+ * 大小写变体共享同一计数(D-07/GAP-23);内存 ConcurrentHashMap 计数,
  * 进程重启即失效(不落库,单机课程口径)。
  */
 public class AuthService {
@@ -53,15 +54,19 @@ public class AuthService {
 
     public Session login(String username, String password) {
         String user = safe(username);
-        lockout.checkLocked(user);
+        // D-07(GAP-23):锁定键用数据库里的规范用户名——MySQL utf8mb4_0900_ai_ci
+        // 用户名比较不区分大小写,student01/Student01/STUDENT01 命中同一账号;
+        // 若按原始输入记键,大小写变体各自独立计数即可绕过连续失败锁定。
         Optional<AuthUser> found = userDao.findAuthByUsername(user);
+        String lockKey = found.map(AuthUser::username).orElse(user);
+        lockout.checkLocked(lockKey);
         // v2.0(P0-1):密码按原始输入参与哈希校验,与注册统一不 trim。
         AuthUser auth = found.orElse(null);
         if (auth == null || !PasswordHasher.verify(rawPassword(password), auth.passwordHash())) {
-            lockout.onFailure(user);
+            lockout.onFailure(lockKey);
             throw new AuthenticationException("AUTH-001", "账号或密码错误");
         }
-        lockout.clear(user);
+        lockout.clear(lockKey);
         if (auth.status() == UserStatus.DISABLED) {
             throw new AuthenticationException("AUTH-002", "账号被禁用");
         }

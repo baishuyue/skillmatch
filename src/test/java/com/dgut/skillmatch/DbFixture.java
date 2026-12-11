@@ -149,9 +149,6 @@ public final class DbFixture {
         List<String> studentIds = studentIdsOfTestUsers(conn);
         if (!studentIds.isEmpty()) {
             String inStudent = "(" + String.join(",", studentIds) + ")";
-            exec(conn, "DELETE FROM resume_analyses WHERE user_id IN " + testUserIds(conn));
-            exec(conn, "DELETE FROM llm_logs WHERE user_id IN " + testUserIds(conn));
-            exec(conn, "DELETE FROM audit_logs WHERE user_id IN " + testUserIds(conn));
             exec(conn, "DELETE FROM learning_path_items WHERE path_id IN "
                     + "(SELECT id FROM learning_paths WHERE student_id IN " + inStudent + ")");
             exec(conn, "DELETE FROM learning_paths WHERE student_id IN " + inStudent);
@@ -164,7 +161,15 @@ public final class DbFixture {
             exec(conn, "DELETE FROM student_projects WHERE student_id IN " + inStudent);
             exec(conn, "DELETE FROM student_skills WHERE student_id IN " + inStudent);
         }
-        exec(conn, "DELETE FROM students WHERE user_id IN " + testUserIds(conn));
+        // t- 用户名下按 user_id 直挂的行(与有无学生档案无关:F-01 审计页用例
+        // 只建用户不建 student 行,旧实现套在 studentIds 非空分支里会漏清,
+        // @AfterAll 删用户后 FK SET NULL 变孤儿,污染后续精确计数断言)。
+        String inUsers = testUserIds(conn);
+        exec(conn, "DELETE FROM resume_analyses WHERE user_id IN " + inUsers);
+        exec(conn, "DELETE FROM llm_logs WHERE user_id IN " + inUsers);
+        exec(conn, "DELETE FROM audit_logs WHERE user_id IN " + inUsers);
+        exec(conn, "DELETE FROM job_alerts WHERE user_id IN " + inUsers);
+        exec(conn, "DELETE FROM students WHERE user_id IN " + inUsers);
         exec(conn, "DELETE FROM users WHERE username LIKE 't-%'");
     }
 

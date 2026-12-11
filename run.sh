@@ -3,7 +3,7 @@
 # SkillMatch 启动脚本(技术设计 12.5;P8-B P1-1 回退链):
 #   1) 把 .env 读取到当前进程环境(口令不出现在命令行,不写 ~/.bashrc);
 #   2) JDK 21 查找回退链:tools/jdk-21 → JAVA_HOME → 系统 PATH 的 java;
-#   3) Maven 查找回退链:tools/maven(便携 3.9.9)→ sh ./mvnw(不要求可执行位);
+#   3) Maven 查找回退链(均经 sh 调用,不要求可执行位,D-08):tools/maven(便携 3.9.9)→ ./mvnw;
 #   4) 数据库须已启动(本脚本不检测、不启动 MySQL):先执行 scripts/setup-db.sh start。
 # 用法:bash run.sh [--help|-h]
 # ============================================================
@@ -23,7 +23,7 @@ SkillMatch 启动脚本(等价 mvn javafx:run,自动寻找 JDK 与 Maven)
   1. .env 就位:cp .env.example .env 并填写口令
   2. MySQL 已启动(127.0.0.1:3307):bash scripts/setup-db.sh start
   3. JDK 21,依次回退:tools/jdk-21 → JAVA_HOME → 系统 PATH 的 java
-  4. Maven,依次回退:tools/maven → sh ./mvnw(无需可执行位)
+  4. Maven,依次回退:sh tools/maven/bin/mvn → sh ./mvnw(均无需可执行位,D-08)
 EOF
 }
 
@@ -84,10 +84,12 @@ else
   esac
 fi
 
-# ---- Maven 回退链:tools/maven → sh ./mvnw(不要求可执行位) ----
+# ---- Maven 回退链(D-08:两支都经 sh 调用,不要求可执行位)----
 MVN_CMD=()
 if [ -f "$TOOLS/maven/bin/mvn" ]; then
-  MVN_CMD=("$TOOLS/maven/bin/mvn")
+  # 仓库内脚本通常无执行位(git 模式 100644),直接 exec 会 Permission denied:
+  # 统一经 sh 调用,-f 判存在即可(D-08)。
+  MVN_CMD=(sh "$TOOLS/maven/bin/mvn")
 elif [ -f "$PWD/mvnw" ]; then
   MVN_CMD=(sh "$PWD/mvnw")
   echo "回退到 Maven Wrapper:sh ./mvnw(未找到便携版 $TOOLS/maven)"

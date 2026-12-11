@@ -308,6 +308,30 @@ class ResumeAnalysisServiceTest {
                 "本人删除不写审计");
     }
 
+    @Test
+    @DisplayName("D-01 回归:管理员代发的记录学生本人可删(归属按 student_id 判定)")
+    void studentCanDeleteAdminProxiedAnalysis() {
+        ResumeAnalysisService svc = service();
+        long proxiedRowId = svc.analyze(adminSession(), studentId, j01Id, RESUME_TEXT)
+                .analysisId();
+        assertEquals(adminUser, DbFixture.queryLong(
+                "SELECT user_id FROM resume_analyses WHERE id = " + proxiedRowId),
+                "前置:管理员代发行的 user_id 是管理员");
+        assertEquals(studentId, DbFixture.queryLong(
+                "SELECT student_id FROM resume_analyses WHERE id = " + proxiedRowId),
+                "前置:student_id 是学生本人");
+        long studentBefore = DbFixture.count("audit_logs",
+                "WHERE action = 'RESUME_ANALYSIS_ACCESS' AND user_id = " + studentUser);
+
+        svc.delete(studentSession(), proxiedRowId);
+
+        assertEquals(0, DbFixture.count("resume_analyses", "WHERE id = " + proxiedRowId),
+                "归属按诊断对象学生判定:学生可删管理员代发的本人记录(D-01)");
+        assertEquals(studentBefore, DbFixture.count("audit_logs",
+                "WHERE action = 'RESUME_ANALYSIS_ACCESS' AND user_id = " + studentUser),
+                "本人删除不写审计(口径不变)");
+    }
+
     // ------------------------------------------------------------ 夹具助手
 
     private static ResumeAnalysisService service() {
