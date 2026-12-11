@@ -9,6 +9,10 @@ import com.dgut.skillmatch.service.JobCompetitionService.CompetitionResult;
 import com.dgut.skillmatch.service.JobInterestService.InterestState;
 import com.dgut.skillmatch.service.JobService.JobDetail;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.ui.component.Badge;
+import com.dgut.skillmatch.ui.component.DataBar;
+import com.dgut.skillmatch.ui.component.Icon;
+import com.dgut.skillmatch.ui.component.StatCard;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -19,17 +23,35 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 /**
- * 岗位详情页(E.11):岗位信息 + 技能/专业要求 + 学生收藏与求职意向。
- * 收藏与意向仅学生本人可操作(服务层 requireRole STUDENT)。
+ * 岗位详情页(E.11 / 设计系统 §13.5):页签「岗位信息 / 竞争分析」。
+ *
+ * <p>页签用两个 Button 实现({@code tab-toggle})而非 TabPane:内容直接
+ * 留在页面 VBox 里(未选中侧 visible/managed 关闭),保留外层 page-scroll
+ * 滚动与既有的布局路径;Button 保证 Tab 键焦点可达(§9.2)。
+ *
+ * <p>竞争分析页签(§13.5 + P8-D §4):竞争指数大数字 + 进度条(DataBar),
+ * 匹配候选人 / 覆盖率 / 排名 3 个 StatCard,热门技能 chips,建议卡片列表;
+ * 全部数字为模拟口径,页面只做展示不做计算。D-10 口径:排名分母(rankTotal)
+ * 含你、匹配候选人与覆盖率统计池(candidateCount)不含你,页面明示换算
+ * 关系「池 123(不含你)+ 你 = 124 人」,数字自洽。
+ *
+ * <p>收藏与意向仅学生本人可操作(服务层 requireRole STUDENT)。
+ * 注意竞争页签的换行 Label 全部做宽度中和(min/pref 归零)并保持单行
+ * 文案:页面高度由 fitToHeight 收紧时,VBox 赤字收缩会把可收缩(换行)
+ * 的标签压成单行截断(数据看板页实测过),单行文案 pref == min 不可收缩。
  */
 public class JobDetailPage extends Page {
     private final long jobId;
+
+    // ------------------------------------------------------------ 岗位信息页签
     private final Label backButton = new Label("← 返回岗位库");
     private final Label titleLabel = new Label();
     private final Label companyLine = new Label();
@@ -44,8 +66,27 @@ public class JobDetailPage extends Page {
     private final Button favoriteButton = new Button();
     private final Button intentionButton = new Button();
     private Card interestCard;
-    private final VBox competitionBox = new VBox(6);
-    private Card competitionCard;
+
+    // ------------------------------------------------------------ 页签条(§13.5)
+    private final Button infoTabButton = new Button("岗位信息");
+    private final Button competitionTabButton = new Button("竞争分析");
+    private VBox infoPane;
+    private VBox competitionPane;
+
+    // ------------------------------------------------------------ 竞争分析页签(§13.5 + D-10)
+    private final Label indexValueLabel = new Label("—");
+    private final HBox levelBadgeBox = new HBox();
+    private final VBox indexBarBox = new VBox();
+    private final StatCard matchedCard = new StatCard(Icon.DOT,
+            Icon.PRIMARY, "—", "匹配候选人");
+    private final StatCard coverageCard = new StatCard(Icon.SQUARE,
+            Icon.ACCENT, "—", "平均覆盖率");
+    private final StatCard rankCard = new StatCard(Icon.TRIANGLE,
+            Icon.SUCCESS, "—", "你的排名");
+    private final HBox hotSkillsBox = new HBox(8);
+    private final Label salaryCompareLabel = new Label();
+    private final Label sampleLabel = new Label("加载中…");
+    private final VBox adviceBox = new VBox(6);
 
     public JobDetailPage(AppContext ctx, SessionManager sessions, long jobId) {
         super(ctx, sessions);
@@ -54,10 +95,20 @@ public class JobDetailPage extends Page {
 
     @Override
     protected void build() {
+        // ---- 返回按钮(页级,两页签共用) ----
         backButton.getStyleClass().add("link-button");
         backButton.setCursor(javafx.scene.Cursor.HAND);
         backButton.setOnMouseClicked(event -> nav.jobs());
 
+        // ---- 页签条:两 Button,互斥切换信息 / 竞争分析 ----
+        HBox tabBar = new HBox(0, infoTabButton, competitionTabButton);
+        tabBar.getStyleClass().add("tab-bar");
+        infoTabButton.getStyleClass().addAll("tab-toggle", "active");
+        competitionTabButton.getStyleClass().add("tab-toggle");
+        infoTabButton.setOnAction(event -> selectTab(false));
+        competitionTabButton.setOnAction(event -> selectTab(true));
+
+        // ------------------------------------------------------------ 岗位信息页签
         titleLabel.getStyleClass().add("h1");
         companyLine.getStyleClass().add("muted");
         tagLine.getStyleClass().add("toolbar");
@@ -108,16 +159,77 @@ public class JobDetailPage extends Page {
         interestBox.getChildren().addAll(favoriteButton, intentionButton);
 
         interestCard = new Card("收藏与求职意向", interestBox, privacyHint);
-        competitionCard = new Card("竞争分析(模拟)", competitionBox);
-
         Card header = new Card(titleLabel, companyLine, tagLine, salaryLine,
                 eduLine, yearLine);
         Card descCard = new Card("岗位描述", descLabel);
         Card respCard = new Card("工作职责", respLabel);
         Card skillCard = new Card("技能要求", skillTable);
         Card majorCard = new Card("专业要求", majorTable);
-        getChildren().addAll(backButton, header, descCard, respCard, skillCard,
-                majorCard, competitionCard, interestCard);
+        infoPane = new VBox(14);
+        infoPane.getChildren().addAll(header, descCard, respCard, skillCard,
+                majorCard, interestCard);
+
+        // ------------------------------------------------------------ 竞争分析页签(§13.5)
+        indexValueLabel.getStyleClass().add("kpi-value");
+        HBox indexHead = new HBox(12, indexValueLabel, levelBadgeBox);
+        indexHead.getStyleClass().add("toolbar");
+
+        Label compositionLabel = new Label("指数构成:匹配率 30% + 平均覆盖 25%"
+                + " + 最高覆盖 20% + 技能稀缺度 15% + 薪资吸引力 10%(模拟)");
+        compositionLabel.getStyleClass().add("muted");
+        compositionLabel.setWrapText(true);
+        compositionLabel.setMinWidth(0);
+        compositionLabel.setPrefWidth(0);
+        compositionLabel.setMaxWidth(Double.MAX_VALUE);
+
+        sampleLabel.getStyleClass().add("muted");
+        sampleLabel.setWrapText(true);
+        sampleLabel.setMinWidth(0);
+        sampleLabel.setPrefWidth(0);
+        sampleLabel.setMaxWidth(Double.MAX_VALUE);
+
+        Card indexCard = new Card("竞争分析(模拟)", indexHead, indexBarBox,
+                compositionLabel, sampleLabel);
+
+        // 3 个数据卡(§13.5):匹配候选人 / 覆盖率 / 排名;等宽同看板 KPI 行
+        HBox statRow = new HBox(14, matchedCard, coverageCard, rankCard);
+        for (StatCard card : List.of(matchedCard, coverageCard, rankCard)) {
+            HBox.setHgrow(card, Priority.ALWAYS);
+            card.setMaxWidth(Double.MAX_VALUE);
+            card.setMinWidth(0);
+            card.setPrefWidth(0);
+        }
+
+        hotSkillsBox.getStyleClass().add("toolbar");
+        Card hotCard = new Card("热门技能(权重核心,模拟)", hotSkillsBox);
+
+        salaryCompareLabel.getStyleClass().add("muted");
+        salaryCompareLabel.setWrapText(true);
+        salaryCompareLabel.setMinWidth(0);
+        salaryCompareLabel.setPrefWidth(0);
+        salaryCompareLabel.setMaxWidth(Double.MAX_VALUE);
+        Card salaryCard = new Card("薪资对比(模拟)", salaryCompareLabel);
+
+        Card adviceCard = new Card("准备建议(模拟)", adviceBox);
+
+        competitionPane = new VBox(14, indexCard, statRow, hotCard, salaryCard,
+                adviceCard);
+        competitionPane.setVisible(false);
+        competitionPane.setManaged(false);
+
+        getChildren().addAll(backButton, tabBar, infoPane, competitionPane);
+    }
+
+    /** 切换页签:未选中侧 visible/managed 关闭,不参与布局与场景查找。 */
+    private void selectTab(boolean competition) {
+        infoTabButton.getStyleClass().remove("active");
+        competitionTabButton.getStyleClass().remove("active");
+        (competition ? competitionTabButton : infoTabButton)
+                .getStyleClass().add("active");
+        infoPane.setVisible(!competition);
+        infoPane.setManaged(!competition);
+        competitionPane.setVisible(competition);
+        competitionPane.setManaged(competition);
     }
 
     @Override
@@ -280,65 +392,75 @@ public class JobDetailPage extends Page {
         return "毕业年份:" + min + "-" + max;
     }
 
-    // ------------------------------------------------------------ 竞争分析卡片(P8-D §4)
+    // ------------------------------------------------------------ 竞争分析页签(P8-D §4 + §13.5)
 
-    /** 岗位竞争分析卡片(§4.1):指数/匹配候选人/覆盖率/你的排名/热门技能/
-     * 薪资对比/建议;全部数字为模拟口径,页面只做展示不做计算。 */
+    /**
+     * 竞争分析页签(§4.1 字段 → §13.5 布局):指数大数字 + 等级徽标 +
+     * 进度条(DataBar),匹配候选人 / 覆盖率 / 排名 3 个 StatCard,
+     * 热门技能 chips,薪资对比,建议列表;数字全为模拟口径,
+     * 页面只做展示不做计算。描述文案保持单行(见类注释)。
+     */
     private void fillCompetition(CompetitionResult competition) {
-        competitionBox.getChildren().clear();
-        Label indexLabel = new Label("竞争指数:" + num(competition.competitionIndex())
-                + " / 100(" + competition.level() + "竞争,模拟)");
-        indexLabel.getStyleClass().add("kpi-value");
-        Label matchedLabel = new Label("匹配候选人:" + competition.matchedCount()
-                + " / " + competition.candidateCount()
-                + "(必需技能加权覆盖率 ≥ 60%,模拟)");
-        Label avgLabel = new Label("平均必需技能覆盖率:"
-                + pct(competition.avgCoverage()) + "(模拟)");
-        Label topLabel = new Label("最高候选人覆盖率:"
-                + pct(competition.topCoverage()) + "(模拟)");
-        competitionBox.getChildren().addAll(indexLabel, matchedLabel,
-                avgLabel, topLabel);
+        indexValueLabel.setText(num(competition.competitionIndex()));
+        levelBadgeBox.getChildren().setAll(levelBadge(competition));
+        indexBarBox.getChildren().setAll(DataBar.score("竞争指数",
+                competition.competitionIndex(), "bar-fill-blue"));
 
-        Label yoursLabel;
+        matchedCard.setValue(competition.matchedCount() + " / "
+                + competition.candidateCount());
+        matchedCard.setDesc("必需技能覆盖率 ≥ 60%(模拟)");
+        coverageCard.setValue(pct(competition.avgCoverage()));
+        coverageCard.setDesc("全部候选人平均;最高 "
+                + pct(competition.topCoverage()));
         if (competition.yourCoverage() != null && competition.yourRank() != null) {
-            yoursLabel = new Label("你的覆盖率:" + pct(competition.yourCoverage())
-                    + ",排名 " + competition.yourRank() + " / "
-                    + competition.rankTotal() + "(模拟)");
+            // D-10 口径自洽:池(candidateCount)不含你,排名分母
+            // (rankTotal)含你;页面明示换算关系,不再让 123/124 裸并存。
+            rankCard.setValue(competition.yourRank() + " / "
+                    + competition.rankTotal());
+            rankCard.setDesc("你的覆盖率 " + pct(competition.yourCoverage())
+                    + ";池 " + competition.candidateCount() + "(不含你)"
+                    + " + 你 = " + competition.rankTotal() + " 人");
         } else {
-            yoursLabel = new Label("以学生身份登录可查看自己对该岗位的覆盖率与排名"
-                    + "(当前为聚合数据,不含个人信息)");
-            yoursLabel.getStyleClass().add("muted");
+            rankCard.setValue("—");
+            rankCard.setDesc("以学生身份登录可查看你的覆盖率与排名");
         }
-        yoursLabel.setWrapText(true);
-        competitionBox.getChildren().add(yoursLabel);
 
-        String hotText = competition.hotSkills().isEmpty()
-                ? "该岗位暂无必需技能要求"
-                : String.join("、", competition.hotSkills());
-        Label hotLabel = new Label("热门技能(岗位权重核心):" + hotText + "(模拟)");
-        hotLabel.setWrapText(true);
-        Label salaryLabel = new Label(salaryComparisonText(competition));
-        salaryLabel.setWrapText(true);
-        Label compositionLabel = new Label("指数构成:匹配率 30% + 平均覆盖 25%"
-                + " + 最高覆盖 20% + 技能稀缺度 15% + 薪资吸引力 10%(模拟)");
-        compositionLabel.getStyleClass().add("muted");
-        compositionLabel.setWrapText(true);
-        Label sampleLabel = new Label(competition.insufficient()
+        hotSkillsBox.getChildren().clear();
+        if (competition.hotSkills().isEmpty()) {
+            Label emptyHot = new Label("该岗位暂无必需技能要求");
+            emptyHot.getStyleClass().add("muted");
+            hotSkillsBox.getChildren().add(emptyHot);
+        } else {
+            for (String skill : competition.hotSkills()) {
+                hotSkillsBox.getChildren().add(tag(skill));
+            }
+        }
+
+        salaryCompareLabel.setText(salaryComparisonText(competition));
+        sampleLabel.setText(competition.insufficient()
                 ? "候选人样本不足,仅供参考"
                 : "以上为模拟口径:演示学生 + " + PeerPool.SYNTHETIC_COUNT
                         + " 名合成同伴聚合,非真实申请人统计");
-        sampleLabel.getStyleClass().add("muted");
-        sampleLabel.setWrapText(true);
 
-        VBox adviceBox = new VBox(6);
+        adviceBox.getChildren().clear();
         for (int i = 0; i < competition.suggestions().size(); i++) {
             Label line = new Label((i + 1) + ". "
                     + competition.suggestions().get(i));
             line.setWrapText(true);
+            line.setMinWidth(0);
+            line.setPrefWidth(0);
+            line.setMaxWidth(Double.MAX_VALUE);
             adviceBox.getChildren().add(line);
         }
-        competitionBox.getChildren().addAll(hotLabel, salaryLabel,
-                compositionLabel, sampleLabel, adviceBox);
+    }
+
+    /** 竞争等级徽标(§5.4 语义色):低=绿(机会)/ 中=中性 / 高=琥珀(激烈)。 */
+    private static Badge levelBadge(CompetitionResult competition) {
+        return switch (competition.level()) {
+            case "高" -> Badge.warning("高竞争");
+            case "低" -> Badge.success("低竞争");
+            default -> Badge.neutral("中竞争");
+        };
     }
 
     /** 薪资对比文案:与同类岗位(同类别 PUBLISHED)薪资中位数比,样本不足时如实标注。 */

@@ -348,6 +348,37 @@
     -fx-underline: true;
 }
 
+/* ------------------------------------------------------------ 页签切换条(§5.8,Button 实现保 Tab 键焦点) */
+.tab-bar {
+    -fx-spacing: 0;
+    -fx-alignment: center-left;
+}
+
+.tab-toggle {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 3 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: #5B6B7C;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-padding: 8 18 9 18;
+    -fx-cursor: hand;
+}
+
+.tab-toggle:hover {
+    -fx-text-fill: #1F4E79;
+}
+
+.tab-toggle.active {
+    -fx-text-fill: #1F4E79;
+    -fx-border-color: transparent transparent #1F4E79 transparent;
+}
+
+.tab-toggle:focused {
+    -fx-effect: dropshadow(gaussian, rgba(24, 91, 187, 0.85), 0, 2.5, 0, 0);
+}
+
 /* ------------------------------------------------------------ 表单 */
 .form-grid {
     -fx-hgap: 12;

@@ -139,6 +139,13 @@ JavaFX 会按列表顺序回退:装有 Noto Sans SC 用之,否则微软雅黑,
 2.6s 自动淡出,success/error 两变体;不阻塞、不抢焦点。
 用于收藏等轻量操作反馈;重要业务结果仍走 `UI.info`(模态确认)。
 
+### 5.8 页签切换条(class `tab-bar` / `tab-toggle`)
+两个 Button 组成的页签切换(不用 TabPane):未选中侧 visible/managed
+关闭,内容留在页面 `Page` VBox 里,保留外层 `page-scroll` 滚动与
+既有布局路径(TabPane 无内建滚动,超高内容会被裁掉);
+`active` 态下划线 3px 主色,#5B6B7C 未选中文字白底 5.45:1。
+Button 实现保证 Tab 键焦点环(§9.2)。首用:岗位详情「岗位信息 / 竞争分析」。
+
 ## 6. 表格规范(class `table`)
 - 表头带 `#EEF2F8` 平涂(含 `.column-header`/`.filler`,防 Modena 三层背景覆盖);
 - 表头字 `#43505E` bold(白底 8.24:1);
