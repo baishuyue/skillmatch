@@ -3,8 +3,11 @@ package com.dgut.skillmatch.ui;
 import com.dgut.skillmatch.model.EmploymentType;
 import com.dgut.skillmatch.model.JobCategory;
 import com.dgut.skillmatch.model.JobSummary;
+import com.dgut.skillmatch.model.RemotePreference;
+import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.WorkMode;
 import com.dgut.skillmatch.repository.JobDao.JobSearch;
+import com.dgut.skillmatch.service.JobAlertService.AlertConditions;
 import com.dgut.skillmatch.service.JobService.JobPage;
 import com.dgut.skillmatch.service.Session;
 import javafx.collections.FXCollections;
@@ -37,6 +40,7 @@ public class JobListPage extends Page {
     private final ComboBox<SortOption> sortBox = new ComboBox<>();
     private final Button searchButton = new Button("搜索");
     private final Button resetButton = new Button("重置");
+    private final Button subscribeButton = new Button("保存为订阅");
     private final TableView<JobSummary> table = new TableView<>();
     private final Button prevButton = new Button("上一页");
     private final Button nextButton = new Button("下一页");
@@ -44,9 +48,17 @@ public class JobListPage extends Page {
 
     private int page = 1;
     private int totalPages = 1;
+    /** F-04 初始订阅条件(首页提醒/我的订阅跳转带入;refresh 时套用一次)。 */
+    private AlertConditions initialFilter;
 
     public JobListPage(AppContext ctx, SessionManager sessions) {
         super(ctx, sessions);
+    }
+
+    /** F-04:带订阅条件预填进入岗位库。 */
+    public JobListPage(AppContext ctx, SessionManager sessions, AlertConditions initialFilter) {
+        super(ctx, sessions);
+        this.initialFilter = initialFilter;
     }
 
     @Override
@@ -95,6 +107,12 @@ public class JobListPage extends Page {
         searchBar.getStyleClass().add("toolbar");
         searchBar.getChildren().addAll(keywordField, categoryBox, cityField,
                 employmentBox, workModeBox, sortBox, searchButton, resetButton);
+        if (sessions.role() == Role.STUDENT) {
+            // F-04:学生把当前筛选条件保存为岗位订阅(仅本人;老师/管理员不可代存)。
+            subscribeButton.getStyleClass().add("btn-ghost");
+            subscribeButton.setOnAction(event -> saveSubscription());
+            searchBar.getChildren().add(subscribeButton);
+        }
 
         TableColumn<JobSummary, String> titleCol =
                 Tables.column("岗位名称", 190, JobSummary::title);
@@ -160,9 +178,11 @@ public class JobListPage extends Page {
                 items.addAll(categories);
                 categoryBox.setItems(FXCollections.observableArrayList(items));
                 categoryBox.getSelectionModel().selectFirst();
+                applyInitialFilter();
                 load();
             }, e -> UI.error("加载失败", e));
         } else {
+            applyInitialFilter();
             load();
         }
     }
@@ -194,6 +214,53 @@ public class JobListPage extends Page {
         nextButton.setDisable(page >= totalPages);
         pageLabel.setText("第 " + page + " / " + totalPages + " 页 · 共 "
                 + result.total() + " 条");
+    }
+
+    /** F-04:套用带入的订阅条件(只套一次;类别下拉须先装载)。 */
+    private void applyInitialFilter() {
+        if (initialFilter == null) {
+            return;
+        }
+        cityField.setText(initialFilter.city() == null ? "" : initialFilter.city());
+        if (initialFilter.employmentType() != null) {
+            employmentBox.getSelectionModel().select(initialFilter.employmentType());
+        } else {
+            employmentBox.getSelectionModel().selectFirst();
+        }
+        WorkMode mode = initialFilter.remotePreference() == null
+                ? null : initialFilter.remotePreference().toWorkMode();
+        if (mode != null) {
+            workModeBox.getSelectionModel().select(mode);
+        } else {
+            workModeBox.getSelectionModel().selectFirst();
+        }
+        if (initialFilter.categoryId() != null) {
+            categoryBox.getItems().stream()
+                    .filter(c -> c != null && c.id() == initialFilter.categoryId())
+                    .findFirst()
+                    .ifPresent(c -> categoryBox.getSelectionModel().select(c));
+        }
+        initialFilter = null;
+    }
+
+    /** F-04:把当前筛选条件保存为订阅(同条件已有订阅则不重复保存)。 */
+    private void saveSubscription() {
+        AlertConditions conditions = currentConditions();
+        Session session = sessions.session();
+        UI.db(() -> ctx.jobAlertService().save(session, conditions),
+                result -> UI.info("岗位订阅", result.created()
+                        ? "已保存订阅;发布匹配的新岗位时,首页会提醒你。"
+                        : "已有相同条件的订阅,未重复保存。"),
+                e -> UI.error("保存失败", e));
+    }
+
+    /** 当前筛选值 → 订阅条件(关键词不可转存、薪资界面无输入位,均为不限)。 */
+    private AlertConditions currentConditions() {
+        Long categoryId = categoryBox.getValue() == null ? null : categoryBox.getValue().id();
+        String city = trimOrNull(cityField);
+        EmploymentType employment = employmentBox.getValue();
+        RemotePreference remote = RemotePreference.fromWorkMode(workModeBox.getValue());
+        return new AlertConditions(categoryId, city, null, null, employment, remote);
     }
 
     private String salaryText(JobSummary summary) {

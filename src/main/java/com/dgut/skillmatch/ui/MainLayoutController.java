@@ -114,6 +114,8 @@ public class MainLayoutController {
         addNav("preference", "求职偏好", nav::preference);
         if (role == Role.STUDENT) {
             addNav("jobs", "岗位库", nav::jobs);
+            // F-04:我的岗位订阅(岗位库「保存为订阅」的配套页 + 首页提醒)。
+            addNav("job-alerts", "我的订阅", nav::jobAlerts);
             addNav("recommendation", "智能推荐", nav::recommendation);
             addNav("competitiveness", "竞争力分析", nav::competitiveness);
             addNav("resume-analysis", "简历诊断", nav::resumeAnalysis);

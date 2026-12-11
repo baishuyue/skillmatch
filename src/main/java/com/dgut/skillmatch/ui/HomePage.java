@@ -3,6 +3,10 @@ package com.dgut.skillmatch.ui;
 import com.dgut.skillmatch.model.LearningPathItem;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchLevel;
+import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.service.JobAlertService;
+import com.dgut.skillmatch.service.JobAlertService.AlertConditions;
+import com.dgut.skillmatch.service.JobAlertService.AlertView;
 import com.dgut.skillmatch.service.LearningPathService.PathView;
 import com.dgut.skillmatch.service.RecommendationService.GenerationResult;
 import com.dgut.skillmatch.service.Session;
@@ -33,6 +37,11 @@ public class HomePage extends Page {
     private final Label emptyPathLabel =
             new Label("还没有进行中的学习路径;可以从匹配详情页一键生成。");
 
+    // F-04:岗位订阅提醒卡(有启用中的订阅才显示)。
+    private final Label alertTitle = new Label("岗位订阅提醒");
+    private final VBox alertLines = new VBox(6);
+    private Card alertCard;
+
     private long latestRunId;
 
     public HomePage(AppContext ctx, SessionManager sessions) {
@@ -52,6 +61,13 @@ public class HomePage extends Page {
                 shortcut("智能推荐", "基于画像生成 Top-N 匹配", nav::recommendation),
                 shortcut("学习路径", "针对差距岗位生成学习计划", nav::learningPath));
         getChildren().add(quickLinks);
+
+        alertTitle.getStyleClass().add("card-title");
+        alertCard = new Card(alertTitle, alertLines);
+        // 无订阅时整卡隐藏(fillAlerts 里有启用中的订阅才显示)。
+        alertCard.setVisible(false);
+        alertCard.setManaged(false);
+        getChildren().add(alertCard);
 
         TableColumn<Ranked, Integer> rankCol =
                 Tables.centered(Tables.column("排名", 60, Ranked::rank));
@@ -99,12 +115,16 @@ public class HomePage extends Page {
             GenerationResult latest =
                     ctx.recommendationService().latestRun(session, id);
             PathView path = ctx.learningPathService().activePath(session, id);
-            return new Loaded(latest, path);
+            // F-04:岗位订阅提醒(仅学生本人;老师/管理员看不到此卡)。
+            List<AlertView> alerts = session.role() == Role.STUDENT
+                    ? ctx.jobAlertService().myAlerts(session) : List.of();
+            return new Loaded(latest, path, alerts);
         }, this::fill, e -> UI.error("加载失败", e));
     }
 
     private void fill(Loaded loaded) {
         welcomeTitle.setText("你好," + displayName() + "!");
+        fillAlerts(loaded.alerts());
 
         GenerationResult latest = loaded.latest();
         if (latest == null) {
@@ -162,6 +182,40 @@ public class HomePage extends Page {
         }
     }
 
+    /** F-04:订阅提醒卡——启用中的订阅各一行(新岗位数),点行按该条件打开岗位库。 */
+    private void fillAlerts(List<AlertView> alerts) {
+        List<AlertView> enabled = alerts.stream()
+                .filter(view -> view.alert().enabled())
+                .toList();
+        if (enabled.isEmpty()) {
+            alertCard.setVisible(false);
+            alertCard.setManaged(false);
+            return;
+        }
+        long total = enabled.stream().mapToLong(AlertView::newMatchCount).sum();
+        alertTitle.setText("岗位订阅提醒 · 共 " + total + " 个新岗位");
+        List<Label> lines = new ArrayList<>();
+        for (AlertView view : enabled) {
+            lines.add(alertLine(view));
+        }
+        alertLines.getChildren().setAll(lines);
+        alertCard.setVisible(true);
+        alertCard.setManaged(true);
+    }
+
+    private Label alertLine(AlertView view) {
+        String summary = JobAlertService.describe(view.alert(), view.categoryName());
+        Label line = new Label(summary + " · " + view.newMatchCount() + " 个新岗位");
+        line.getStyleClass().add("muted");
+        line.setWrapText(true);
+        line.setCursor(Cursor.HAND);
+        line.setOnMouseClicked(event -> nav.jobs(new AlertConditions(
+                view.alert().categoryId(), view.alert().city(),
+                view.alert().salaryMin(), view.alert().salaryMax(),
+                view.alert().employmentType(), view.alert().remotePreference())));
+        return line;
+    }
+
     private String displayName() {
         Session session = sessions.session();
         if (session.realName() == null || session.realName().isBlank()) {
@@ -183,7 +237,8 @@ public class HomePage extends Page {
         return card;
     }
 
-    private record Loaded(GenerationResult latest, PathView path) {
+    private record Loaded(GenerationResult latest, PathView path,
+                          List<AlertView> alerts) {
     }
 
     private record Ranked(int rank, MatchDetail detail) {
