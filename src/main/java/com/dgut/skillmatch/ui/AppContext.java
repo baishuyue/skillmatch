@@ -46,6 +46,7 @@ import com.dgut.skillmatch.service.JobService;
 import com.dgut.skillmatch.service.LearningPathService;
 import com.dgut.skillmatch.service.RecommendationService;
 import com.dgut.skillmatch.service.ResumeAnalysisService;
+import com.dgut.skillmatch.service.ResumeExportService;
 import com.dgut.skillmatch.service.StudentService;
 import com.dgut.skillmatch.service.UserService;
 
@@ -106,6 +107,7 @@ public final class AppContext {
     private final CompetitivenessService competitivenessService;
     private final JobCompetitionService jobCompetitionService;
     private final JobAlertService jobAlertService;
+    private final ResumeExportService resumeExportService;
     private final ExportAuditService exportAuditService;
     private final AuditQueryService auditQueryService;
 
@@ -188,6 +190,10 @@ public final class AppContext {
                 jobSkillDao, studentDao, majorDao, studentSkillDao, jobCategoryDao);
         this.jobAlertService = new JobAlertService(accessService, tx, jobAlertDao,
                 jobCategoryDao, auditLogDao);
+        // F-03:简历导出(画像 → Markdown/HTML;保存与审计在页面层两步走)。
+        this.resumeExportService = new ResumeExportService(accessService, studentDao,
+                majorDao, studentSkillDao, projectDao, experienceDao, certificateDao,
+                careerPreferenceDao, jobDao, jobCategoryDao, jobSkillDao);
         // F-06/F-01:导出审计统一入口 + 管理员审计/AI 用量查询。
         this.exportAuditService = new ExportAuditService(accessService, tx, auditLogDao);
         this.auditQueryService = new AuditQueryService(accessService, tx, auditLogDao,
@@ -383,6 +389,10 @@ public final class AppContext {
 
     public JobAlertService jobAlertService() {
         return jobAlertService;
+    }
+
+    public ResumeExportService resumeExportService() {
+        return resumeExportService;
     }
 
     public ExportAuditService exportAuditService() {

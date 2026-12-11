@@ -119,6 +119,8 @@ public class MainLayoutController {
             addNav("recommendation", "智能推荐", nav::recommendation);
             addNav("competitiveness", "竞争力分析", nav::competitiveness);
             addNav("resume-analysis", "简历诊断", nav::resumeAnalysis);
+            // F-03:简历导出(画像 → Markdown/HTML,下载到本地文件)。
+            addNav("resume-export", "简历导出", nav::resumeExport);
             addNav("history", "推荐历史", nav::history);
             addNav("path", "学习路径", nav::learningPath);
             addNav("ai", "AI 助手", nav::aiAssistant);

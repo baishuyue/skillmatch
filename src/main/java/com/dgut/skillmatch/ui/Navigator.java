@@ -148,6 +148,11 @@ public final class Navigator {
         swap("简历诊断", "resume-analysis", new ResumeAnalysisPage(ctx, sessions));
     }
 
+    /** 简历导出(F-03,仅学生导航;服务层限学生本人)。 */
+    public void resumeExport() {
+        swap("简历导出", "resume-export", new ResumeExportPage(ctx, sessions));
+    }
+
     public void competitiveness() {
         swap("竞争力分析", "competitiveness", new CompetitivenessPage(ctx, sessions));
     }
