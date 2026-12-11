@@ -168,6 +168,7 @@ public final class DbFixture {
         exec(conn, "DELETE FROM resume_analyses WHERE user_id IN " + inUsers);
         exec(conn, "DELETE FROM llm_logs WHERE user_id IN " + inUsers);
         exec(conn, "DELETE FROM audit_logs WHERE user_id IN " + inUsers);
+        exec(conn, "DELETE FROM job_alerts WHERE user_id IN " + inUsers);
         exec(conn, "DELETE FROM students WHERE user_id IN " + inUsers);
         exec(conn, "DELETE FROM users WHERE username LIKE 't-%'");
     }

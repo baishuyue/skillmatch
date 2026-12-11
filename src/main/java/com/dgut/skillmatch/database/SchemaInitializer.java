@@ -29,6 +29,10 @@ public final class SchemaInitializer {
                 // 新库则已由 schema.sql 全量建好,此处直接跳过。
                 SqlScriptRunner.runResource(conn, "/sql/resume_analyses.sql");
             }
+            if (!tableExists(conn, "job_alerts")) {
+                // F-04 岗位订阅提醒:23→24 张表,同样幂等补建。
+                SqlScriptRunner.runResource(conn, "/sql/job_alerts.sql");
+            }
             DataSeeder.seedIfEmpty(conn);
         });
     }

@@ -19,4 +19,14 @@ public enum RemotePreference {
     public static RemotePreference fromDb(String value) {
         return value == null ? null : RemotePreference.valueOf(value.toUpperCase(Locale.ROOT));
     }
+
+    /** 岗位库筛选的办公方式 → 订阅偏好(null → ANY 无偏好;F-04 订阅共用取值)。 */
+    public static RemotePreference fromWorkMode(WorkMode mode) {
+        return mode == null ? ANY : valueOf(mode.name());
+    }
+
+    /** 订阅偏好 → 岗位库筛选的办公方式(ANY → null 不限)。 */
+    public WorkMode toWorkMode() {
+        return this == ANY ? null : WorkMode.valueOf(name());
+    }
 }
