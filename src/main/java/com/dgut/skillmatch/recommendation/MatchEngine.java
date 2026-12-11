@@ -54,6 +54,34 @@ public final class MatchEngine {
         return compute(runId, studentId, p, r, true);
     }
 
+    /**
+     * v2.1 主入口(P9 §3.2):五维口径与 v2.0 完全一致,只换技能分公式 ——
+     * skillScore = 45×(0.75×必需覆盖 + 0.25×优先覆盖) − gap_penalty×(1 − 必需覆盖)。
+     * gapPenalty ≤ 0 时与 v2.0 逐位一致(缺口惩罚关闭);
+     * MMR 重排与反事实解释在服务层(MmrReranker / CounterfactualAnalyzer),引擎不落库。
+     */
+    public static MatchResult computeV21(long runId, long studentId,
+                                         StudentProfile p, JobRequirement r,
+                                         double gapPenalty) {
+        double skill = round1(skillScoreV21(p, r, gapPenalty));
+        double pref = round1(preferenceScore(p, r));
+        double bg = round1(backgroundScore(p, r));
+        double exp = round1(experienceScore(p, r, false));
+        double pot = round1(potentialScore(p));
+        double total = round1(skill + pref + bg + exp + pot);
+        double conf = round3(confidence(p, false));
+        MatchLevel level = MatchLevel.fromScore(total);
+
+        List<Map<String, Object>> strengths = strengthItems(p, r);
+        List<Map<String, Object>> gaps = gapItems(p, r);
+        String explanation = explanation(p, r, skill, pref, bg, exp, pot, total, conf, level, false);
+
+        return new MatchResult(runId, studentId, r.job().id(),
+                dec1(total), dec1(skill), dec1(pref), dec1(bg), dec1(exp), dec1(pot),
+                dec3(conf), level,
+                JsonUtils.toJson(strengths), JsonUtils.toJson(gaps), explanation);
+    }
+
     private static MatchResult compute(long runId, long studentId,
                                        StudentProfile p, JobRequirement r, boolean legacy) {
         double skill = round1(skillScore(p, r));
@@ -109,6 +137,33 @@ public final class MatchEngine {
         double reqCov = weightedCoverage(p, required);
         double prefCov = preferred.isEmpty() ? reqCov : weightedCoverage(p, preferred);
         return 45.0 * (0.75 * reqCov + 0.25 * prefCov);
+    }
+
+    // ------------------------------------------------------------------
+    // v2.1 缺口惩罚(P9 §3.2):skillScore 在 v2.0 基础上减 gap_penalty×(1 − 必需覆盖)
+    // ------------------------------------------------------------------
+
+    /**
+     * 缺口惩罚项 = gap_penalty ×(1 − requiredCoverage):
+     * 必需技能全覆盖(requiredCoverage = 1)→ 0(不扣);
+     * 必需技能全缺(requiredCoverage = 0)→ 恰好扣 gap_penalty。
+     * 独立成方法以便边界测试直接实证(防公式丢负号,P9 §7)。
+     */
+    static double gapPenaltyTerm(double requiredCoverage, double gapPenalty) {
+        return gapPenalty * (1.0 - requiredCoverage);
+    }
+
+    /**
+     * v2.1 技能分 = v2.0 技能分 − 缺口惩罚项,下限 0(总分不为负);
+     * gapPenalty ≤ 0(配置关闭)时与 v2.0 公式完全一致。
+     */
+    static double skillScoreV21(StudentProfile p, JobRequirement r, double gapPenalty) {
+        if (gapPenalty <= 0.0) {
+            return skillScore(p, r);
+        }
+        double v20 = skillScore(p, r);
+        double reqCov = weightedCoverage(p, r.requiredSkills());
+        return Math.max(0.0, v20 - gapPenaltyTerm(reqCov, gapPenalty));
     }
 
     // ------------------------------------------------------------------

@@ -32,6 +32,8 @@ DROP TABLE IF EXISTS student_certificates;
 DROP TABLE IF EXISTS student_experiences;
 DROP TABLE IF EXISTS student_projects;
 DROP TABLE IF EXISTS student_skills;
+DROP TABLE IF EXISTS skill_aliases;
+DROP TABLE IF EXISTS skill_relations;
 DROP TABLE IF EXISTS skills;
 DROP TABLE IF EXISTS skill_categories;
 DROP TABLE IF EXISTS students;
@@ -72,6 +74,43 @@ CREATE TABLE skills (
   CONSTRAINT fk_skills_category
     FOREIGN KEY (category_id) REFERENCES skill_categories(id)
     ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- v3.0 技能图谱两表(建表口径与 /sql/graph_tables.sql 增量脚本一致;
+-- 老库升级走 SchemaInitializer 触发 graph_tables.sql,新库在此全量建好)
+CREATE TABLE skill_aliases (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  skill_id    BIGINT UNSIGNED NOT NULL,
+  alias        VARCHAR(100) NOT NULL,
+  source      VARCHAR(20) NOT NULL DEFAULT 'SEED',
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_skill_alias (alias),
+  KEY idx_skill_alias_skill (skill_id),
+  CONSTRAINT fk_alias_skill
+    FOREIGN KEY (skill_id) REFERENCES skills(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE skill_relations (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  from_skill_id   BIGINT UNSIGNED NOT NULL,
+  to_skill_id     BIGINT UNSIGNED NOT NULL,
+  relation_type   ENUM('PREREQUISITE','RELATED','CO_OCCURS') NOT NULL,
+  weight          DECIMAL(3,2) NOT NULL DEFAULT 1.00,
+  source          VARCHAR(20) NOT NULL DEFAULT 'SEED',
+  created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_relation (from_skill_id, to_skill_id, relation_type),
+  KEY idx_relation_to (to_skill_id, relation_type),
+  CONSTRAINT chk_rel_weight CHECK (weight BETWEEN 0 AND 1),
+  CONSTRAINT chk_rel_no_self CHECK (from_skill_id <> to_skill_id),
+  CONSTRAINT fk_rel_from
+    FOREIGN KEY (from_skill_id) REFERENCES skills(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_rel_to
+    FOREIGN KEY (to_skill_id) REFERENCES skills(id)
+    ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ------------------------------------------------------------
@@ -318,6 +357,7 @@ CREATE TABLE match_results (
   run_id            BIGINT UNSIGNED NOT NULL,
   student_id        BIGINT UNSIGNED NOT NULL,
   job_id             BIGINT UNSIGNED NOT NULL,
+  rank_no            INT NULL,
   total_score       DECIMAL(5,1) NOT NULL,
   skill_score       DECIMAL(5,1) NOT NULL,
   preference_score  DECIMAL(5,1) NOT NULL,

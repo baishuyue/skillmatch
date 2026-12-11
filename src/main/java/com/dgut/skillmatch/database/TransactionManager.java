@@ -20,6 +20,11 @@ public final class TransactionManager {
         this.connectionManager = connectionManager;
     }
 
+    /** 只读连接管理器(服务层事务外读取用,如 v3.0 图谱加载)。 */
+    public ConnectionManager connectionManager() {
+        return connectionManager;
+    }
+
     @FunctionalInterface
     public interface TransactionCallback<T> {
         T doInTransaction(Connection conn) throws SQLException;
