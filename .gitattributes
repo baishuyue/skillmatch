@@ -1,0 +1,22 @@
+# 行尾与二进制口径(F-03 整改):
+#   - 文本文件由 git 自动判型(auto),入库一律归一为 LF;
+#   - Windows 批处理(*.bat/*.cmd)检出为 CRLF,POSIX 脚本(*.sh/mvnw)检出为 LF;
+#   - git archive 按同口径转换:归档产物里 run.bat 必为 CRLF,
+#     run.sh/mvnw/scripts/*.sh 必为纯 LF;
+#   - 二进制文件不做任何行尾转换(标 binary)。
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+mvnw text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.zip binary
+*.jar binary
