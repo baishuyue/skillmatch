@@ -70,7 +70,7 @@ public class HistoryPage extends Page {
         TableColumn<Ranked, String> titleCol =
                 Tables.column("岗位", 200, r -> r.detail().jobTitle());
         TableColumn<Ranked, String> companyCol =
-                Tables.column("公司", 150, r -> r.detail().companyName());
+                Tables.column("用人单位", 150, r -> r.detail().companyName());
         TableColumn<Ranked, String> scoreCol = Tables.centered(Tables.column("总分",
                 80, r -> MatchLevel.formatScore(
                         r.detail().totalScore().doubleValue())));

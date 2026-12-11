@@ -220,4 +220,4 @@ Button 实现保证 Tab 键焦点环(§9.2)。首用:岗位详情「岗位信息
 4. 空状态可读、错误状态可读;
 5. 图表不拥挤、有数值标签;
 6. 页面风格与已重排页一致(同一套 token/组件);
-7. `mvn test` 371 基线全绿;`ScreenshotHarness` 重拍后逐页读图。
+7. `mvn test` 484 基线全绿;`ScreenshotHarness` 重拍后逐页读图。

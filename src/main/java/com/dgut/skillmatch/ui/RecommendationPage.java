@@ -10,6 +10,7 @@ import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Student;
+import com.dgut.skillmatch.recommendation.AlgorithmVersion;
 import com.dgut.skillmatch.recommendation.MatchEngine;
 import com.dgut.skillmatch.recommendation.StudentProfile;
 import com.dgut.skillmatch.repository.JobInterestDao.InterestItem;
@@ -18,6 +19,7 @@ import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.service.StudentService.ProfileView;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -44,6 +46,7 @@ public class RecommendationPage extends Page {
                     + "取自求职偏好与推荐历史。");
 
     private final Button generateButton = new Button("生成推荐");
+    private final ComboBox<String> versionBox = new ComboBox<>();
     private final Label introLabel = new Label(
             "基于技能画像、求职偏好与岗位要求生成 Top-N 匹配;"
                     + "结果可在「推荐历史」中回看。");
@@ -85,6 +88,11 @@ public class RecommendationPage extends Page {
 
         summaryHint.getStyleClass().add("muted");
         summaryHint.setWrapText(true);
+        for (VBox card : new VBox[]{completenessCard, directionCardBox, latestTimeCard}) {
+            card.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(card, javafx.scene.layout.Priority.ALWAYS);
+        }
+        latestTimeCard.setMinWidth(250);
         HBox kpiRow = new HBox(14, completenessCard, directionCardBox,
                 latestTimeCard);
         Card summaryCard = new Card("画像与推荐摘要", kpiRow, summaryHint);
@@ -94,15 +102,22 @@ public class RecommendationPage extends Page {
         generateButton.setOnAction(event -> generate());
         introLabel.getStyleClass().add("muted");
         introLabel.setWrapText(true);
+        versionBox.getItems().addAll(AlgorithmVersion.supportedVersions());
+        versionBox.getSelectionModel().select(ctx.config().algorithmVersion());
+        versionBox.setPrefWidth(120);
+        Label versionLabel = new Label("算法版本");
+        versionLabel.getStyleClass().add("form-label");
+        HBox actionRow = new HBox(10, generateButton, versionLabel, versionBox);
+        actionRow.getStyleClass().add("toolbar");
         VBox actionBar = new VBox(10);
-        actionBar.getChildren().addAll(generateButton, introLabel);
+        actionBar.getChildren().addAll(actionRow, introLabel);
 
         TableColumn<Ranked, Integer> rankCol =
                 Tables.centered(Tables.column("排名", 60, Ranked::rank));
         TableColumn<Ranked, String> titleCol =
                 Tables.column("岗位", 190, r -> r.detail().jobTitle());
         TableColumn<Ranked, String> companyCol =
-                Tables.column("公司", 150, r -> r.detail().companyName());
+                Tables.column("用人单位", 150, r -> r.detail().companyName());
         TableColumn<Ranked, String> scoreCol =
                 Tables.centered(Tables.column("总分", 80,
                         r -> MatchLevel.formatScore(
@@ -116,6 +131,8 @@ public class RecommendationPage extends Page {
         table.getColumns().addAll(rankCol, titleCol, companyCol, scoreCol,
                 confidenceCol, levelCol);
         Tables.setup(table, "暂无推荐结果");
+        table.setMinHeight(240);
+        table.setPrefHeight(300);
         table.setOnMouseClicked(event -> {
             if (event.getClickCount() == 2) {
                 Ranked selected = table.getSelectionModel().getSelectedItem();
@@ -135,7 +152,7 @@ public class RecommendationPage extends Page {
             TableColumn<InterestItem, String> jobTitleCol = Tables.column("岗位",
                     180, InterestItem::jobTitle);
             TableColumn<InterestItem, String> interestCompanyCol =
-                    Tables.column("公司", 130, InterestItem::company);
+                    Tables.column("用人单位", 130, InterestItem::company);
             TableColumn<InterestItem, String> cityCol = Tables.column("城市", 90,
                     item -> UI.orDash(item.city()));
             TableColumn<InterestItem, String> typeCol = Tables.centered(
@@ -222,7 +239,7 @@ public class RecommendationPage extends Page {
                 loaded.completeness() * 100) + "%");
         directionValue.setText(loaded.direction());
         latestTimeValue.setText(loaded.latestTime() == null
-                ? "暂无" : UI.dateTime(loaded.latestTime()));
+                ? "暂无" : UI.date(loaded.latestTime().toLocalDate()));
         fillTable(loaded.latest());
         interestTable.setItems(FXCollections.observableArrayList(
                 loaded.interests()));
@@ -259,13 +276,15 @@ public class RecommendationPage extends Page {
 
     private void generate() {
         generateButton.setDisable(true);
+        String version = versionBox.getValue();
         UI.db(() -> {
             Session session = sessions.session();
             long id = nav.workingStudentId();
-            return ctx.recommendationService().generate(session, id);
+            return ctx.recommendationService().generate(session, id, version);
         }, result -> {
             generateButton.setDisable(false);
-            UI.info("生成完成", "已生成 Top-" + result.topN() + " 推荐,"
+            UI.info("生成完成", "算法 v" + result.algorithmVersion()
+                    + " 已生成 Top-" + result.topN() + " 推荐,"
                     + "共评估 " + result.candidateCount() + " 个岗位。");
             refresh();
         }, e -> {

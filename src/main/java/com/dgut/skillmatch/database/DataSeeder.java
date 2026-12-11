@@ -17,7 +17,7 @@ import java.util.Map;
  * 口令在内存中哈希后入库 —— 种子 SQL 与代码里都不出现明文口令存储。
  * 演示口令仅用于课程演示:admin/Admin@123、advisor/Advisor@123、
  * student01-04/Student@123(见 docs/implementation-notes.md)。
- * 所有人物、公司、证书均为虚构。
+ * 所有人物、用人单位、证书均为虚构。
  */
 public final class DataSeeder {
     private DataSeeder() {

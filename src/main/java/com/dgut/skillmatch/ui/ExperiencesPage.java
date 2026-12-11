@@ -71,7 +71,7 @@ public class ExperiencesPage extends Page {
         });
 
         TableColumn<Experience, String> companyCol =
-                Tables.column("公司名称", 150, Experience::company);
+                Tables.column("用人单位名称", 150, Experience::company);
         TableColumn<Experience, String> positionCol =
                 Tables.column("岗位名称", 130, Experience::position);
         TableColumn<Experience, String> startCol =
@@ -128,7 +128,7 @@ public class ExperiencesPage extends Page {
             view.setVgap(12);
             view.setHgap(12);
             view.setPadding(new javafx.geometry.Insets(16, 16, 8, 16));
-            view.add(caption("公司名称"), 0, 0);
+            view.add(caption("用人单位名称"), 0, 0);
             view.add(readonlyLabel(existing.company()), 1, 0);
             view.add(caption("岗位名称"), 0, 1);
             view.add(readonlyLabel(existing.position()), 1, 1);
@@ -151,7 +151,7 @@ public class ExperiencesPage extends Page {
         ((Button) pane.lookupButton(ButtonType.CANCEL)).setText("取消");
 
         TextField companyField = new TextField();
-        companyField.setPromptText("公司名称(2-50 字)");
+        companyField.setPromptText("用人单位名称(2-50 字)");
         TextField positionField = new TextField();
         positionField.setPromptText("岗位名称(2-50 字)");
         TextField startField = new TextField();
@@ -191,7 +191,7 @@ public class ExperiencesPage extends Page {
             }
             if (company.length() < 2) {
                 event.consume();
-                UI.warn("请填写公司名称", "公司名称至少 2 个字");
+                UI.warn("请填写用人单位名称", "用人单位名称至少 2 个字");
                 return;
             }
             if (position.length() < 2) {
@@ -210,7 +210,7 @@ public class ExperiencesPage extends Page {
         form.setVgap(12);
         form.setHgap(12);
         form.setPadding(new javafx.geometry.Insets(16, 16, 8, 16));
-        form.add(caption("公司名称"), 0, 0);
+        form.add(caption("用人单位名称"), 0, 0);
         form.add(companyField, 1, 0);
         form.add(caption("岗位名称"), 0, 1);
         form.add(positionField, 1, 1);

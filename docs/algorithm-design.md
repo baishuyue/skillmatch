@@ -659,6 +659,9 @@ if (profile.skills().isEmpty()
 recommendation.algorithm_version=2.0
 ```
 
+> P9 更新(2026-12-11)：以上为 v2.0 升级阶段的历史口径；预注册闸门结论后
+> `app.properties` 默认已改为 `3.0`，四版本均保留可切换，v2.0 公式与黄金数字不变。
+
 - 新推荐写 `2.0`；
 - 历史推荐保留 `1.0`；
 - 报告/ PPT 注明“v1.0 修复为 v2.0”。

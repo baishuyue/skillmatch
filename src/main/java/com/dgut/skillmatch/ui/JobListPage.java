@@ -75,7 +75,7 @@ public class JobListPage extends Page {
 
     @Override
     protected void build() {
-        keywordField.setPromptText("岗位名称 / 公司 / 关键词");
+        keywordField.setPromptText("岗位名称 / 用人单位 / 关键词");
         keywordField.setPrefWidth(190);
         cityField.setPromptText("城市,如:广州");
         cityField.setPrefWidth(110);
@@ -94,7 +94,7 @@ public class JobListPage extends Page {
                 new SortOption("最新发布", "published_at", "DESC"),
                 new SortOption("薪资从高到低", "salary_min", "DESC"),
                 new SortOption("薪资从低到高", "salary_min", "ASC"),
-                new SortOption("公司名称", "company_name", "ASC"),
+                new SortOption("用人单位名称", "company_name", "ASC"),
                 new SortOption("岗位名称", "title", "ASC"));
         sortBox.getSelectionModel().selectFirst();
 
@@ -135,7 +135,7 @@ public class JobListPage extends Page {
         TableColumn<JobSummary, String> categoryCol =
                 Tables.column("类别", 110, JobSummary::categoryName);
         TableColumn<JobSummary, String> companyCol =
-                Tables.column("公司", 140, JobSummary::companyName);
+                Tables.column("用人单位", 140, JobSummary::companyName);
         TableColumn<JobSummary, String> cityCol =
                 Tables.column("城市", 80, JobSummary::city);
         TableColumn<JobSummary, String> salaryCol =

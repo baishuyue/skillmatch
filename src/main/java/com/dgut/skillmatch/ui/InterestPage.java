@@ -48,7 +48,7 @@ public class InterestPage extends Page {
     @Override
     protected void build() {
         keywordField = new TextField();
-        keywordField.setPromptText("学生姓名 / 学号 / 岗位 / 公司");
+        keywordField.setPromptText("学生姓名 / 学号 / 岗位 / 用人单位");
         keywordField.setPrefWidth(210);
         typeBox = new ComboBox<>();
         typeBox.setPrefWidth(110);
@@ -88,7 +88,7 @@ public class InterestPage extends Page {
                 Tables.column("岗位", 220,
                         JobInterestDao.AdminInterestItem::jobTitle);
         TableColumn<JobInterestDao.AdminInterestItem, String> companyCol =
-                Tables.column("公司", 170,
+                Tables.column("用人单位", 170,
                         JobInterestDao.AdminInterestItem::company);
         TableColumn<JobInterestDao.AdminInterestItem, String> cityCol =
                 Tables.column("城市", 100, i -> UI.orDash(i.city()));

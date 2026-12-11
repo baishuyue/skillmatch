@@ -2,6 +2,7 @@ package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.llm.AiTask;
 import com.dgut.skillmatch.model.MatchDetail;
+import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.service.JobInterestService.InterestState;
@@ -42,6 +43,8 @@ public class MatchDetailPage extends Page {
     private final Button pathButton = new Button("生成学习路径");
     private final Button favoriteButton = new Button();
     private final VBox dimBox = new VBox(8);
+    private final VBox insightBox = new VBox(8);
+    private final Label emptyInsightLabel = new Label("该版本未提供额外算法洞察。");
     private final TableView<Map<String, Object>> strengthTable = new TableView<>();
     private final TableView<Map<String, Object>> gapTable = new TableView<>();
     private final Label emptyDimLabel =
@@ -101,6 +104,8 @@ public class MatchDetailPage extends Page {
 
         dimBox.getStyleClass().add("ai-list");
         emptyDimLabel.getStyleClass().add("muted");
+        insightBox.getStyleClass().add("ai-list");
+        emptyInsightLabel.getStyleClass().add("muted");
 
         strengthTable.getColumns().addAll(skillCol(), levelCol(), requiredCol(),
                 weightCol(), coverageCol("覆盖率"));
@@ -113,6 +118,8 @@ public class MatchDetailPage extends Page {
         Card headerCard = new Card("匹配概览", header, actions);
         Card dimCard = new Card("五维拆解(逐维说明)", dimBox, emptyDimLabel);
         VBox.setVgrow(dimCard, javafx.scene.layout.Priority.ALWAYS);
+        Card insightCard = new Card("算法洞察(反事实 / 图谱路径 / v4 归因)",
+                insightBox, emptyInsightLabel);
         Card strengthCard = new Card("优势技能", strengthTable);
         VBox.setVgrow(strengthCard, javafx.scene.layout.Priority.ALWAYS);
         Card gapCard = new Card("差距技能(优先补齐)", gapTable);
@@ -121,7 +128,7 @@ public class MatchDetailPage extends Page {
         HBox.setHgrow(strengthCard, javafx.scene.layout.Priority.ALWAYS);
         HBox.setHgrow(gapCard, javafx.scene.layout.Priority.ALWAYS);
 
-        getChildren().addAll(backButton, headerCard, dimCard, tables);
+        getChildren().addAll(backButton, headerCard, dimCard, insightCard, tables);
     }
 
     @Override
@@ -183,6 +190,7 @@ public class MatchDetailPage extends Page {
                 JsonUtils.readListOfMaps(detail.strengthsJson())));
         gapTable.setItems(FXCollections.observableArrayList(
                 JsonUtils.readListOfMaps(detail.gapsJson())));
+        fillInsights(detail, explanation);
 
         InterestState state = loaded.state();
         favorited = state != null && state.favorited();
@@ -195,6 +203,100 @@ public class MatchDetailPage extends Page {
         }
     }
 
+    /** 算法洞察:反事实、图谱路径、v4 校准与特征归因(全部来自落库快照)。 */
+    private void fillInsights(MatchDetail detail, Map<String, Object> explanation) {
+        insightBox.getChildren().clear();
+
+        Object ltrSummary = explanation == null ? null : explanation.get("ltrSummary");
+        if (ltrSummary != null) {
+            addInsightLine("v4.0 学习排序", String.valueOf(ltrSummary));
+        }
+        Object attribution = explanation == null ? null : explanation.get("featureAttribution");
+        if (attribution instanceof java.util.List<?> rows && !rows.isEmpty()) {
+            StringBuilder text = new StringBuilder();
+            for (Object row : rows) {
+                if (row instanceof Map<?, ?> m) {
+                    if (!text.isEmpty()) {
+                        text.append(";");
+                    }
+                    text.append(m.get("feature")).append(" = ").append(m.get("value"))
+                            .append("(贡献 ").append(m.get("contribution")).append(")");
+                }
+            }
+            addInsightLine("特征归因 Top5", text.toString());
+        }
+
+        MatchInsights insights = detail.insights();
+        if (insights.effectiveVersion() != null) {
+            StringBuilder text = new StringBuilder("v").append(insights.effectiveVersion());
+            if (insights.requestedVersion() != null
+                    && !insights.requestedVersion().equals(insights.effectiveVersion())) {
+                text.append("(请求 v").append(insights.requestedVersion()).append(")");
+            }
+            if (insights.fallbackReason() != null) {
+                text.append(" · 回退原因 ").append(insights.fallbackReason());
+            }
+            addInsightLine("生效版本", text.toString());
+        }
+        if (insights.counterfactuals() != null && !insights.counterfactuals().isEmpty()) {
+            StringBuilder text = new StringBuilder();
+            for (MatchInsights.CounterfactualItem item : insights.counterfactuals()) {
+                if (!text.isEmpty()) {
+                    text.append(";");
+                }
+                text.append(item.skill()).append(" ").append(item.fromLevel())
+                        .append("→").append(item.toLevel()).append(" 级,预计 +")
+                        .append(item.delta()).append(" 分");
+            }
+            addInsightLine("反事实提升", text.toString());
+        }
+        if (insights.graphPaths() != null && !insights.graphPaths().isEmpty()) {
+            StringBuilder text = new StringBuilder();
+            for (MatchInsights.GraphPath path : insights.graphPaths()) {
+                if (!text.isEmpty()) {
+                    text.append(";");
+                }
+                text.append(path.target()).append(":")
+                        .append(String.join(" → ", path.path()));
+            }
+            addInsightLine("技能图谱路径", text.toString());
+        }
+        if (insights.learningPath() != null && !insights.learningPath().isEmpty()) {
+            StringBuilder text = new StringBuilder();
+            for (MatchInsights.PathStep step : insights.learningPath()) {
+                if (!text.isEmpty()) {
+                    text.append(";");
+                }
+                text.append(step.skill());
+                if (step.hours() != null) {
+                    text.append("(").append(step.hours()).append("h)");
+                }
+            }
+            addInsightLine("图谱学习路径", text.toString());
+        }
+        if (Boolean.TRUE.equals(insights.mmrApplied())) {
+            addInsightLine("MMR 多样性重排",
+                    "已生效" + (insights.rankBeforeMmr() == null ? ""
+                            : ",重排前第 " + insights.rankBeforeMmr() + " 名"));
+        }
+
+        boolean empty = insightBox.getChildren().isEmpty();
+        emptyInsightLabel.setVisible(empty);
+        emptyInsightLabel.setManaged(empty);
+    }
+
+    private void addInsightLine(String name, String text) {
+        Label nameLabel = new Label(name);
+        nameLabel.getStyleClass().add("form-label");
+        nameLabel.setMinWidth(120);
+        Label textLabel = new Label(text);
+        textLabel.setWrapText(true);
+        textLabel.getStyleClass().add("ai-summary");
+        HBox row = new HBox(10, nameLabel, textLabel);
+        row.getStyleClass().add("score-row");
+        insightBox.getChildren().add(row);
+    }
+
     private void showEmpty(String message) {
         titleLabel.setText("未找到匹配详情");
         companyLine.setText("");
@@ -202,6 +304,9 @@ public class MatchDetailPage extends Page {
         levelBadge.setText("—");
         confidenceValue.setText("—");
         dimBox.getChildren().clear();
+        insightBox.getChildren().clear();
+        emptyInsightLabel.setVisible(true);
+        emptyInsightLabel.setManaged(true);
         emptyDimLabel.setText(message);
         emptyDimLabel.setVisible(true);
         emptyDimLabel.setManaged(true);

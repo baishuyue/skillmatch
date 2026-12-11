@@ -74,7 +74,7 @@ public class JobAdminPage extends Page {
     @Override
     protected void build() {
         keywordField = new TextField();
-        keywordField.setPromptText("岗位名称 / 公司 / 城市关键词");
+        keywordField.setPromptText("岗位名称 / 用人单位 / 城市关键词");
         keywordField.setPrefWidth(210);
         statusBox = new ComboBox<>();
         statusBox.setPrefWidth(120);
@@ -134,7 +134,7 @@ public class JobAdminPage extends Page {
         TableColumn<JobSummary, String> categoryCol =
                 Tables.column("类别", 110, JobSummary::categoryName);
         TableColumn<JobSummary, String> companyCol =
-                Tables.column("公司", 140, JobSummary::companyName);
+                Tables.column("用人单位", 140, JobSummary::companyName);
         TableColumn<JobSummary, String> cityCol =
                 Tables.column("城市", 80, JobSummary::city);
         TableColumn<JobSummary, String> salaryCol =
@@ -476,7 +476,7 @@ public class JobAdminPage extends Page {
         form.add(titleField, 1, 0);
         form.add(caption("岗位类别"), 2, 0);
         form.add(categoryBox, 3, 0);
-        form.add(caption("公司名称"), 0, 1);
+        form.add(caption("用人单位名称"), 0, 1);
         form.add(companyField, 1, 1);
         form.add(caption("工作城市"), 2, 1);
         form.add(cityField, 3, 1);
@@ -524,7 +524,7 @@ public class JobAdminPage extends Page {
             }
             if (company.length() < 2) {
                 event.consume();
-                UI.warn("请填写公司名称", "公司名称至少 2 个字(50 字内)");
+                UI.warn("请填写用人单位名称", "用人单位名称至少 2 个字(50 字内)");
                 return;
             }
             if (city.length() < 2) {

@@ -191,7 +191,8 @@
     -fx-padding: 48 16 48 16;
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 12;
-    -fx-border-color: dashed #C4CFDB;
+    -fx-border-color: #C4CFDB;
+    -fx-border-style: dashed;
     -fx-border-radius: 12;
 }
 
@@ -202,7 +203,8 @@
     -fx-padding: 42 18 42 18;
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 12;
-    -fx-border-color: dashed #C4CFDB;
+    -fx-border-color: #C4CFDB;
+    -fx-border-style: dashed;
     -fx-border-radius: 12;
 }
 
