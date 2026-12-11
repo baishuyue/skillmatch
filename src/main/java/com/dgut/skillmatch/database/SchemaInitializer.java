@@ -38,6 +38,12 @@ public final class SchemaInitializer {
                     ps.executeUpdate();
                 }
             }
+            if (!tableExists(conn, "skill_relations")) {
+                // P9 §3.3 技能图谱:已建库的老库幂等补建 skill_aliases/skill_relations
+                // 并灌入种子关系(技能 id 经 skills 字典名字解析,INSERT IGNORE 幂等);
+                // 新库已由 schema.sql 建表 + seed.sql 灌种子,此处直接跳过。
+                SqlScriptRunner.runResource(conn, "/sql/graph_tables.sql");
+            }
             DataSeeder.seedIfEmpty(conn);
         });
     }
