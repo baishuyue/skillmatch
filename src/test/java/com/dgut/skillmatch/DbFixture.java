@@ -25,8 +25,28 @@ import java.util.List;
  * 3307 实例不可达或口令缺失 → 直接失败(fail-not-skip,禁止 Assumption 跳过)。
  */
 public final class DbFixture {
-    public static final String TEST_DB = "skillmatch_test";
+    /**
+     * 测试库名:默认 skillmatch_test;可用环境变量 SKILLMATCH_TEST_DB 覆盖,
+     * 以便多个工作树/检出并行跑集成测试时各用各的库、互不干扰(wipeTestRows 会清理
+     * 全部 t- 前缀测试行,共用一个库会互相误删)。
+     * 红线不变:覆盖值只允许 skillmatch_test 前缀(小写字母/数字/下划线,总长 ≤ 32),
+     * 守门断言仍要求 SELECT DATABASE() 与之完全一致。
+     */
+    public static final String TEST_DB = resolveTestDb();
     private static final String HOST = "jdbc:mysql://127.0.0.1:3307/";
+
+    private static String resolveTestDb() {
+        String name = System.getenv("SKILLMATCH_TEST_DB");
+        if (name == null || name.isBlank()) {
+            return "skillmatch_test";
+        }
+        name = name.trim();
+        if (!name.matches("skillmatch_test[a-z0-9_]{0,17}")) {
+            throw new IllegalStateException(
+                    "SKILLMATCH_TEST_DB 非法(只允许 skillmatch_test 前缀): " + name);
+        }
+        return name;
+    }
     private static final String PARAMS =
             "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
                     + "&characterEncoding=UTF-8";
