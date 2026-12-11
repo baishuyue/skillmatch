@@ -29,6 +29,15 @@ public final class SchemaInitializer {
                 // 新库则已由 schema.sql 全量建好,此处直接跳过。
                 SqlScriptRunner.runResource(conn, "/sql/resume_analyses.sql");
             }
+            if (!columnExists(conn, "match_results", "rank_no")) {
+                // P9 rank_no:match_results 的最终展示顺序(1..N,2.1 起 MMR 重排后)。
+                // 已建库的老库幂等补列;新库已由 schema.sql 建好直接跳过;
+                // 历史行保持 NULL,读取时按 rank_no IS NULL 退回分数排序。
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "ALTER TABLE match_results ADD COLUMN rank_no INT NULL")) {
+                    ps.executeUpdate();
+                }
+            }
             DataSeeder.seedIfEmpty(conn);
         });
     }
@@ -45,6 +54,19 @@ public final class SchemaInitializer {
                 "SELECT COUNT(*) FROM information_schema.tables "
                         + "WHERE table_schema = DATABASE() AND table_name = ?")) {
             ps.setString(1, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        }
+    }
+
+    /** 列存在性(P9:老库幂等补列用,如 match_results.rank_no)。 */
+    static boolean columnExists(Connection conn, String table, String column) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM information_schema.columns "
+                        + "WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?")) {
+            ps.setString(1, table);
+            ps.setString(2, column);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() && rs.getLong(1) > 0;
             }

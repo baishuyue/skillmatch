@@ -1,0 +1,402 @@
+package com.dgut.skillmatch.service;
+
+import com.dgut.skillmatch.DbFixture;
+import com.dgut.skillmatch.config.AppConfig;
+import com.dgut.skillmatch.database.ConnectionManager;
+import com.dgut.skillmatch.database.TransactionManager;
+import com.dgut.skillmatch.exception.BusinessException;
+import com.dgut.skillmatch.model.MatchDetail;
+import com.dgut.skillmatch.model.MatchInsights;
+import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.repository.AuditLogDao;
+import com.dgut.skillmatch.repository.CareerPreferenceDao;
+import com.dgut.skillmatch.repository.CertificateDao;
+import com.dgut.skillmatch.repository.ExperienceDao;
+import com.dgut.skillmatch.repository.JobCategoryDao;
+import com.dgut.skillmatch.repository.JobDao;
+import com.dgut.skillmatch.repository.JobMajorDao;
+import com.dgut.skillmatch.repository.JobSkillDao;
+import com.dgut.skillmatch.repository.MajorDao;
+import com.dgut.skillmatch.repository.MatchResultDao;
+import com.dgut.skillmatch.repository.ProjectDao;
+import com.dgut.skillmatch.repository.RecommendationRunDao;
+import com.dgut.skillmatch.repository.StudentDao;
+import com.dgut.skillmatch.repository.StudentSkillDao;
+import com.dgut.skillmatch.repository.UserDao;
+import com.dgut.skillmatch.util.JsonUtils;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * P9 §3.4 服务层集成用例:2.0 / 2.1 / 3.0 三版本各生成一次 ——
+ * 版本号落库(recommendation_runs.algorithm_version)、rank_no = 1..N 的最终展示序、
+ * explanation 的 enhance 键解析为 {@link MatchInsights}(UI 不解析 JSON)、
+ * 单次覆盖不影响配置默认(默认仍 2.0)、未知版本 IllegalArgumentException、
+ * 老师/管理员代生成审计 detail 记录版本(回退另记请求版本与原因)。
+ * 另含:v2.1 四名演示学生 Top-1 不变(J01/J03/J01/J04)、3.0 回退口径 Top-1 一致、
+ * 空画像 BIZ-007 保护与版本无关、公平性红线上限(姓名/学号不影响排序;
+ * 库表本无性别/年龄/民族/籍贯/学校特征列,排序输入只有画像技能/偏好/经历)。
+ *
+ * <p>演示学生运行与 EV-01/EV-02 同口径:预期写入,不做清理(历史行不动);
+ * 夹具学生(t- 前缀)在 @BeforeAll/@AfterAll 统一清理。
+ */
+class RecommendationVersionIntegrationTest {
+
+    /** 种子岗位 id(与 skillmatch_test 库 jobs 表一致,同 Ev02 口径)。 */
+    private static final long J01 = 1, J03 = 3, J04 = 4;
+
+    /** 种子演示学生(student01 张三 / student02 李四 / student03 王五 / student04 赵六)。 */
+    private static final List<String> DEMO_USERNAMES =
+            List.of("student01", "student02", "student03", "student04");
+
+    private record DemoStudent(long userId, String username, String realName, long studentId) {
+    }
+
+    private static List<DemoStudent> demos;
+
+    @BeforeAll
+    static void setUp() {
+        DbFixture.wipeTestRows();
+        demos = loadDemoStudents();
+    }
+
+    @AfterAll
+    static void tearDown() {
+        DbFixture.wipeTestRows();
+    }
+
+    // ------------------------------------------------------------ 用例
+
+    @Test
+    @DisplayName("三版本各生成一次:2.0 落 2.0 / 2.1 落 2.1 / 3.0 回退落 2.0(G-07 分数逐位一致)")
+    void threeVersionsEachGenerateOnce() {
+        RecommendationService service = service();
+        DemoStudent zhang = demo("student01");
+        Session session = studentSession(zhang);
+
+        // ---- v2.0:run 落 2.0,Top-1 J01,explanation 无 enhance 键(纯 2.0 逐位兼容)
+        RecommendationService.GenerationResult v20 =
+                service.generate(session, zhang.studentId(), "2.0");
+        assertEquals("2.0", v20.algorithmVersion(), "run 落实际生效版本 2.0");
+        assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
+                        + " FROM recommendation_runs WHERE id = " + v20.runId()),
+                "DB 行 algorithm_version = 2.0");
+        assertEquals(J01, v20.results().get(0).jobId(), "张三 Top-1 = J01(v2.0 金标)");
+        assertRankNoMatchesDisplayOrder(v20);
+        MatchInsights plain = v20.results().get(0).insights();
+        assertNotNull(plain, "2.0 历史口径解析为空洞察(永不为 null)");
+        assertNull(plain.effectiveVersion(), "纯 2.0 运行无 enhance 键 → effectiveVersion 为空");
+        assertNull(plain.mmrApplied(), "2.0 历史行无 MMR 信息");
+        assertFalse(JsonUtils.readMap(v20.results().get(0).explanationJson())
+                        .containsKey("enhance"),
+                "2.0 纯运行的 explanation 保持原键集(不加 enhance,G-07 逐位兼容)");
+
+        // ---- v2.1:run 落 2.1,Top-1 不变,enhance 解析出 mmr / 反事实
+        RecommendationService.GenerationResult v21 =
+                service.generate(session, zhang.studentId(), "2.1");
+        assertEquals("2.1", DbFixture.queryString("SELECT algorithm_version"
+                        + " FROM recommendation_runs WHERE id = " + v21.runId()),
+                "DB 行 algorithm_version = 2.1");
+        assertEquals(J01, v21.results().get(0).jobId(),
+                "2.1 Top-1 不变(缺口惩罚不换向、MMR 首轮取分数第一)");
+        assertRankNoMatchesDisplayOrder(v21);
+        MatchInsights insights = v21.results().get(0).insights();
+        assertEquals("2.1", insights.effectiveVersion(), "enhance 记录实际生效 2.1");
+        assertNull(insights.fallbackReason(), "未回退时 fallbackReason 为空");
+        assertEquals(Boolean.TRUE, insights.mmrApplied(),
+                "已发布岗位 ≥ 2 个 → MMR 生效(applied = true)");
+        assertEquals(Integer.valueOf(1), insights.rankBeforeMmr(),
+                "Top-1 的 MMR 前名次 = 1(重排不动 Top-1)");
+        assertNotNull(insights.counterfactuals(), "反事实列表非 null(可为空)");
+        for (MatchInsights.CounterfactualItem item : insights.counterfactuals()) {
+            assertTrue(item.delta() > 0.0, "反事实条目只含正增益: " + item);
+        }
+        assertTrue(JsonUtils.readMap(v21.results().get(0).explanationJson())
+                        .containsKey("enhance"),
+                "2.1 的 explanation 带 enhance 键(原键不动,追加 enhance)");
+
+        // ---- v3.0(本里程碑):图谱未接入 → 回退 v2.0 引擎,分数与纯 2.0 逐位一致
+        RecommendationService.GenerationResult v30 =
+                service.generate(session, zhang.studentId(), "3.0");
+        assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
+                        + " FROM recommendation_runs WHERE id = " + v30.runId()),
+                "3.0 图谱不可用 → run 落实际生效版本 2.0(P9 §3.1 #4)");
+        List<Long> v20Jobs = v20.results().stream().map(MatchDetail::jobId).toList();
+        List<Long> v30Jobs = v30.results().stream().map(MatchDetail::jobId).toList();
+        assertEquals(v20Jobs, v30Jobs, "3.0 回退运行的岗位序与纯 2.0 一致(G-07)");
+        assertEquals(v20.results().size(), v30.results().size(), "条数一致");
+        for (int i = 0; i < v20Jobs.size(); i++) {
+            assertEquals(0, v20.results().get(i).totalScore()
+                            .compareTo(v30.results().get(i).totalScore()),
+                    "G-07 回退分数逐位一致(第 " + (i + 1) + " 位)");
+        }
+        MatchInsights fallback = v30.results().get(0).insights();
+        assertEquals("2.0", fallback.effectiveVersion(), "enhance 记录实际生效 2.0");
+        assertEquals("3.0", fallback.requestedVersion(), "enhance 记录请求版本 3.0");
+        assertEquals("GRAPH_NOT_READY", fallback.fallbackReason(),
+                "回退原因(本里程碑:图谱引擎未接入)");
+        assertRankNoMatchesDisplayOrder(v30);
+    }
+
+    @Test
+    @DisplayName("单次覆盖不影响配置默认:覆盖 2.1 后,默认生成仍落 2.0")
+    void overrideKeepsConfigDefaultAtV20() {
+        RecommendationService service = service();
+        long userId = DbFixture.insertTestUser("t-algver", Role.STUDENT, "版本甲");
+        long studentId = DbFixture.insertTestStudent(userId, "2024P9V001", "版本甲", true);
+        DbFixture.insertTestStudentSkill(studentId, 1, 3);
+        DbFixture.insertTestStudentSkill(studentId, 24, 3);
+        Session session = new Session(userId, "t-algver", Role.STUDENT, "版本甲");
+
+        RecommendationService.GenerationResult overridden =
+                service.generate(session, studentId, "2.1");
+        assertEquals("2.1", overridden.algorithmVersion(), "单次覆盖生效(2.1)");
+        assertEquals("2.1", DbFixture.queryString("SELECT algorithm_version"
+                        + " FROM recommendation_runs WHERE id = " + overridden.runId()),
+                "覆盖运行落 2.1");
+
+        RecommendationService.GenerationResult next = service.generate(session, studentId);
+        assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
+                        + " FROM recommendation_runs WHERE id = " + next.runId()),
+                "覆盖只作用于当次;之后默认生成仍为配置默认 2.0");
+        assertEquals("2.0", AppConfig.load().algorithmVersion(),
+                "app.properties 的 recommendation.algorithm_version 默认 2.0(逐次重读)");
+    }
+
+    @Test
+    @DisplayName("未知版本(含 4.0 等未支持值)→ IllegalArgumentException,列出可选值")
+    void illegalVersionRejectedWithValidValues() {
+        RecommendationService service = service();
+        DemoStudent zhang = demo("student01");
+        Session session = studentSession(zhang);
+        for (String bad : new String[]{"9.9", "4.0", "v2", ""}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> service.generate(session, zhang.studentId(), bad),
+                    "未知版本应拒绝: " + bad);
+            for (String valid : AlgorithmVersionRef.SUPPORTED) {
+                assertTrue(e.getMessage().contains(valid),
+                        "报错应列出可选值 " + valid + ",实际: " + e.getMessage());
+            }
+        }
+        // 大小写与首尾空格的宽容口径(单次覆盖入参)
+        assertEquals("2.1", service.generate(session, zhang.studentId(), " 2.1 ")
+                .algorithmVersion(), "入参宽容:忽略大小写与首尾空格");
+    }
+
+    @Test
+    @DisplayName("管理员代生成审计:detail 记实际版本;回退另记请求版本与原因")
+    void auditRecordsEffectiveVersionAndFallback() {
+        RecommendationService service = service();
+        long adminId = DbFixture.insertTestUser("t-algadmin", Role.ADMIN, "版本管理员");
+        DemoStudent zhang = demo("student01");
+        Session admin = new Session(adminId, "t-algadmin", Role.ADMIN, "版本管理员");
+
+        RecommendationService.GenerationResult v21 =
+                service.generate(admin, zhang.studentId(), "2.1");
+        assertEquals("2.1", v21.algorithmVersion(), "管理员可代生成(ADMIN 放行)");
+        Map<String, Object> detail = latestAudit(adminId, zhang.studentId());
+        assertEquals("2.1", String.valueOf(detail.get("algorithmVersion")),
+                "审计 detail 记录实际生效版本");
+        assertEquals("GENERATE_RECOMMENDATION", String.valueOf(detail.get("action")));
+        assertFalse(detail.containsKey("fallbackReason"), "未回退不记 fallbackReason");
+
+        RecommendationService.GenerationResult v30 =
+                service.generate(admin, zhang.studentId(), "3.0");
+        assertEquals("2.0", v30.algorithmVersion(), "管理员代生成 3.0 同样回退 2.0");
+        Map<String, Object> fallbackDetail = latestAudit(adminId, zhang.studentId());
+        assertEquals("2.0", String.valueOf(fallbackDetail.get("algorithmVersion")),
+                "回退后审计记实际版本 2.0");
+        assertEquals("3.0", String.valueOf(fallbackDetail.get("requestedVersion")),
+                "回退时另记请求版本");
+        assertEquals("GRAPH_NOT_READY", String.valueOf(fallbackDetail.get("fallbackReason")),
+                "回退原因口径与 enhance 一致");
+    }
+
+    @Test
+    @DisplayName("四名演示学生 v2.1 Top-1 不变(J01/J03/J01/J04);3.0 回退口径 Top-1 一致")
+    void demoStudentsKeepTopOneUnderV21() {
+        RecommendationService service = service();
+        long[] expectedTopJobs = {J01, J03, J01, J04};
+        for (int i = 0; i < demos.size(); i++) {
+            DemoStudent demo = demos.get(i);
+            Session session = studentSession(demo);
+            RecommendationService.GenerationResult v21 =
+                    service.generate(session, demo.studentId(), "2.1");
+            RecommendationService.GenerationResult v30 =
+                    service.generate(session, demo.studentId(), "3.0");
+            assertEquals(expectedTopJobs[i], v21.results().get(0).jobId(),
+                    demo.realName() + " v2.1 Top-1 不变(P9 §3.2 验收)");
+            assertEquals(expectedTopJobs[i], v30.results().get(0).jobId(),
+                    demo.realName() + " 3.0(本里程碑回退 2.0)Top-1 与金标一致");
+            // 实测证据(控制台,P9 金标对照表数据源):三版本 Top-1 总分/置信度
+            MatchDetail top21 = v21.results().get(0);
+            MatchDetail top30 = v30.results().get(0);
+            System.out.println("P9 金标实测: " + demo.username() + " " + demo.realName()
+                    + " | v2.1 Top-1 J" + top21.jobId() + " " + top21.jobTitle()
+                    + " 总分 " + top21.totalScore().toPlainString()
+                    + " 置信度 " + top21.confidence().toPlainString()
+                    + " | v3.0(回退 2.0)J" + top30.jobId()
+                    + " 总分 " + top30.totalScore().toPlainString()
+                    + " 置信度 " + top30.confidence().toPlainString());
+        }
+    }
+
+    @Test
+    @DisplayName("空画像 BIZ-007 保护与版本无关:三版本都被引导先完善画像")
+    void emptyProfileStillBlockedPerVersion() {
+        RecommendationService service = service();
+        long userId = DbFixture.insertTestUser("t-algempty", Role.STUDENT, "空画像生");
+        long studentId = DbFixture.insertTestStudent(userId, "2024P9E001", "空画像生", true);
+        Session session = new Session(userId, "t-algempty", Role.STUDENT, "空画像生");
+        for (String version : new String[]{"2.0", "2.1", "3.0"}) {
+            BusinessException e = assertThrows(BusinessException.class,
+                    () -> service.generate(session, studentId, version),
+                    "版本不影响空画像保护: " + version);
+            assertEquals("BIZ-007", e.getErrorCode(),
+                    "空画像(无技能/项目/实习/偏好)→ BIZ-007: " + version);
+        }
+    }
+
+    @Test
+    @DisplayName("公平性红线:姓名/学号不同、画像相同 → 排序与分数逐位一致")
+    void nameAndStudentNoDoNotChangeRanking() {
+        RecommendationService service = service();
+        // 两名夹具学生:技能画像完全相同(Java/MySQL/Spring Boot/Git),只差姓名与学号。
+        // 库表无性别/年龄/民族/籍贯/学校特征列(students 只有学号/姓名/专业/年级/学历/
+        // 毕业年份/简介/授权),排序输入只含画像技能/偏好/经历 —— 姓名学号不进引擎。
+        long u1 = DbFixture.insertTestUser("t-fair-a", Role.STUDENT, "公平甲");
+        long s1 = DbFixture.insertTestStudent(u1, "2024P9F001", "公平甲", true);
+        long u2 = DbFixture.insertTestUser("t-fair-b", Role.STUDENT, "公平乙");
+        long s2 = DbFixture.insertTestStudent(u2, "2024P9F002", "公平乙", true);
+        long[][] skills = {{1, 3}, {24, 3}, {9, 2}, {55, 3}};
+        for (long[] sk : skills) {
+            DbFixture.insertTestStudentSkill(s1, sk[0], (int) sk[1]);
+            DbFixture.insertTestStudentSkill(s2, sk[0], (int) sk[1]);
+        }
+        RecommendationService.GenerationResult g1 = service.generate(
+                new Session(u1, "t-fair-a", Role.STUDENT, "公平甲"), s1);
+        RecommendationService.GenerationResult g2 = service.generate(
+                new Session(u2, "t-fair-b", Role.STUDENT, "公平乙"), s2);
+        assertEquals(g1.results().size(), g2.results().size(), "候选域相同 → 条数相同");
+        List<Long> jobs1 = g1.results().stream().map(MatchDetail::jobId).toList();
+        List<Long> jobs2 = g2.results().stream().map(MatchDetail::jobId).toList();
+        assertEquals(jobs1, jobs2, "岗位排序逐位一致(姓名/学号不进排序键)");
+        for (int i = 0; i < jobs1.size(); i++) {
+            assertEquals(0, g1.results().get(i).totalScore()
+                            .compareTo(g2.results().get(i).totalScore()),
+                    "总分逐位一致(第 " + (i + 1) + " 位)");
+            assertEquals(0, g1.results().get(i).confidence()
+                            .compareTo(g2.results().get(i).confidence()),
+                    "置信度逐位一致(第 " + (i + 1) + " 位)");
+        }
+    }
+
+    // ------------------------------------------------------------ 断言与装配
+
+    /** rank_no = 1..N 的最终展示序:按 rank_no 读出即返回顺序,且无 NULL 行。 */
+    private static void assertRankNoMatchesDisplayOrder(
+            RecommendationService.GenerationResult generation) {
+        int n = generation.results().size();
+        assertTrue(n >= 1, "运行结果非空(前置)");
+        List<String> expected = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            expected.add((i + 1) + ":" + generation.results().get(i).jobId());
+        }
+        String actual = DbFixture.queryString(
+                "SELECT GROUP_CONCAT(CONCAT(rank_no, ':', job_id) ORDER BY rank_no"
+                        + " SEPARATOR ',') FROM match_results WHERE run_id = "
+                        + generation.runId());
+        assertEquals(String.join(",", expected), actual,
+                "rank_no 应为 1..N 且等于最终展示序(MMR 重排后的返回顺序)");
+        assertEquals(0, DbFixture.queryLong("SELECT COUNT(*) FROM match_results"
+                        + " WHERE run_id = " + generation.runId() + " AND rank_no IS NULL"),
+                "新写入行的 rank_no 全部非空");
+        assertEquals(n, (int) DbFixture.queryLong("SELECT top_n FROM recommendation_runs"
+                        + " WHERE id = " + generation.runId()), "top_n = 展示条数");
+        assertTrue(generation.candidateCount() >= n,
+                "candidate_count ≥ 展示条数(候选域 ⊇ 展示域)");
+    }
+
+    /** 管理员最近一条代生成审计的 detail(已按 user/action/实体过滤)。 */
+    private static Map<String, Object> latestAudit(long userId, long studentId) {
+        return JsonUtils.readMap(DbFixture.queryString(
+                "SELECT detail FROM audit_logs WHERE user_id = " + userId
+                        + " AND action = 'RECOMMENDATION_GENERATE' AND entity_id = "
+                        + studentId + " ORDER BY id DESC LIMIT 1"));
+    }
+
+    private static RecommendationService service() {
+        ConnectionManager m = DbFixture.manager();
+        return new RecommendationService(
+                new AccessService(new UserDao(m), new StudentDao(m)),
+                new TransactionManager(m),
+                AppConfig.load(),
+                new StudentDao(m), new MajorDao(m), new StudentSkillDao(m),
+                new ProjectDao(m), new ExperienceDao(m), new CertificateDao(m),
+                new CareerPreferenceDao(m), new JobDao(m), new JobSkillDao(m),
+                new JobMajorDao(m), new JobCategoryDao(m),
+                new RecommendationRunDao(m), new MatchResultDao(m), new AuditLogDao(m));
+    }
+
+    private static Session studentSession(DemoStudent demo) {
+        return new Session(demo.userId(), demo.username(), Role.STUDENT, demo.realName());
+    }
+
+    private static DemoStudent demo(String username) {
+        return demos.stream().filter(d -> d.username().equals(username)).findFirst()
+                .orElseThrow(() -> new IllegalStateException("缺少演示学生 " + username));
+    }
+
+    private static List<DemoStudent> loadDemoStudents() {
+        String inList = DEMO_USERNAMES.stream()
+                .map(username -> "'" + username + "'").collect(Collectors.joining(", "));
+        return query("SELECT u.id, u.username, u.real_name, s.id FROM users u"
+                        + " JOIN students s ON s.user_id = u.id"
+                        + " WHERE u.username IN (" + inList + ") AND u.role = 'STUDENT'"
+                        + " ORDER BY u.username",
+                rs -> new DemoStudent(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getLong(4)));
+    }
+
+    /** 通用只读查询(DbFixture 连接 + guard + 逐行映射,同 EV-01 模式)。 */
+    @FunctionalInterface
+    private interface RowMapper<T> {
+        T map(ResultSet rs) throws SQLException;
+    }
+
+    private static <T> List<T> query(String sql, RowMapper<T> mapper) {
+        return DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            List<T> rows = new ArrayList<>();
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery(sql)) {
+                while (rs.next()) {
+                    rows.add(mapper.map(rs));
+                }
+            }
+            return rows;
+        });
+    }
+
+    /** 可选版本口径引用(仅测试内常量,避免测试类依赖枚举实现)。 */
+    private static final class AlgorithmVersionRef {
+        static final List<String> SUPPORTED = List.of("2.0", "2.1", "3.0");
+    }
+}

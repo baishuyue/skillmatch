@@ -20,8 +20,13 @@ import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.model.StudentSkill;
+import com.dgut.skillmatch.recommendation.AlgorithmVersion;
+import com.dgut.skillmatch.recommendation.CounterfactualAnalyzer;
 import com.dgut.skillmatch.recommendation.JobRequirement;
+import com.dgut.skillmatch.recommendation.MatchComparator;
 import com.dgut.skillmatch.recommendation.MatchEngine;
+import com.dgut.skillmatch.recommendation.MatchExplanation;
+import com.dgut.skillmatch.recommendation.MmrReranker;
 import com.dgut.skillmatch.recommendation.ProfileHasher;
 import com.dgut.skillmatch.recommendation.StudentProfile;
 import com.dgut.skillmatch.repository.AuditLogDao;
@@ -40,6 +45,8 @@ import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
 import com.dgut.skillmatch.util.JsonUtils;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -103,8 +110,19 @@ public class RecommendationService {
                                     int candidateCount, int topN, List<MatchDetail> results) {
     }
 
-    /** 生成推荐:学生本人,或辅导员(已授权)/ 管理员代生成(审计)。 */
+    /** 生成推荐:默认版本 = 配置 recommendation.algorithm_version(当前默认 2.0,P9 §3.1 #2)。 */
     public GenerationResult generate(Session session, long studentId) {
+        return generate(session, studentId, config.algorithmVersion());
+    }
+
+    /**
+     * 生成推荐(单次运行覆盖算法版本,P9 §3.1 #3):2.0 / 2.1 / 3.0,
+     * 未知版本 IllegalArgumentException(提示可选值)。
+     * v2.1 增强环节(MMR/反事实)内部异常时整体回退 v2.0 引擎 ——
+     * 增强永不让 generate 失败;v3.0 图谱不可用同理回退(图谱引擎下一提交接入)。
+     */
+    public GenerationResult generate(Session session, long studentId, String algorithmVersion) {
+        AlgorithmVersion requested = AlgorithmVersion.fromCode(algorithmVersion);
         access.requireRole(session, Role.STUDENT, Role.ADVISOR, Role.ADMIN);
         access.checkStudentAccess(session, studentId, AccessLevel.GENERATE);
 
@@ -122,67 +140,170 @@ public class RecommendationService {
         Map<Long, List<JobMajor>> majorsByJob = jobMajorDao.listByJobIds(
                         candidates.stream().map(Job::id).toList()).stream()
                 .collect(Collectors.groupingBy(JobMajor::jobId));
-
-        // 内存计算(无 I/O,可反复执行)
-        List<MatchResult> all = new ArrayList<>();
-        Map<Long, LocalDateTime> publishedAt = new LinkedHashMap<>();
+        Map<Long, JobRequirement> requirements = new LinkedHashMap<>();
         for (Job job : candidates) {
-            JobRequirement requirement = new JobRequirement(job,
+            requirements.put(job.id(), new JobRequirement(job,
                     categoryNames.getOrDefault(job.categoryId(), ""),
                     skillsByJob.getOrDefault(job.id(), List.of()),
-                    majorsByJob.getOrDefault(job.id(), List.of()));
-            all.add(MatchEngine.compute(0, studentId, profile, requirement));
-            publishedAt.put(job.id(),
-                    job.publishedAt() == null ? LocalDateTime.MIN : job.publishedAt());
+                    majorsByJob.getOrDefault(job.id(), List.of())));
         }
-        // 排序口径(A.7):总分 ↓,置信度 ↓,发布时间 ↓,岗位 id ↑
-        all.sort((a, b) -> {
-            int c = b.totalScore().compareTo(a.totalScore());
-            if (c != 0) {
-                return c;
-            }
-            c = b.confidence().compareTo(a.confidence());
-            if (c != 0) {
-                return c;
-            }
-            c = publishedAt.get(b.jobId()).compareTo(publishedAt.get(a.jobId()));
-            if (c != 0) {
-                return c;
-            }
-            return Long.compare(a.jobId(), b.jobId());
-        });
-        int topN = Math.min(config.topN(), all.size());
-        List<MatchResult> top = all.subList(0, topN);
+        Map<Long, LocalDateTime> publishedAt = MatchComparator.publishedAtOf(candidates);
+
+        // 内存计算(无 I/O,可反复执行);按请求版本分发,2.1 增强异常回退 v2.0
+        Computed computed = compute(requested, studentId, profile, requirements, publishedAt);
         String profileHash = ProfileHasher.hash(profile);
 
         long runId = tx.inTransaction(conn -> {
             long id = runDao.insert(conn, new RecommendationRun(0, studentId,
-                    config.algorithmVersion(), profileHash, all.size(), topN, null));
-            List<MatchResult> withRunId = top.stream()
-                    .map(r -> new MatchResult(id, r.studentId(), r.jobId(), r.totalScore(),
-                            r.skillScore(), r.preferenceScore(), r.backgroundScore(),
-                            r.experienceScore(), r.potentialScore(), r.confidence(),
-                            r.matchLevel(), r.strengthsJson(), r.gapsJson(),
-                            r.explanationJson()))
-                    .collect(Collectors.toList());
-            matchResultDao.insertBatch(conn, withRunId);
+                    computed.effective().code(), profileHash, computed.candidateCount(),
+                    computed.topN(), null));
+            List<MatchResult> rows = new ArrayList<>(computed.display().size());
+            for (int i = 0; i < computed.display().size(); i++) {
+                rows.add(computed.display().get(i).withRunAndRank(id, i + 1));
+            }
+            matchResultDao.insertBatch(conn, rows);
             if (session.role() != Role.STUDENT) {
-                Map<String, Object> detail = new LinkedHashMap<>();
-                detail.put("operator", session.username());
-                detail.put("operatorRole", session.role().name());
-                detail.put("studentId", studentId);
-                detail.put("action", "GENERATE_RECOMMENDATION");
-                detail.put("candidateCount", all.size());
-                detail.put("topN", topN);
-                auditLogDao.insert(conn, session.userId(), "RECOMMENDATION_GENERATE",
-                        "student", studentId, JsonUtils.toJson(detail));
+                auditGenerate(conn, session, studentId, requested, computed);
             }
             return id;
         });
-        return new GenerationResult(runId, config.algorithmVersion(), profileHash,
-                all.size(), topN, matchResultDao.listByRun(runId));
+        return new GenerationResult(runId, computed.effective().code(), profileHash,
+                computed.candidateCount(), computed.topN(),
+                matchResultDao.listByRun(runId));
     }
 
+    // ------------------------------------------------------------ 版本计算(P9)
+
+    /** 单次生成的内存结果:实际生效版本(+回退原因)与最终展示序(Top-N)。 */
+    private record Computed(AlgorithmVersion effective, String fallbackReason,
+                            List<MatchResult> display, int candidateCount, int topN) {
+    }
+
+    /** 反事实解释最多展示条数(P9 §3.2:前 5 条)。 */
+    private static final int COUNTERFACTUAL_TOP_N = 5;
+
+    /** 回退原因口径(审计明细与 explanation 的 enhance 键记录,P9 §3.1 #4)。 */
+    static final String FALLBACK_V21_ERROR = "V21_ENHANCE_ERROR";
+    static final String FALLBACK_GRAPH_NOT_READY = "GRAPH_NOT_READY";
+
+    /** 按请求版本分发计算;2.1 增强异常回退 2.0,增强永不让 generate 失败。 */
+    private Computed compute(AlgorithmVersion requested, long studentId, StudentProfile profile,
+                             Map<Long, JobRequirement> requirements,
+                             Map<Long, LocalDateTime> publishedAt) {
+        if (requested == AlgorithmVersion.V2_0) {
+            return computeV20(studentId, profile, requirements, publishedAt);
+        }
+        if (requested == AlgorithmVersion.V2_1) {
+            try {
+                return computeV21Enhanced(studentId, profile, requirements, publishedAt);
+            } catch (RuntimeException e) {
+                return fallbackComputed(FALLBACK_V21_ERROR, requested, studentId,
+                        profile, requirements, publishedAt);
+            }
+        }
+        // V3_0:图谱引擎在下一提交接入(P9 里程碑);当前阶段图谱不可用,
+        // 按设计 §10.2 口径回退 v2.0 引擎并记录回退原因。
+        return fallbackComputed(FALLBACK_GRAPH_NOT_READY, requested, studentId,
+                profile, requirements, publishedAt);
+    }
+
+    /** v2.0 基线:MatchEngine.compute 逐岗位计算(逐位不变的安全基线),排序口径 A.7。 */
+    private Computed computeV20(long studentId, StudentProfile profile,
+                                Map<Long, JobRequirement> requirements,
+                                Map<Long, LocalDateTime> publishedAt) {
+        List<MatchResult> all = new ArrayList<>(requirements.size());
+        for (JobRequirement requirement : requirements.values()) {
+            all.add(MatchEngine.compute(0, studentId, profile, requirement));
+        }
+        all.sort(MatchComparator.byScore(publishedAt));
+        int topN = Math.min(config.topN(), all.size());
+        return new Computed(AlgorithmVersion.V2_0, null,
+                new ArrayList<>(all.subList(0, topN)), all.size(), topN);
+    }
+
+    /**
+     * v2.1:computeV21(五维口径同 v2.0,只换技能分公式)→ 同一排序口径 →
+     * MMR 只重排 Top-N(λ=0.7,Top-1 恒不变)→ 反事实解释 →
+     * explanation 追加 enhance 键(effectiveVersion/mmr/counterfactual)。
+     */
+    private Computed computeV21Enhanced(long studentId, StudentProfile profile,
+                                         Map<Long, JobRequirement> requirements,
+                                         Map<Long, LocalDateTime> publishedAt) {
+        double gapPenalty = config.gapPenalty();
+        List<MatchResult> all = new ArrayList<>(requirements.size());
+        for (JobRequirement requirement : requirements.values()) {
+            all.add(MatchEngine.computeV21(0, studentId, profile, requirement, gapPenalty));
+        }
+        all.sort(MatchComparator.byScore(publishedAt));
+        int topN = Math.min(config.topN(), all.size());
+        MmrReranker.Reranked reranked = MmrReranker.rerank(
+                new ArrayList<>(all.subList(0, topN)), requirements, config.mmrEnabled());
+
+        List<MatchResult> display = new ArrayList<>(reranked.ordered().size());
+        for (MatchResult r : reranked.ordered()) {
+            JobRequirement requirement = requirements.get(r.jobId());
+            List<Map<String, Object>> counterfactual = new ArrayList<>();
+            for (CounterfactualAnalyzer.Item item : CounterfactualAnalyzer.analyze(
+                    profile, requirement,
+                    p -> MatchEngine.computeV21(0, studentId, p, requirement, gapPenalty)
+                            .totalScore().doubleValue(),
+                    COUNTERFACTUAL_TOP_N)) {
+                counterfactual.add(item.toMap());
+            }
+            Map<String, Object> mmr = new LinkedHashMap<>();
+            mmr.put("applied", reranked.applied());
+            mmr.put("rankBeforeMmr", reranked.rankBeforeMmr().get(r.jobId()));
+            Map<String, Object> enhance = new LinkedHashMap<>();
+            enhance.put("effectiveVersion", AlgorithmVersion.V2_1.code());
+            enhance.put("requestedVersion", AlgorithmVersion.V2_1.code());
+            enhance.put("mmr", mmr);
+            enhance.put("counterfactual", counterfactual);
+            display.add(r.withExplanation(
+                    MatchExplanation.withEnhance(r.explanationJson(), enhance)));
+        }
+        return new Computed(AlgorithmVersion.V2_1, null, display, all.size(), topN);
+    }
+
+    /**
+     * 回退计算:直接走 v2.0 引擎(分数与排序逐位一致),
+     * explanation 的 enhance 键记录 requestedVersion 与 fallbackReason(P9 §3.1 #4)。
+     */
+    private Computed fallbackComputed(String fallbackReason, AlgorithmVersion requested,
+                                      long studentId, StudentProfile profile,
+                                      Map<Long, JobRequirement> requirements,
+                                      Map<Long, LocalDateTime> publishedAt) {
+        Computed base = computeV20(studentId, profile, requirements, publishedAt);
+        List<MatchResult> display = new ArrayList<>(base.display().size());
+        for (MatchResult r : base.display()) {
+            Map<String, Object> enhance = new LinkedHashMap<>();
+            enhance.put("effectiveVersion", AlgorithmVersion.V2_0.code());
+            enhance.put("requestedVersion", requested.code());
+            enhance.put("fallbackReason", fallbackReason);
+            display.add(r.withExplanation(
+                    MatchExplanation.withEnhance(r.explanationJson(), enhance)));
+        }
+        return new Computed(AlgorithmVersion.V2_0, fallbackReason, display,
+                base.candidateCount(), base.topN());
+    }
+
+    /** 代生成审计(P9 §3.4):记录实际生效版本;回退时另记请求版本与回退原因。 */
+    private void auditGenerate(Connection conn, Session session, long studentId,
+                               AlgorithmVersion requested, Computed computed) throws SQLException {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("operator", session.username());
+        detail.put("operatorRole", session.role().name());
+        detail.put("studentId", studentId);
+        detail.put("action", "GENERATE_RECOMMENDATION");
+        detail.put("candidateCount", computed.candidateCount());
+        detail.put("topN", computed.topN());
+        detail.put("algorithmVersion", computed.effective().code());
+        if (computed.fallbackReason() != null) {
+            detail.put("requestedVersion", requested.code());
+            detail.put("fallbackReason", computed.fallbackReason());
+        }
+        auditLogDao.insert(conn, session.userId(), "RECOMMENDATION_GENERATE",
+                "student", studentId, JsonUtils.toJson(detail));
+    }
     /** 推荐历史(E.9):本人/辅导员(已授权)/管理员可见。 */
     public List<RecommendationRun> listRuns(Session session, long studentId) {
         access.checkStudentAccess(session, studentId, AccessLevel.READ);

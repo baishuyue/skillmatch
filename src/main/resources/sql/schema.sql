@@ -316,6 +316,7 @@ CREATE TABLE match_results (
   run_id            BIGINT UNSIGNED NOT NULL,
   student_id        BIGINT UNSIGNED NOT NULL,
   job_id             BIGINT UNSIGNED NOT NULL,
+  rank_no            INT NULL,
   total_score       DECIMAL(5,1) NOT NULL,
   skill_score       DECIMAL(5,1) NOT NULL,
   preference_score  DECIMAL(5,1) NOT NULL,
