@@ -7,9 +7,11 @@ import com.dgut.skillmatch.model.RemotePreference;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.WorkMode;
 import com.dgut.skillmatch.repository.JobDao.JobSearch;
+import com.dgut.skillmatch.service.AuditQueryService;
 import com.dgut.skillmatch.service.JobAlertService.AlertConditions;
 import com.dgut.skillmatch.service.JobService.JobPage;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.util.CsvExporter;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -21,8 +23,12 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -31,6 +37,11 @@ import java.util.function.Function;
  */
 public class JobListPage extends Page {
     private static final int PAGE_SIZE = 10;
+    /** F-06:CSV 导出上限(与审计/AI 用量导出同口径)。 */
+    private static final int EXPORT_MAX_ROWS = AuditQueryService.EXPORT_MAX_ROWS;
+    /** F-06:岗位 CSV 列头(用人单位口径)。 */
+    private static final List<String> JOB_CSV_HEADERS = List.of(
+            "岗位名称", "类别", "用人单位", "城市", "月薪", "用工", "办公", "发布时间");
 
     private final TextField keywordField = new TextField();
     private final ComboBox<JobCategory> categoryBox = new ComboBox<>();
@@ -41,6 +52,7 @@ public class JobListPage extends Page {
     private final Button searchButton = new Button("搜索");
     private final Button resetButton = new Button("重置");
     private final Button subscribeButton = new Button("保存为订阅");
+    private final Button exportButton = new Button("导出 CSV");
     private final TableView<JobSummary> table = new TableView<>();
     private final Button prevButton = new Button("上一页");
     private final Button nextButton = new Button("下一页");
@@ -113,6 +125,10 @@ public class JobListPage extends Page {
             subscribeButton.setOnAction(event -> saveSubscription());
             searchBar.getChildren().add(subscribeButton);
         }
+        // F-06:当前筛选结果导出 CSV(全部登录角色;写导出审计 JOB_LIST_EXPORT)。
+        exportButton.getStyleClass().add("btn-ghost");
+        exportButton.setOnAction(event -> exportCsv());
+        searchBar.getChildren().add(exportButton);
 
         TableColumn<JobSummary, String> titleCol =
                 Tables.column("岗位名称", 190, JobSummary::title);
@@ -241,6 +257,72 @@ public class JobListPage extends Page {
                     .ifPresent(c -> categoryBox.getSelectionModel().select(c));
         }
         initialFilter = null;
+    }
+
+    /** F-06:当前筛选结果导出 CSV(最多前 {@link #EXPORT_MAX_ROWS} 条;写导出审计)。 */
+    private void exportCsv() {
+        File file = FileSaver.pickSaveFile(this, "岗位库.csv", "CSV 文件");
+        if (file == null) {
+            return;
+        }
+        String keyword = trimOrNull(keywordField);
+        Long categoryId = categoryBox.getValue() == null ? null : categoryBox.getValue().id();
+        String city = trimOrNull(cityField);
+        String employment = employmentBox.getValue() == null ? null
+                : employmentBox.getValue().name();
+        String workMode = workModeBox.getValue() == null ? null
+                : workModeBox.getValue().name();
+        SortOption sort = sortBox.getValue();
+        String sortField = sort == null ? "published_at" : sort.field();
+        String sortDir = sort == null ? "DESC" : sort.dir();
+        Session session = sessions.session();
+        UI.db(() -> {
+            JobPage page = ctx.jobService().searchPublishedJobs(session,
+                    new JobSearch(keyword, categoryId, city, employment, workMode,
+                            sortField, sortDir, 1, EXPORT_MAX_ROWS));
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("keyword", keyword);
+            detail.put("categoryId", categoryId);
+            detail.put("city", city);
+            detail.put("employmentType", employment);
+            detail.put("workMode", workMode);
+            detail.put("resultCount", page.jobs().size());
+            detail.put("maxRows", EXPORT_MAX_ROWS);
+            // 取数已过 requireLogin;导出统一经 ExportAuditService 留痕。
+            ctx.exportAuditService().logExport(session, "JOB_LIST_EXPORT",
+                    "jobs", null, detail);
+            return page;
+        }, result -> {
+            List<List<String>> rows = result.jobs().stream()
+                    .map(this::jobCsvRow)
+                    .toList();
+            String csv = CsvExporter.export(JOB_CSV_HEADERS, rows);
+            try {
+                FileSaver.writeText(file, csv);
+            } catch (IOException e) {
+                UI.error("导出失败", e);
+                return;
+            }
+            String message = "已导出 " + rows.size() + " 条岗位到:" + file.getName();
+            if (result.total() > rows.size()) {
+                message += "(筛选命中 " + result.total()
+                        + " 条,仅导出前 " + rows.size() + " 条)";
+            }
+            UI.info("导出成功", message);
+        }, e -> UI.error("导出失败", e));
+    }
+
+    /** 岗位行 → CSV 单元格(月薪与表格同口径文本)。 */
+    private List<String> jobCsvRow(JobSummary job) {
+        return List.of(
+                job.title(),
+                job.categoryName(),
+                job.companyName(),
+                job.city(),
+                salaryText(job),
+                job.employmentType() == null ? "" : job.employmentType().label(),
+                job.workMode() == null ? "" : job.workMode().label(),
+                UI.dateTime(job.publishedAt()));
     }
 
     /** F-04:把当前筛选条件保存为订阅(同条件已有订阅则不重复保存)。 */
