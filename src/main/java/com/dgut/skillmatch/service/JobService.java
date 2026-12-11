@@ -220,7 +220,7 @@ public class JobService {
 
     private void validateJob(Job job, List<JobSkill> skills) {
         ValidationUtils.requireLength(job.title(), "岗位名称", 2, 50);
-        ValidationUtils.requireLength(job.companyName(), "公司名称", 2, 50);
+        ValidationUtils.requireLength(job.companyName(), "用人单位名称", 2, 50);
         ValidationUtils.requireLength(job.city(), "工作城市", 2, 20);
         ValidationUtils.requireMaxLength(job.description(), "岗位描述", 2000);
         ValidationUtils.requireMaxLength(job.responsibilities(), "职责描述", 2000);
