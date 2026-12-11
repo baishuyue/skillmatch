@@ -87,7 +87,7 @@
 | GAP-08 | llm_logs/审计绑定真实大模型调用(设计 2.46 vs 3955 冲突的裁决不变);三态实况(2026-12-10 P6 复核按 LlmService 与 LlmServiceIntegrationTest 实况更正原"本地回退不写"概括):未配置/关闭 → 不写(设计 6.7.8/L3992);远程失败 → 写 FAILED/FALLBACK llm_logs + 老师/管理员代生成时 AI_ASSIST 审计(设计 2.46/L3652);当日超限 → ValidationException 明确报错 |
 | GAP-09 | E.22 显示时间用 createdAt(无 updatedAt) |
 | GAP-10 | E.19 看板筛选器 descoped(只显总榜) |
-| GAP-11 | E.20 审计标签不在用户管理页内展示(显式不做) |
+| GAP-11 | 【2026-12-11 已关闭,P9 F-01】E.20 审计标签不在用户管理页内展示(原显式不做)→ 改为独立管理员「审计与 AI 用量」页(audit-usage):审计日志与 AI 用量按动作/用户/时间筛选、分页、导出 CSV,查看与导出本身也写审计;用户管理页仍不嵌审计标签(原「显式不做」的页面位置口径改为独立页) |
 | GAP-12 | 边界限值以实现为准,与设计 10.4(L1559-1570/L3858/L3930)差异对照——用户名 3-50 位(设计 4-20)、学号 6-30 位纯数字(设计 10-20 位数字/字母)、岗位名称 2-50(设计 2-100)、岗位描述 ≤2000(设计 ≤5000)、项目描述 ≤500(设计 ≤2000)、城市 ≤20(设计 ≤50);实现真值 = ValidationUtils 常量(用户名/密码/学号)+ 服务调用点字面量(其余字段),运行时断言见 ValidationUtilsTest 66 例 + BrutalInputIntegrationTest 用例 2(14 字段);岗位侧字段不在运行时真值表内(2026-12-10 P6 复核补齐本对照表);P8-B(P1-6,2026-12-11)新增并已入运行时真值表:年级 ≤20(students.grade VARCHAR(20);注册/本人改档/管理员代维护三路径)、个人简介 ≤1000(bio 为 TEXT,应用层限 1000;ValidationUtilsTest 边界用例) |
 | GAP-13 | 设计文档 Maven 隔离方案(项目内 .m2)→ 实际用 tools/maven + 用户默认 ~/.m2(aliyun 镜像),文档已按实际口径改写 |
 | GAP-14 | 核心 Service(service 包)行覆盖门限 ≥60% → P4 补测闭合:53.5%→74.8%(938 行);JobService / AuthService / UserService 100%、LearningPathService 79.8%;DashboardService / DictionaryService 0%(聚合口径达标,看板/字典 UI 走明早人工);推荐算法 MatchEngine 95.9% ≥80% 达标 |
@@ -99,7 +99,7 @@
 | GAP-20 | 【P8-D 件一】改写示例口径:设计 §2.10(L188-194)"可选 LLM 改写,LLM 只做改写不做打分" → 实现全程本地模板改写(含量化指标示例),LLM 路径设计预留、默认关闭(与 §8 已知限制「大模型默认关闭」同口径);简历原文不进日志、不进 LLM、不进报告(设计 L498 隐私原则兑现) |
 | GAP-21 | 【P8-D 三件套】老师/管理员只读视图与审计的落地方式:设计 L230/L233/L490-491「老师查看已授权学生的诊断/竞争力(只读)、访问写审计」→ 件一/件二经学生工作区(share=1 授权数据看板入口)只读 + RESUME_ANALYSIS_ACCESS(detail.action=LIST_HISTORY/ANALYZE/DELETE)/ COMPETITIVENESS_ACCESS(detail.action=ANALYZE)审计;件三岗位竞争度按设计 §8.4 为所有登录用户只读聚合,设计未要求审计、实现未写审计(测试断言无审计增量);「你的覆盖率/排名」仅学生本人可见,非学生仅聚合 |
 | GAP-22 | 【P8-D 件三】合成同伴逐技能口径:设计 §4.3 技能稀缺度按「掌握该技能的候选人比例」统计,但合成同伴(PeerPool)无逐技能等级、设计未定义其数据来源 → 「权重降序前缀掌握」确定性近似:总覆盖 c 的同伴掌握累计权重占比 ≤ c 的前缀技能(从最高权重技能向下掌握,掌握量与其总覆盖自洽);演示学生按真实等级(level>0 即掌握);岗位无必需技能时合成同伴覆盖记 0;高权重技能相对普及、低权重技能相对稀缺,与稀缺度语义方向一致 |
-| GAP-23 | 【2026-12-11 终验收评审 C-1,登记未修】登录失败锁定的计数键为登录输入的原样用户名字符串(AuthService.login 中 safe(username) 直接作 LoginLockout 计数键),而 MySQL utf8mb4_0900_ai_ci 排序规则下用户名比较不区分大小写 → 同一账号的大小写变体(student01/Student01/STUDENT01)各计各的 5 次失败,锁定阈值可被大小写变体循环绕过;影响评估:变体绕过只放大可用尝试次数,登录成功仍需正确口令,锁定是防暴力尝试防线而非登录凭证;修复方向:失败计数与锁定查询统一按库内规范用户名作键(先 findAuthByUsername 取实际存储用户名再计数);登记待办,避免在无计划重验锁定语义时改安全关键路径 |
+| GAP-23 | 【2026-12-11 已关闭,P9 D-07】终验收评审 C-1:登录失败锁定的计数键原为登录输入的原样用户名,而 MySQL utf8mb4_0900_ai_ci 下用户名比较不区分大小写,student01/Student01/STUDENT01 各计各的 5 次失败即可绕过锁定。已修复:AuthService.login 先 `findAuthByUsername` 取库内规范用户名作锁定键(查不到才回退输入值),失败计数/锁定查询/成功清除三处共用同一键;回归用例 `AuthServiceCoverageTest`「D-07 回归:大小写变体共享失败计数(5 次即锁定,变体不解锁,会话取规范用户名)」覆盖混合变体 5 次失败→三种写法均 AUTH-006→注入 Clock 推进 5 分钟后任意变体可正常登录。已知边界:锁定计数仍为进程内内存口径(跨进程/重启不共享),属课程范围既有设计 |
 
 另有 D2 上报的冻结层限制(已知限制,夜间不强补):AdminInterestItem 无 jobId(意向记录不能跳岗位详情)、User 无 createdAt、SkillAdminRow 无 categoryId(种子 11 类内安全)、管理列表无分页(客户端过滤)。
 
@@ -114,7 +114,7 @@
 - ValidationUtils 真值表:ValidationUtilsTest 66 例 + BrutalInputIntegrationTest 1-2(14 字段 maxLength 逐项)
 - P8-D 三件套(2026-12-11 夜):全量 mvn -B test → Tests run: 335(273 基线 + 件一 41 + 件二 13 + 件三 8),Failures: 0,Errors: 0,Skipped: 0,BUILD SUCCESS;七个新测试类 62 例 = PiiRedactorTest 5 / ResumeParserTest 10 / ResumeScorerTest 10 / ResumeSuggestionBuilderTest 8 / ResumeAnalysisServiceTest 8(件一)/ CompetitivenessServiceTest 13(件二)/ JobCompetitionServiceTest 8(件三);实现口径与偏差见 §4.7 / GAP-19..22;推荐黄金数字无漂移(eval-report 两文件跑后还原)
 - P8-D QA 对抗验收(同批 0f68e09):新增三件套对抗测试 36 例 = PiiRedactorQaAdversarialTest 7 / ResumeScorerQaIndependentTest 5 / CompetitionQaIndependentTest 14 / P8dQaAdversarialServiceTest 10,全量 mvn -B test → Tests run: 371(335 + QA 36),Failures: 0,Errors: 0,Skipped: 0,BUILD SUCCESS;三件套测试合计 98 例(开发 62 + QA 36);QA 测试数据残留 0、eval 黄金数字无漂移
-- P9 收尾(2026-12-11):alg/app/ui 三工作树合并后全量 `mvn -B test` → **Tests run: 484, Failures: 0, Errors: 0, Skipped: 0, BUILD SUCCESS**(371 基线 + P9 新增 113:版本体系/缺陷修复/降级链/V4GateEvaluationTest/LtrCoreTest 等);四版本 2.0/2.1/3.0/4.0 并存,默认版本按预注册闸门取 **3.0**(v4 G1 FAIL、G2/G3 PASS,v3 自身验收 PASS,见 `docs/pipeline/eval-report-v4.md`,阈值未改);v4 训练与评估数据为合成数据(课程级模拟),非真实招聘数据;推荐页提供版本切换与 v4 校准/归因/图谱路径/反事实展示;UI 可见文案「公司」→「用人单位」
+- P9 收尾(2026-12-11):alg/app/ui 三工作树合并后全量 `mvn -B test` → **Tests run: 484, Failures: 0, Errors: 0, Skipped: 0, BUILD SUCCESS**(371 基线 + P9 新增 113:版本体系/缺陷修复/降级链/V4GateEvaluationTest/LtrCoreTest 等);四版本 2.0/2.1/3.0/4.0 并存,默认版本按预注册闸门取 **3.0**(v4 G1 FAIL、G2/G3 PASS,v3 自身验收 PASS,见 `docs/pipeline/eval-report-v4.md`,阈值未改);v4 训练与评估数据为合成数据(课程级模拟),非真实招聘数据;推荐页提供版本切换与 v4 校准/归因/图谱路径/反事实展示;UI 可见文案「公司」→「用人单位」;表 24→26(v3 图谱 skill_aliases/skill_relations)、主功能页面 21→24(审计与 AI 用量/我的订阅/简历导出);D-01/02/03/07/08 缺陷全部关闭(GAP-23 已修)
 
 ## 7. 截图清单(11.3 手工验收项)
 ✅(2026-12-11 夜 P8-C 完成):`src/test/java/com/dgut/skillmatch/ui/ScreenshotHarness.java` 程序化驱动真实 UI(Platform.startup 起 JavaFX、ViewLoader controllerFactory 注入真实控制器、页面切换全走真实导航方法,无鼠标机器人)生成 18 张 PNG,统一 1280×780,输出至 `docs/screenshots/`:
