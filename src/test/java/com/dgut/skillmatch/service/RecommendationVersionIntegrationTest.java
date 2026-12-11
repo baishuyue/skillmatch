@@ -5,6 +5,8 @@ import com.dgut.skillmatch.config.AppConfig;
 import com.dgut.skillmatch.database.ConnectionManager;
 import com.dgut.skillmatch.database.TransactionManager;
 import com.dgut.skillmatch.exception.BusinessException;
+import com.dgut.skillmatch.graph.GraphLoader;
+import com.dgut.skillmatch.graph.SkillGraph;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.Role;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -50,7 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * explanation 的 enhance 键解析为 {@link MatchInsights}(UI 不解析 JSON)、
  * 单次覆盖不影响配置默认(默认仍 2.0)、未知版本 IllegalArgumentException、
  * 老师/管理员代生成审计 detail 记录版本(回退另记请求版本与原因)。
- * 另含:v2.1 四名演示学生 Top-1 不变(J01/J03/J01/J04)、3.0 回退口径 Top-1 一致、
+ * 另含:v2.1/v3.0 四名演示学生 Top-1 不变(J01/J03/J01/J04)、
+ * G-07 图谱不可用整体回退 2.0(分数与排序逐位一致)、
  * 空画像 BIZ-007 保护与版本无关、公平性红线上限(姓名/学号不影响排序;
  * 库表本无性别/年龄/民族/籍贯/学校特征列,排序输入只有画像技能/偏好/经历)。
  *
@@ -85,7 +89,7 @@ class RecommendationVersionIntegrationTest {
     // ------------------------------------------------------------ 用例
 
     @Test
-    @DisplayName("三版本各生成一次:2.0 落 2.0 / 2.1 落 2.1 / 3.0 回退落 2.0(G-07 分数逐位一致)")
+    @DisplayName("三版本各生成一次:2.0 落 2.0 / 2.1 落 2.1 / 3.0 实算落 3.0(回退口径见 G-07 用例)")
     void threeVersionsEachGenerateOnce() {
         RecommendationService service = service();
         DemoStudent zhang = demo("student01");
@@ -132,27 +136,37 @@ class RecommendationVersionIntegrationTest {
                         .containsKey("enhance"),
                 "2.1 的 explanation 带 enhance 键(原键不动,追加 enhance)");
 
-        // ---- v3.0(本里程碑):图谱未接入 → 回退 v2.0 引擎,分数与纯 2.0 逐位一致
+        // ---- v3.0:图谱就绪实算 → run 落 3.0,Top-1 不变,enhance 解析图谱/路径/反事实
         RecommendationService.GenerationResult v30 =
                 service.generate(session, zhang.studentId(), "3.0");
-        assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
+        assertEquals("3.0", DbFixture.queryString("SELECT algorithm_version"
                         + " FROM recommendation_runs WHERE id = " + v30.runId()),
-                "3.0 图谱不可用 → run 落实际生效版本 2.0(P9 §3.1 #4)");
-        List<Long> v20Jobs = v20.results().stream().map(MatchDetail::jobId).toList();
-        List<Long> v30Jobs = v30.results().stream().map(MatchDetail::jobId).toList();
-        assertEquals(v20Jobs, v30Jobs, "3.0 回退运行的岗位序与纯 2.0 一致(G-07)");
-        assertEquals(v20.results().size(), v30.results().size(), "条数一致");
-        for (int i = 0; i < v20Jobs.size(); i++) {
-            assertEquals(0, v20.results().get(i).totalScore()
-                            .compareTo(v30.results().get(i).totalScore()),
-                    "G-07 回退分数逐位一致(第 " + (i + 1) + " 位)");
-        }
-        MatchInsights fallback = v30.results().get(0).insights();
-        assertEquals("2.0", fallback.effectiveVersion(), "enhance 记录实际生效 2.0");
-        assertEquals("3.0", fallback.requestedVersion(), "enhance 记录请求版本 3.0");
-        assertEquals("GRAPH_NOT_READY", fallback.fallbackReason(),
-                "回退原因(本里程碑:图谱引擎未接入)");
+                "图谱就绪 → run 落实际生效版本 3.0(P9 §3.1 #4)");
+        assertEquals(J01, v30.results().get(0).jobId(),
+                "张三 v3.0 Top-1 = J01(三版本 Top-1 不变,引擎金标 G-01)");
         assertRankNoMatchesDisplayOrder(v30);
+        MatchInsights graphInsights = v30.results().get(0).insights();
+        assertEquals("3.0", graphInsights.effectiveVersion(), "enhance 记录实际生效 3.0");
+        assertEquals("3.0", graphInsights.requestedVersion(), "enhance 记录请求版本 3.0");
+        assertNull(graphInsights.fallbackReason(), "实算未回退 → fallbackReason 为空");
+        assertNotNull(graphInsights.graphCoverage(), "enhance.graph.coverage 解析非空");
+        assertTrue(graphInsights.graphCoverage() >= 0.0
+                        && graphInsights.graphCoverage() <= 1.0,
+                "图谱覆盖率在 [0,1](张三 J01 实测 0.7442)");
+        assertNotNull(graphInsights.graphConfidence(), "enhance.graph.confidence 解析非空");
+        assertTrue(graphInsights.graphPaths().size() <= 3, "路径证据 ≤ 差距技能前 3 条");
+        for (MatchInsights.CounterfactualItem item : graphInsights.counterfactuals()) {
+            assertTrue(item.delta() > 0.0, "v3.0 反事实条目只含正增益: " + item);
+        }
+        for (MatchInsights.PathStep step : graphInsights.learningPath()) {
+            assertTrue(step.skill() != null && !step.skill().isBlank(),
+                    "学习路径步骤有技能名: " + step);
+            assertTrue(step.hours() != null && step.hours() >= 1,
+                    "学习路径步骤有预计工时: " + step);
+        }
+        assertTrue(JsonUtils.readMap(v30.results().get(0).explanationJson())
+                        .containsKey("enhance"),
+                "3.0 的 explanation 带 enhance 键(原键不动,追加 enhance)");
     }
 
     @Test
@@ -201,8 +215,8 @@ class RecommendationVersionIntegrationTest {
     }
 
     @Test
-    @DisplayName("管理员代生成审计:detail 记实际版本;回退另记请求版本与原因")
-    void auditRecordsEffectiveVersionAndFallback() {
+    @DisplayName("管理员代生成审计:detail 记实际版本(3.0 回退另记请求版本与原因见 G-07 用例)")
+    void auditRecordsEffectiveVersion() {
         RecommendationService service = service();
         long adminId = DbFixture.insertTestUser("t-algadmin", Role.ADMIN, "版本管理员");
         DemoStudent zhang = demo("student01");
@@ -219,18 +233,70 @@ class RecommendationVersionIntegrationTest {
 
         RecommendationService.GenerationResult v30 =
                 service.generate(admin, zhang.studentId(), "3.0");
-        assertEquals("2.0", v30.algorithmVersion(), "管理员代生成 3.0 同样回退 2.0");
-        Map<String, Object> fallbackDetail = latestAudit(adminId, zhang.studentId());
-        assertEquals("2.0", String.valueOf(fallbackDetail.get("algorithmVersion")),
-                "回退后审计记实际版本 2.0");
-        assertEquals("3.0", String.valueOf(fallbackDetail.get("requestedVersion")),
-                "回退时另记请求版本");
-        assertEquals("GRAPH_NOT_READY", String.valueOf(fallbackDetail.get("fallbackReason")),
-                "回退原因口径与 enhance 一致");
+        assertEquals("3.0", v30.algorithmVersion(), "管理员代生成 3.0 图谱实算生效");
+        Map<String, Object> detail30 = latestAudit(adminId, zhang.studentId());
+        assertEquals("3.0", String.valueOf(detail30.get("algorithmVersion")),
+                "审计 detail 记录实际生效版本 3.0");
+        assertFalse(detail30.containsKey("fallbackReason"), "3.0 实算未回退不记 fallbackReason");
     }
 
     @Test
-    @DisplayName("四名演示学生 v2.1 Top-1 不变(J01/J03/J01/J04);3.0 回退口径 Top-1 一致")
+    @DisplayName("G-07 图谱不可用回退:清空 skill_relations → 3.0 回退 2.0 逐位一致,审计记回退")
+    void graphUnavailableFallsBackToV20BitIdentical() {
+        RecommendationService service = service();
+        DemoStudent zhang = demo("student01");
+        long adminId = DbFixture.insertTestUser("t-algg07", Role.ADMIN, "图谱管理员");
+        Session admin = new Session(adminId, "t-algg07", Role.ADMIN, "图谱管理员");
+
+        // 基线:删除前先跑一次纯 2.0(v2.0 分数与图谱无关,两边可比)
+        RecommendationService.GenerationResult baseline =
+                service.generate(studentSession(zhang), zhang.studentId(), "2.0");
+        List<Relation> relations = snapshotSkillRelations();
+        try {
+            deleteSkillRelations();
+            RecommendationService.GenerationResult fallback =
+                    service.generate(admin, zhang.studentId(), "3.0");
+            assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
+                            + " FROM recommendation_runs WHERE id = " + fallback.runId()),
+                    "3.0 图谱不可用(边数 0 低于就绪下限)→ run 落实际生效版本 2.0");
+            List<Long> baseJobs = baseline.results().stream().map(MatchDetail::jobId).toList();
+            List<Long> fbJobs = fallback.results().stream().map(MatchDetail::jobId).toList();
+            assertEquals(baseJobs, fbJobs, "回退运行的岗位序与纯 2.0 一致(G-07)");
+            assertEquals(baseline.results().size(), fallback.results().size(), "条数一致");
+            for (int i = 0; i < baseJobs.size(); i++) {
+                assertEquals(0, baseline.results().get(i).totalScore()
+                                .compareTo(fallback.results().get(i).totalScore()),
+                        "G-07 回退分数逐位一致(第 " + (i + 1) + " 位)");
+                assertEquals(0, baseline.results().get(i).confidence()
+                                .compareTo(fallback.results().get(i).confidence()),
+                        "G-07 回退置信度逐位一致(第 " + (i + 1) + " 位)");
+            }
+            MatchInsights fallbackInsights = fallback.results().get(0).insights();
+            assertEquals("2.0", fallbackInsights.effectiveVersion(),
+                    "enhance 记录实际生效 2.0");
+            assertEquals("3.0", fallbackInsights.requestedVersion(),
+                    "enhance 记录请求版本 3.0");
+            assertEquals(SkillGraph.REASON_NOT_READY, fallbackInsights.fallbackReason(),
+                    "回退原因 = 图谱未就绪(就绪下限:节点 20 / 边 20 / 先修 5 / 相关 5)");
+            assertNull(fallbackInsights.graphCoverage(),
+                    "回退行走纯 v2.0 口径,无图谱数据");
+            Map<String, Object> fallbackDetail = latestAudit(adminId, zhang.studentId());
+            assertEquals("2.0", String.valueOf(fallbackDetail.get("algorithmVersion")),
+                    "回退后审计 detail 记实际版本 2.0");
+            assertEquals("3.0", String.valueOf(fallbackDetail.get("requestedVersion")),
+                    "回退时审计另记请求版本");
+            assertEquals(SkillGraph.REASON_NOT_READY,
+                    String.valueOf(fallbackDetail.get("fallbackReason")),
+                    "回退原因口径与 enhance 一致");
+        } finally {
+            restoreSkillRelations(relations);
+        }
+        assertTrue(GraphLoader.load(DbFixture.manager()).ready(),
+                "关系行按快照回填后,图谱重新就绪");
+    }
+
+    @Test
+    @DisplayName("四名演示学生 v2.1/v3.0 Top-1 不变(J01/J03/J01/J04);v3.0 图谱实算")
     void demoStudentsKeepTopOneUnderV21() {
         RecommendationService service = service();
         long[] expectedTopJobs = {J01, J03, J01, J04};
@@ -244,15 +310,15 @@ class RecommendationVersionIntegrationTest {
             assertEquals(expectedTopJobs[i], v21.results().get(0).jobId(),
                     demo.realName() + " v2.1 Top-1 不变(P9 §3.2 验收)");
             assertEquals(expectedTopJobs[i], v30.results().get(0).jobId(),
-                    demo.realName() + " 3.0(本里程碑回退 2.0)Top-1 与金标一致");
-            // 实测证据(控制台,P9 金标对照表数据源):三版本 Top-1 总分/置信度
+                    demo.realName() + " v3.0(图谱实算)Top-1 与金标一致(引擎金标 G-01..G-04)");
+            // 实测证据(控制台,P9 金标对照表数据源):2.1/3.0 Top-1 总分/置信度
             MatchDetail top21 = v21.results().get(0);
             MatchDetail top30 = v30.results().get(0);
             System.out.println("P9 金标实测: " + demo.username() + " " + demo.realName()
                     + " | v2.1 Top-1 J" + top21.jobId() + " " + top21.jobTitle()
                     + " 总分 " + top21.totalScore().toPlainString()
                     + " 置信度 " + top21.confidence().toPlainString()
-                    + " | v3.0(回退 2.0)J" + top30.jobId()
+                    + " | v3.0(图谱实算)J" + top30.jobId()
                     + " 总分 " + top30.totalScore().toPlainString()
                     + " 置信度 " + top30.confidence().toPlainString());
         }
@@ -340,6 +406,59 @@ class RecommendationVersionIntegrationTest {
                 "SELECT detail FROM audit_logs WHERE user_id = " + userId
                         + " AND action = 'RECOMMENDATION_GENERATE' AND entity_id = "
                         + studentId + " ORDER BY id DESC LIMIT 1"));
+    }
+
+    // ------------------------------------------------------------ G-07 图谱回退夹具(skill_relations 快删快回)
+
+    /** skill_relations 快照行(G-07:删除前快照、断言后按快照回填)。 */
+    private record Relation(long fromSkillId, long toSkillId, String relationType,
+                            double weight) {
+    }
+
+    private static List<Relation> snapshotSkillRelations() {
+        return DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            List<Relation> rows = new ArrayList<>();
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT from_skill_id, to_skill_id,"
+                         + " relation_type, weight FROM skill_relations")) {
+                while (rs.next()) {
+                    rows.add(new Relation(rs.getLong(1), rs.getLong(2),
+                            rs.getString(3), rs.getDouble(4)));
+                }
+            }
+            return rows;
+        });
+    }
+
+    /** 清空 skill_relations(守门后的测试库内,G-07 制造「图谱不可用」)。 */
+    private static void deleteSkillRelations() {
+        DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            try (Statement st = conn.createStatement()) {
+                st.execute("DELETE FROM skill_relations");
+            }
+        });
+    }
+
+    /** 按快照回填 skill_relations(id 重排,关系三元组与权重逐行还原)。 */
+    private static void restoreSkillRelations(List<Relation> relations) {
+        DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO skill_relations"
+                            + " (from_skill_id, to_skill_id, relation_type, weight)"
+                            + " VALUES (?, ?, ?, ?)")) {
+                for (Relation relation : relations) {
+                    ps.setLong(1, relation.fromSkillId());
+                    ps.setLong(2, relation.toSkillId());
+                    ps.setString(3, relation.relationType());
+                    ps.setDouble(4, relation.weight());
+                    ps.addBatch();
+                }
+                ps.executeBatch();
+            }
+        });
     }
 
     private static RecommendationService service() {

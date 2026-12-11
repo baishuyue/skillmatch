@@ -4,6 +4,9 @@ import com.dgut.skillmatch.config.AppConfig;
 import com.dgut.skillmatch.database.TransactionManager;
 import com.dgut.skillmatch.exception.BusinessException;
 import com.dgut.skillmatch.exception.ValidationException;
+import com.dgut.skillmatch.graph.GraphLoader;
+import com.dgut.skillmatch.graph.LearningPathFinder;
+import com.dgut.skillmatch.graph.SkillGraph;
 import com.dgut.skillmatch.model.AccessLevel;
 import com.dgut.skillmatch.model.CareerPreference;
 import com.dgut.skillmatch.model.Certificate;
@@ -12,6 +15,7 @@ import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobMajor;
 import com.dgut.skillmatch.model.JobSkill;
 import com.dgut.skillmatch.model.JobStatus;
+import com.dgut.skillmatch.model.LearningResource;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchResult;
 import com.dgut.skillmatch.model.Major;
@@ -22,6 +26,8 @@ import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.model.StudentSkill;
 import com.dgut.skillmatch.recommendation.AlgorithmVersion;
 import com.dgut.skillmatch.recommendation.CounterfactualAnalyzer;
+import com.dgut.skillmatch.recommendation.GraphMatchEngine;
+import com.dgut.skillmatch.recommendation.GraphSkillScorer;
 import com.dgut.skillmatch.recommendation.JobRequirement;
 import com.dgut.skillmatch.recommendation.MatchComparator;
 import com.dgut.skillmatch.recommendation.MatchEngine;
@@ -37,6 +43,7 @@ import com.dgut.skillmatch.repository.JobCategoryDao;
 import com.dgut.skillmatch.repository.JobDao;
 import com.dgut.skillmatch.repository.JobMajorDao;
 import com.dgut.skillmatch.repository.JobSkillDao;
+import com.dgut.skillmatch.repository.LearningResourceDao;
 import com.dgut.skillmatch.repository.MajorDao;
 import com.dgut.skillmatch.repository.MatchResultDao;
 import com.dgut.skillmatch.repository.ProjectDao;
@@ -119,7 +126,8 @@ public class RecommendationService {
      * 生成推荐(单次运行覆盖算法版本,P9 §3.1 #3):2.0 / 2.1 / 3.0,
      * 未知版本 IllegalArgumentException(提示可选值)。
      * v2.1 增强环节(MMR/反事实)内部异常时整体回退 v2.0 引擎 ——
-     * 增强永不让 generate 失败;v3.0 图谱不可用同理回退(图谱引擎下一提交接入)。
+     * 增强永不让 generate 失败;v3.0 图谱开关关闭/未就绪/加载失败/
+     * 引擎异常同理整体回退 v2.0(设计 §10.2)。
      */
     public GenerationResult generate(Session session, long studentId, String algorithmVersion) {
         AlgorithmVersion requested = AlgorithmVersion.fromCode(algorithmVersion);
@@ -182,11 +190,16 @@ public class RecommendationService {
     /** 反事实解释最多展示条数(P9 §3.2:前 5 条)。 */
     private static final int COUNTERFACTUAL_TOP_N = 5;
 
-    /** 回退原因口径(审计明细与 explanation 的 enhance 键记录,P9 §3.1 #4)。 */
+    /**
+     * 回退原因口径(审计明细与 explanation 的 enhance 键记录,P9 §3.1 #4):
+     * 图谱未就绪/加载失败直接用 {@link SkillGraph#fallbackReason()} 的口径
+     * (GRAPH_NOT_READY / GRAPH_LOAD_ERROR),不在此另造字符串。
+     */
     static final String FALLBACK_V21_ERROR = "V21_ENHANCE_ERROR";
-    static final String FALLBACK_GRAPH_NOT_READY = "GRAPH_NOT_READY";
+    static final String FALLBACK_GRAPH_DISABLED = "GRAPH_DISABLED";
+    static final String FALLBACK_V30_ERROR = "V30_GRAPH_ERROR";
 
-    /** 按请求版本分发计算;2.1 增强异常回退 2.0,增强永不让 generate 失败。 */
+    /** 按请求版本分发计算;2.1/3.0 增强异常回退 2.0,增强永不让 generate 失败。 */
     private Computed compute(AlgorithmVersion requested, long studentId, StudentProfile profile,
                              Map<Long, JobRequirement> requirements,
                              Map<Long, LocalDateTime> publishedAt) {
@@ -201,10 +214,23 @@ public class RecommendationService {
                         profile, requirements, publishedAt);
             }
         }
-        // V3_0:图谱引擎在下一提交接入(P9 里程碑);当前阶段图谱不可用,
-        // 按设计 §10.2 口径回退 v2.0 引擎并记录回退原因。
-        return fallbackComputed(FALLBACK_GRAPH_NOT_READY, requested, studentId,
-                profile, requirements, publishedAt);
+        // V3_0(其余唯一取值):开关关闭/未就绪/加载失败/引擎异常 →
+        // 整体回退 v2.0 引擎并记录回退原因(设计 §10.2)。
+        if (!config.graphEnabled()) {
+            return fallbackComputed(FALLBACK_GRAPH_DISABLED, requested, studentId,
+                    profile, requirements, publishedAt);
+        }
+        SkillGraph graph = GraphLoader.load(tx.connectionManager());
+        if (!graph.ready()) {
+            return fallbackComputed(graph.fallbackReason(), requested, studentId,
+                    profile, requirements, publishedAt);
+        }
+        try {
+            return computeV30Graph(graph, studentId, profile, requirements, publishedAt);
+        } catch (RuntimeException e) {
+            return fallbackComputed(FALLBACK_V30_ERROR, requested, studentId,
+                    profile, requirements, publishedAt);
+        }
     }
 
     /** v2.0 基线:MatchEngine.compute 逐岗位计算(逐位不变的安全基线),排序口径 A.7。 */
@@ -262,6 +288,70 @@ public class RecommendationService {
                     MatchExplanation.withEnhance(r.explanationJson(), enhance)));
         }
         return new Computed(AlgorithmVersion.V2_1, null, display, all.size(), topN);
+    }
+
+    /**
+     * v3.0 图谱实算(P9 §3.3,设计 §5/§8.2):GraphMatchEngine 逐岗位计算 ——
+     * 五维口径同 v2.0,只换技能分(0.7×精确覆盖 + 0.3×图谱覆盖 − 缺口惩罚,
+     * 下限 0)并叠加硬约束软扣(核心必需未掌握 −2 / 学历未达 −5 / 毕业年份区间外 −3);
+     * 同一排序口径(v3.0 不做 MMR 重排,设计 §5 未引入)→ 每行 explanation 追加
+     * enhance 键:图谱覆盖率/置信比/路径证据(graph)+ 学习路径(learningPath)+
+     * 反事实(counterfactual,同 v2.1 口径)。引擎异常由 compute() 整体兜底回退。
+     */
+    private Computed computeV30Graph(SkillGraph graph, long studentId, StudentProfile profile,
+                                     Map<Long, JobRequirement> requirements,
+                                     Map<Long, LocalDateTime> publishedAt) {
+        Map<Long, String> resourceBySkill = new LinkedHashMap<>();
+        Map<Long, Integer> hoursBySkill = new LinkedHashMap<>();
+        List<LearningResource> resources =
+                new LearningResourceDao(tx.connectionManager()).listAll();
+        for (LearningResource resource : resources) {
+            resourceBySkill.putIfAbsent(resource.skillId(), resource.title());
+            if (resource.estimatedHours() != null) {
+                hoursBySkill.putIfAbsent(resource.skillId(), resource.estimatedHours());
+            }
+        }
+        GraphMatchEngine engine = new GraphMatchEngine(graph, config.pprDamping(),
+                config.pprMaxIterations(), config.pprTolerance(), config.graphWeight(),
+                resourceBySkill, hoursBySkill);
+        List<MatchResult> all = new ArrayList<>(requirements.size());
+        for (JobRequirement requirement : requirements.values()) {
+            all.add(engine.compute(0, studentId, profile, requirement));
+        }
+        all.sort(MatchComparator.byScore(publishedAt));
+        int topN = Math.min(config.topN(), all.size());
+        List<MatchResult> display = new ArrayList<>(topN);
+        for (MatchResult r : all.subList(0, topN)) {
+            JobRequirement requirement = requirements.get(r.jobId());
+            GraphSkillScorer.SkillBreakdown breakdown = engine.breakdown(profile, requirement);
+            Map<String, Object> graphInfo = new LinkedHashMap<>();
+            graphInfo.put("coverage", breakdown.graphCoverage());
+            graphInfo.put("confidence", breakdown.graphConfidence());
+            graphInfo.put("paths", engine.graphPaths(profile, requirement));
+            List<Map<String, Object>> learningPath = new ArrayList<>();
+            for (LearningPathFinder.Step step : engine.learningPath(profile, requirement)) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("skill", step.skillName());
+                item.put("resource", step.resource());
+                item.put("hours", step.hours());
+                learningPath.add(item);
+            }
+            List<Map<String, Object>> counterfactual = new ArrayList<>();
+            for (CounterfactualAnalyzer.Item item : CounterfactualAnalyzer.analyze(
+                    profile, requirement,
+                    p -> engine.totalScoreOf(p, requirement), COUNTERFACTUAL_TOP_N)) {
+                counterfactual.add(item.toMap());
+            }
+            Map<String, Object> enhance = new LinkedHashMap<>();
+            enhance.put("effectiveVersion", AlgorithmVersion.V3_0.code());
+            enhance.put("requestedVersion", AlgorithmVersion.V3_0.code());
+            enhance.put("graph", graphInfo);
+            enhance.put("learningPath", learningPath);
+            enhance.put("counterfactual", counterfactual);
+            display.add(r.withExplanation(
+                    MatchExplanation.withEnhance(r.explanationJson(), enhance)));
+        }
+        return new Computed(AlgorithmVersion.V3_0, null, display, all.size(), topN);
     }
 
     /**
