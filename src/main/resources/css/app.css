@@ -1,26 +1,49 @@
 /*
- * SkillMatch 全局样式(第 9 章视觉规范 9.1)
- * 色板:主 #1F4E79 / 强调 #2F80ED / 背景 #F5F7FA / 成功 #27AE60
- *       警告 #F2C94C / 错误 #EB5757 / 文字主 #1F2D3D / 次级 #7B8794
- * 字体:Microsoft YaHei 14px;卡片圆角 10px;表格斑马纹。
+ * SkillMatch 全局样式 —— 设计系统 token 版(docs/DESIGN.md)
+ * 风格:专业深蓝 + 青绿点缀 + 数据仪表盘(§11 final-optimization-plan)。
+ * - JavaFX 无 CSS 变量,用 looked-up-colors 在 .root 定义、全场景引用;
+ * - 所有旧 style class 名保留:未重排页面自动吃到全局新样式;
+ * - 对比度数字见 docs/DESIGN.md §9.1(WCAG 公式实算,≥ 4.5:1)。
  */
 
-/* ------------------------------------------------------------ 基础 */
+/* ------------------------------------------------------------ 基础与 token */
 .root {
-    -fx-font-family: "Microsoft YaHei";
-    -fx-font-size: 14px;
+    -fx-font-family: "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "SansSerif";
+    -fx-font-size: 15px;
     -fx-text-fill: #1F2D3D;
-    -fx-background-color: #F5F7FA;
+    -fx-background-color: #F6F8FB;
+
+    -color-bg: #F6F8FB;
+    -color-surface: #FFFFFF;
+    -color-primary: #1F4E79;
+    -color-primary-strong: #185BBB;
+    -color-primary-soft: #E8F1FD;
+    -color-accent: #0E7C86;
+    -color-accent-soft: #E0F2F3;
+    -color-text: #1F2D3D;
+    -color-muted: #5B6B7C;
+    -color-border: #E2E8F0;
+    -color-success: #16A34A;
+    -color-success-strong: #15803D;
+    -color-success-soft: #E6F7EE;
+    -color-warning: #D97706;
+    -color-warning-strong: #B45309;
+    -color-warning-soft: #FFF6E0;
+    -color-danger: #DC2626;
+    -color-danger-soft: #FDEBEB;
+    -color-table-head: #EEF2F8;
+    -color-table-zebra: #FAFBFD;
+    -color-table-hover: #F1F5F9;
 }
 
 /* ------------------------------------------------------------ 主布局 */
 .main {
-    -fx-background-color: #F5F7FA;
+    -fx-background-color: #F6F8FB;
 }
 
 .top-bar {
     -fx-background-color: #FFFFFF;
-    -fx-border-color: transparent transparent #E3E8EF transparent;
+    -fx-border-color: transparent transparent #E2E8F0 transparent;
     -fx-border-width: 0 0 1 0;
     -fx-alignment: center-left;
 }
@@ -38,27 +61,27 @@
 }
 
 .user-chip {
-    -fx-text-fill: #5A6572;
+    -fx-text-fill: #5B6B7C;
 }
 
 .mode-banner {
     -fx-background-color: #FFF4E5;
-    -fx-text-fill: #8A6D3B;
+    -fx-text-fill: #7A6200;
     -fx-background-radius: 999;
     -fx-padding: 4 12 4 12;
 }
 
 .nav {
     -fx-background-color: #FFFFFF;
-    -fx-border-color: transparent #E3E8EF transparent transparent;
+    -fx-border-color: transparent #E2E8F0 transparent transparent;
     -fx-border-width: 0 1 0 0;
-    -fx-pref-width: 196;
+    -fx-pref-width: 200;
 }
 
 .nav-group {
-    -fx-text-fill: #9AA5B1;
+    -fx-text-fill: #8A96A5;
     -fx-font-size: 12px;
-    -fx-padding: 12 8 4 12;
+    -fx-padding: 12 10 4 12;
 }
 
 .nav-item {
@@ -66,19 +89,30 @@
     -fx-background-radius: 8;
     -fx-text-fill: #43505E;
     -fx-alignment: CENTER-LEFT;
-    -fx-padding: 7 14 7 14;
+    -fx-padding: 8 14 8 14;
     -fx-max-width: Infinity;
     -fx-cursor: hand;
 }
 
 .nav-item:hover {
-    -fx-background-color: #EDF2FA;
+    -fx-background-color: #F1F5F9;
 }
 
 .nav-item:selected {
     -fx-background-color: #1F4E79;
     -fx-text-fill: #FFFFFF;
     -fx-background-insets: 0;
+}
+
+.nav-item:selected:hover {
+    -fx-background-color: #26466B;
+}
+
+.nav-item:focused {
+    -fx-border-color: #94A9C7;
+    -fx-border-width: 2;
+    -fx-border-radius: 10;
+    -fx-border-insets: -2;
 }
 
 .content {
@@ -101,15 +135,16 @@
 /* ------------------------------------------------------------ 卡片与文本 */
 .card {
     -fx-background-color: #FFFFFF;
-    -fx-background-radius: 10;
-    -fx-padding: 16;
-    -fx-border-color: #E3E8EF;
-    -fx-border-radius: 10;
+    -fx-background-radius: 12;
+    -fx-padding: 18;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 12;
     -fx-spacing: 10;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.06), 12, 0.04, 0, 4);
 }
 
 .card-title {
-    -fx-font-size: 15px;
+    -fx-font-size: 16px;
     -fx-font-weight: bold;
     -fx-text-fill: #1F2D3D;
 }
@@ -121,7 +156,7 @@
 }
 
 .muted {
-    -fx-text-fill: #7B8794;
+    -fx-text-fill: #5B6B7C;
 }
 
 .small {
@@ -136,41 +171,98 @@
 .banner-info {
     -fx-background-color: #E8F1FD;
     -fx-text-fill: #1F4E79;
-    -fx-background-radius: 8;
-    -fx-padding: 8 14 8 14;
+    -fx-background-radius: 10;
+    -fx-padding: 9 14 9 14;
     -fx-wrap-text: true;
 }
 
 .banner-warn {
     -fx-background-color: #FFF6E0;
-    -fx-text-fill: #8A6D3B;
-    -fx-background-radius: 8;
-    -fx-padding: 8 14 8 14;
+    -fx-text-fill: #7A6200;
+    -fx-background-radius: 10;
+    -fx-padding: 9 14 9 14;
     -fx-wrap-text: true;
 }
 
+/* 旧空状态容器(EmptyState 组件之外仍有旧页面引用,保留兼容) */
 .empty {
     -fx-alignment: center;
     -fx-spacing: 10;
     -fx-padding: 48 16 48 16;
     -fx-background-color: #FFFFFF;
-    -fx-background-radius: 10;
+    -fx-background-radius: 12;
     -fx-border-color: dashed #C4CFDB;
-    -fx-border-radius: 10;
+    -fx-border-radius: 12;
+}
+
+/* EmptyState 组件 */
+.empty-state {
+    -fx-alignment: center;
+    -fx-spacing: 10;
+    -fx-padding: 42 18 42 18;
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 12;
+    -fx-border-color: dashed #C4CFDB;
+    -fx-border-radius: 12;
+}
+
+.empty-state .glyph-ring {
+    -fx-min-width: 54;
+    -fx-min-height: 54;
+    -fx-pref-width: 54;
+    -fx-pref-height: 54;
+    -fx-border-color: #C4CFDB;
+    -fx-border-width: 2;
+    -fx-border-radius: 999;
+}
+
+.empty-state .glyph-mark {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #5B6B7C;
+}
+
+.empty-state .empty-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F2D3D;
+}
+
+.empty-state .empty-desc {
+    -fx-text-fill: #5B6B7C;
+    -fx-wrap-text: true;
+    -fx-alignment: center;
+}
+
+/* ------------------------------------------------------------ 区块头(SectionHeader) */
+.section-header {
+    -fx-spacing: 14;
+    -fx-alignment: center-left;
+}
+
+.section-header .section-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F2D3D;
+}
+
+.section-header .section-subtitle {
+    -fx-text-fill: #5B6B7C;
+    -fx-wrap-text: true;
 }
 
 /* ------------------------------------------------------------ 按钮 */
 .btn-primary {
-    -fx-background-color: #2F80ED;
+    -fx-background-color: #1F4E79;
     -fx-text-fill: #FFFFFF;
     -fx-background-radius: 8;
-    -fx-padding: 7 18 7 18;
+    -fx-padding: 8 20 8 20;
     -fx-font-weight: bold;
     -fx-cursor: hand;
 }
 
 .btn-primary:hover {
-    -fx-background-color: #1F6FD6;
+    -fx-background-color: #26466B;
 }
 
 .btn-primary:pressed {
@@ -187,44 +279,73 @@
     -fx-border-color: #C4CFDB;
     -fx-border-radius: 8;
     -fx-text-fill: #43505E;
-    -fx-padding: 6 14 6 14;
+    -fx-padding: 7 16 7 16;
     -fx-cursor: hand;
 }
 
 .btn-ghost:hover {
-    -fx-background-color: #EDF2FA;
+    -fx-background-color: #F1F5F9;
+    -fx-border-color: #94A9C7;
+}
+
+.btn-ghost:pressed {
+    -fx-background-color: #E8F1FD;
+}
+
+.btn-ghost:disabled {
+    -fx-text-fill: #9AA5B1;
 }
 
 .btn-danger {
-    -fx-background-color: #EB5757;
+    -fx-background-color: #DC2626;
     -fx-text-fill: #FFFFFF;
     -fx-background-radius: 8;
-    -fx-padding: 6 14 6 14;
+    -fx-padding: 7 16 7 16;
     -fx-cursor: hand;
 }
 
 .btn-danger:hover {
-    -fx-background-color: #DC4A4A;
+    -fx-background-color: #B91C1C;
+}
+
+.btn-danger:pressed {
+    -fx-background-color: #991A1A;
 }
 
 .btn-warn {
-    -fx-background-color: #F2C94C;
-    -fx-text-fill: #3B2F00;
+    -fx-background-color: #B45309;
+    -fx-text-fill: #FFFFFF;
     -fx-background-radius: 8;
-    -fx-padding: 6 14 6 14;
+    -fx-padding: 7 16 7 16;
     -fx-cursor: hand;
 }
 
+.btn-warn:hover {
+    -fx-background-color: #94450A;
+}
+
 .btn-sm {
-    -fx-padding: 3 10 3 10;
-    -fx-font-size: 12px;
+    -fx-padding: 4 12 4 12;
+    -fx-font-size: 13px;
+}
+
+/* 键盘焦点环:外扩 2px 主色环(可见且不遮挡内容) */
+.btn-primary:focused,
+.btn-ghost:focused,
+.btn-danger:focused,
+.btn-warn:focused {
+    -fx-effect: dropshadow(gaussian, rgba(24, 91, 187, 0.85), 0, 2.5, 0, 0);
 }
 
 .link-button {
     -fx-background-color: transparent;
-    -fx-text-fill: #2F80ED;
-    -fx-padding: 0 4 0 0;
+    -fx-text-fill: #1F4E79;
+    -fx-padding: 2 4 2 0;
     -fx-cursor: hand;
+}
+
+.link-button:hover {
+    -fx-underline: true;
 }
 
 /* ------------------------------------------------------------ 表单 */
@@ -239,6 +360,7 @@
 }
 
 .field {
+    -fx-background-color: #FFFFFF;
     -fx-background-radius: 8;
     -fx-border-color: #C4CFDB;
     -fx-border-radius: 8;
@@ -246,25 +368,35 @@
 }
 
 .field:focused {
-    -fx-border-color: #2F80ED;
+    -fx-border-color: #FFFFFF, #1F4E79;
+    -fx-border-width: 2, 1;
+    -fx-border-insets: -3, 0;
+    -fx-border-radius: 10, 8;
 }
 
 .form-error {
-    -fx-border-color: #EB5757;
+    -fx-border-color: #DC2626;
+}
+
+.form-error:focused {
+    -fx-border-color: #FFFFFF, #DC2626;
+    -fx-border-width: 2, 1;
+    -fx-border-insets: -3, 0;
+    -fx-border-radius: 10, 8;
 }
 
 /* ------------------------------------------------------------ 表格 */
 .table {
-    -fx-border-color: #E3E8EF;
-    -fx-border-radius: 10;
-    -fx-background-radius: 10;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 12;
+    -fx-background-radius: 12;
     -fx-background-color: #FFFFFF;
 }
 
 .table .column-header-background {
     -fx-background-color: #EEF2F8;
-    -fx-background-radius: 10 10 0 0;
-    -fx-border-color: transparent transparent #E3E8EF transparent;
+    -fx-background-radius: 12 12 0 0;
+    -fx-border-color: transparent transparent #E2E8F0 transparent;
 }
 
 /* Modena 按列头格逐格绘制背景,只写 .column-header-background 时设计底色
@@ -280,12 +412,16 @@
 }
 
 .table .table-row-cell {
-    -fx-cell-size: 40;
+    -fx-cell-size: 44;
     -fx-background-color: #FFFFFF;
 }
 
 .table .table-row-cell:odd {
     -fx-background-color: #FAFBFD;
+}
+
+.table .table-row-cell:hover {
+    -fx-background-color: #F1F5F9;
 }
 
 .table .table-row-cell:selected {
@@ -315,41 +451,125 @@
 
 .match-high {
     -fx-background-color: #E6F7EE;
-    -fx-text-fill: #1E8E4E;
+    -fx-text-fill: #147A43;
 }
 
 .match-good {
     -fx-background-color: #E8F1FD;
-    -fx-text-fill: #1F6FD6;
+    -fx-text-fill: #154FBE;
 }
 
 .match-medium {
     -fx-background-color: #FFF6E0;
-    -fx-text-fill: #9A7B00;
+    -fx-text-fill: #7A6200;
 }
 
 .match-low {
     -fx-background-color: #FDEBEB;
-    -fx-text-fill: #C0392B;
+    -fx-text-fill: #B02A2A;
+}
+
+/* 通用语义徽标(Badge 组件) */
+.badge {
+    -fx-padding: 3 10 3 10;
+    -fx-background-radius: 999;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-alignment: center;
+}
+
+.badge-success {
+    -fx-background-color: #E6F7EE;
+    -fx-text-fill: #147A43;
+}
+
+.badge-warning {
+    -fx-background-color: #FFF6E0;
+    -fx-text-fill: #7A6200;
+}
+
+.badge-danger {
+    -fx-background-color: #FDEBEB;
+    -fx-text-fill: #B02A2A;
+}
+
+.badge-neutral {
+    -fx-background-color: #EEF2F8;
+    -fx-text-fill: #43505E;
 }
 
 .tag {
-    -fx-background-color: #EDF2FA;
+    -fx-background-color: #E8F1FD;
     -fx-text-fill: #1F4E79;
     -fx-background-radius: 999;
-    -fx-padding: 2 10 2 10;
+    -fx-padding: 3 12 3 12;
     -fx-font-size: 12px;
 }
 
 .fallback-badge {
     -fx-background-color: #FFF6E0;
-    -fx-text-fill: #8A6D3B;
+    -fx-text-fill: #7A6200;
     -fx-background-radius: 999;
-    -fx-padding: 2 10 2 10;
+    -fx-padding: 3 12 3 12;
     -fx-font-size: 12px;
+    -fx-font-weight: bold;
 }
 
-/* ------------------------------------------------------------ KPI 与图表 */
+/* ------------------------------------------------------------ 图标(Icon 组件) */
+.icon {
+    -fx-min-width: 36;
+    -fx-min-height: 36;
+    -fx-pref-width: 36;
+    -fx-pref-height: 36;
+    -fx-background-radius: 10;
+}
+
+.icon .icon-glyph {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+}
+
+.icon-primary {
+    -fx-background-color: #E8F1FD;
+}
+
+.icon-primary .icon-glyph {
+    -fx-text-fill: #1F4E79;
+}
+
+.icon-accent {
+    -fx-background-color: #E0F2F3;
+}
+
+.icon-accent .icon-glyph {
+    -fx-text-fill: #0E7C86;
+}
+
+.icon-success {
+    -fx-background-color: #E6F7EE;
+}
+
+.icon-success .icon-glyph {
+    -fx-text-fill: #15803D;
+}
+
+.icon-warning {
+    -fx-background-color: #FFF6E0;
+}
+
+.icon-warning .icon-glyph {
+    -fx-text-fill: #B45309;
+}
+
+.icon-danger {
+    -fx-background-color: #FDEBEB;
+}
+
+.icon-danger .icon-glyph {
+    -fx-text-fill: #DC2626;
+}
+
+/* ------------------------------------------------------------ KPI(StatCard 组件与旧 kpi 系列) */
 .kpi-grid {
     -fx-spacing: 14;
     -fx-padding: 0;
@@ -357,26 +577,68 @@
 
 .kpi-card {
     -fx-background-color: #FFFFFF;
-    -fx-background-radius: 10;
-    -fx-border-color: #E3E8EF;
-    -fx-border-radius: 10;
+    -fx-background-radius: 12;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 12;
     -fx-padding: 16;
     -fx-spacing: 4;
-    -fx-pref-width: 200;
+    -fx-pref-width: 210;
     -fx-min-width: 150;
     -fx-alignment: center-left;
 }
 
 .kpi-value {
-    -fx-font-size: 26px;
+    -fx-font-size: 28px;
     -fx-font-weight: bold;
     -fx-text-fill: #1F4E79;
 }
 
 .kpi-label {
-    -fx-text-fill: #7B8794;
+    -fx-text-fill: #5B6B7C;
 }
 
+/* StatCard 组件(阶段 2 新增) */
+.stat-card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 12;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 12;
+    -fx-padding: 16 18 14 18;
+    -fx-spacing: 8;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.06), 12, 0.04, 0, 4);
+}
+
+.stat-card .stat-head {
+    -fx-spacing: 10;
+    -fx-alignment: center-left;
+}
+
+.stat-card .stat-label {
+    -fx-text-fill: #43505E;
+    -fx-font-weight: bold;
+}
+
+.stat-card .stat-value {
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1F4E79;
+}
+
+.stat-card .stat-value-accent {
+    -fx-text-fill: #0E7C86;
+}
+
+.stat-card .stat-value-danger {
+    -fx-text-fill: #B02A2A;
+}
+
+.stat-card .stat-desc {
+    -fx-font-size: 12px;
+    -fx-text-fill: #5B6B7C;
+    -fx-wrap-text: true;
+}
+
+/* ------------------------------------------------------------ 数据条(DataBar 组件与旧 bar 系列) */
 .bar-track {
     -fx-background-color: #EEF2F8;
     -fx-background-radius: 6;
@@ -392,33 +654,68 @@
 }
 
 .bar-track .bar {
-    -fx-background-color: #2F80ED;
+    -fx-background-color: #1F4E79;
     -fx-background-radius: 6;
     -fx-background-insets: 0;
     -fx-pref-width: 8;
 }
 
 .bar-fill-blue {
-    -fx-background-color: #2F80ED;
+    -fx-background-color: #1F4E79;
 }
 
 .bar-fill-green {
-    -fx-background-color: #27AE60;
+    -fx-background-color: #16A34A;
 }
 
 .bar-fill-orange {
-    -fx-background-color: #F2A20C;
+    -fx-background-color: #D97706;
 }
 
 .bar-fill-purple {
-    -fx-background-color: #9B51E0;
+    -fx-background-color: #7C5CBF;
 }
 
 .bar-fill-teal {
-    -fx-background-color: #00A8A8;
+    -fx-background-color: #0E7C86;
 }
 
-/* 分数条容器(5 维拆解) */
+/* DataBar 组件:标签 + 轨道 + 数值文本一行 */
+.data-bar {
+    -fx-spacing: 12;
+    -fx-alignment: center-left;
+}
+
+.data-bar .data-label {
+    -fx-text-fill: #43505E;
+    -fx-min-width: 112;
+}
+
+.data-bar .data-value {
+    -fx-text-fill: #43505E;
+    -fx-font-weight: bold;
+    -fx-min-width: 96;
+    -fx-alignment: center-right;
+}
+
+.data-bar .data-track {
+    -fx-background-color: #EEF2F8;
+    -fx-background-radius: 999;
+    -fx-min-height: 8;
+    -fx-pref-height: 8;
+    -fx-max-height: 8;
+    -fx-min-width: 100;
+}
+
+.data-bar .data-fill {
+    -fx-background-radius: 999;
+    -fx-pref-width: 4;
+    -fx-pref-height: 8;
+    -fx-min-height: 8;
+    -fx-max-height: 8;
+}
+
+/* 分数条容器(五维拆解旧结构,兼容保留) */
 .score-row {
     -fx-spacing: 10;
     -fx-alignment: center-left;
@@ -428,27 +725,137 @@
     -fx-text-fill: #43505E;
 }
 
-/* ------------------------------------------------------------ 登录/注册 */
+/* ------------------------------------------------------------ 图表 */
+.chart {
+    -fx-background-color: transparent;
+}
+
+.chart .chart-plot-background {
+    -fx-background-color: transparent;
+}
+
+.axis {
+    -fx-tick-label-fill: #43505E;
+}
+
+.axis-label {
+    -fx-text-fill: #5B6B7C;
+}
+
+/* 技能采纳榜:青绿柱;岗位需求榜:主蓝柱 */
+.default-color0.chart-bar {
+    -fx-bar-fill: #0E7C86;
+}
+
+.demand-chart .default-color0.chart-bar {
+    -fx-bar-fill: #1F4E79;
+}
+
+/* 柱顶数值标签 */
+.chart-value-label {
+    -fx-text-fill: #43505E;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-background-color: rgba(255, 255, 255, 0.92);
+    -fx-background-radius: 4;
+    -fx-padding: 1 4 1 4;
+}
+
+/* ------------------------------------------------------------ 登录/注册(左右分栏) */
 .auth-root {
-    -fx-background-color: #F5F7FA;
+    -fx-background-color: #F6F8FB;
+}
+
+.auth-split {
+    -fx-spacing: 0;
+    -fx-alignment: center;
+}
+
+/* 左侧品牌区:深蓝渐变 + 几何图形(CSS 绘制,不用图片) */
+.auth-brand {
+    -fx-background-color: linear-gradient(from 0% 0% to 100% 100%,
+        #16324E 0%, #1F4E79 45%, #24608E 100%);
+    -fx-min-width: 420;
+    -fx-pref-width: 520;
+    -fx-max-width: 700;
+    -fx-pref-height: 780;
+    -fx-padding: 56 60 48 60;
+    -fx-spacing: 26;
+}
+
+.auth-brand-glow {
+    -fx-background-color: radial-gradient(radius 100%, #2E6FA8, transparent);
+    -fx-min-width: 320;
+    -fx-min-height: 320;
+    -fx-pref-width: 320;
+    -fx-pref-height: 320;
+    -fx-max-width: 320;
+    -fx-max-height: 320;
+    -fx-background-radius: 999;
+    -fx-opacity: 0.35;
+}
+
+.auth-brand-ring {
+    -fx-border-color: rgba(255, 255, 255, 0.22);
+    -fx-border-width: 2;
+    -fx-border-radius: 999;
+    -fx-min-width: 168;
+    -fx-min-height: 168;
+    -fx-pref-width: 168;
+    -fx-pref-height: 168;
+}
+
+.auth-brand-glyph {
+    -fx-font-size: 64px;
+    -fx-font-weight: bold;
+    -fx-text-fill: rgba(255, 255, 255, 0.9);
+}
+
+.auth-brand-title {
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #FFFFFF;
+}
+
+.auth-brand-subtitle {
+    -fx-font-size: 15px;
+    -fx-text-fill: #D7E4F2;
+    -fx-wrap-text: true;
+}
+
+.auth-brand-point {
+    -fx-text-fill: #CFE0F1;
+    -fx-font-size: 13px;
+    -fx-wrap-text: true;
+    -fx-graphic-text-gap: 8;
+}
+
+/* 右侧表单区 */
+.auth-form-area {
+    -fx-background-color: #F6F8FB;
+    -fx-padding: 24;
+    -fx-alignment: center;
 }
 
 .auth-card {
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 14;
-    -fx-padding: 26 28 26 28;
-    -fx-effect: dropshadow(gaussian, rgba(31, 78, 121, 0.14), 20, 0.08, 0, 8);
+    -fx-padding: 28 32 26 32;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.10), 18, 0.08, 0, 6);
     -fx-alignment: center-left;
+    -fx-spacing: 10;
+    -fx-max-width: 420;
 }
 
 .auth-logo {
-    -fx-font-size: 26px;
+    -fx-font-size: 24px;
     -fx-font-weight: bold;
     -fx-text-fill: #1F4E79;
 }
 
 .auth-subtitle {
-    -fx-text-fill: #7B8794;
+    -fx-text-fill: #5B6B7C;
+    -fx-wrap-text: true;
 }
 
 .auth-title {
@@ -457,16 +864,20 @@
 }
 
 .auth-link {
-    -fx-text-fill: #2F80ED;
+    -fx-text-fill: #1F4E79;
     -fx-cursor: hand;
 }
 
 .auth-link:visited {
-    -fx-text-fill: #2F80ED;
+    -fx-text-fill: #1F4E79;
+}
+
+.auth-link:hover {
+    -fx-underline: true;
 }
 
 .auth-demo {
-    -fx-text-fill: #9AA5B1;
+    -fx-text-fill: #8A96A5;
     -fx-font-size: 12px;
     -fx-wrap-text: true;
 }
@@ -485,12 +896,38 @@
 
 .ai-list .label {
     -fx-wrap-text: true;
-    -fx-text-fill: #334050;
-    -fx-padding: 2 0 2 0;
+    -fx-text-fill: #33404F;
+    -fx-padding: 3 0 3 0;
+}
+
+.advice-row {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 8;
+    -fx-padding: 8 12 8 12;
+    -fx-spacing: 8;
+    -fx-alignment: top-left;
+}
+
+.advice-row .advice-no {
+    -fx-background-color: #1F4E79;
+    -fx-text-fill: #FFFFFF;
+    -fx-background-radius: 999;
+    -fx-min-width: 22;
+    -fx-min-height: 22;
+    -fx-pref-width: 22;
+    -fx-pref-height: 22;
+    -fx-alignment: center;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.advice-row .advice-text {
+    -fx-wrap-text: true;
+    -fx-text-fill: #1F2D3D;
 }
 
 .disclaimer {
-    -fx-text-fill: #8A6D3B;
+    -fx-text-fill: #7A6200;
     -fx-wrap-text: true;
 }
 
@@ -517,23 +954,133 @@
     -fx-padding: 0;
 }
 
-/* 滚动条细一些 */
+/* ------------------------------------------------------------ 时间线(学习路径) */
+.timeline {
+    -fx-spacing: 0;
+    -fx-padding: 0;
+}
+
+.timeline-rail {
+    -fx-spacing: 0;
+    -fx-min-width: 30;
+    -fx-pref-width: 30;
+    -fx-max-width: 30;
+    -fx-alignment: top-center;
+}
+
+.timeline-dot {
+    -fx-background-color: #1F4E79;
+    -fx-background-radius: 999;
+    -fx-min-width: 12;
+    -fx-min-height: 12;
+    -fx-pref-width: 12;
+    -fx-pref-height: 12;
+    -fx-max-width: 12;
+    -fx-max-height: 12;
+}
+
+.timeline-dot.done {
+    -fx-background-color: #15803D;
+}
+
+.timeline-line {
+    -fx-background-color: #D8E2EE;
+    -fx-min-width: 2;
+    -fx-pref-width: 2;
+    -fx-max-width: 2;
+    -fx-min-height: 12;
+}
+
+.step-card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 10;
+    -fx-padding: 12 16 12 16;
+    -fx-spacing: 6;
+    -fx-alignment: center-left;
+}
+
+.step-card.done {
+    -fx-border-color: #BFDCD0;
+    -fx-background-color: #F5FBF7;
+}
+
+/* ------------------------------------------------------------ Tab 页签(岗位详情) */
+.tabs > .tab-header-area > .headers-region > .tab .tab-label {
+    -fx-font-size: 15px;
+    -fx-text-fill: #43505E;
+    -fx-padding: 4 6 4 6;
+}
+
+.tabs > .tab-header-area > .headers-region > .tab:hover {
+    -fx-background-color: #F1F5F9;
+    -fx-background-radius: 8 8 0 0;
+}
+
+.tabs > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: #E8F1FD;
+    -fx-background-radius: 8 8 0 0;
+}
+
+.tabs > .tab-header-area > .headers-region > .tab:selected .tab-label {
+    -fx-text-fill: #1F4E79;
+    -fx-font-weight: bold;
+}
+
+.tabs > .tab-header-area {
+    -fx-padding: 0 6 0 0;
+}
+
+.tabs > .tab-content-area {
+    -fx-padding: 16 0 0 0;
+}
+
+/* ------------------------------------------------------------ Toast 轻提示 */
+.toast {
+    -fx-background-color: #1F2D3D;
+    -fx-background-radius: 999;
+    -fx-padding: 8 18 8 18;
+    -fx-spacing: 8;
+    -fx-alignment: center;
+    -fx-font-size: 13px;
+}
+
+.toast .toast-text {
+    -fx-text-fill: #FFFFFF;
+}
+
+.toast.toast-success .toast-mark {
+    -fx-text-fill: #59D98E;
+    -fx-font-weight: bold;
+}
+
+.toast.toast-error .toast-mark {
+    -fx-text-fill: #FF8A8A;
+    -fx-font-weight: bold;
+}
+
+/* ------------------------------------------------------------ 滚动条 */
 .scroll-bar .thumb {
     -fx-background-color: #C4CFDB;
     -fx-background-radius: 4;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: #A9B7C6;
 }
 
 .scroll-bar .track {
     -fx-background-color: transparent;
 }
 
-/* 复选框行(学习路径) */
+/* ------------------------------------------------------------ 复选框行(学习路径旧结构,兼容保留) */
 .path-item {
     -fx-spacing: 8;
     -fx-alignment: center-left;
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 8;
-    -fx-border-color: #E3E8EF;
+    -fx-border-color: #E2E8F0;
     -fx-border-radius: 8;
     -fx-padding: 10 14 10 14;
 }
