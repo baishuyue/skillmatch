@@ -1,63 +1,96 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 注册页(E.2):仅开放学生注册;专业/学历下拉来自字典服务。 -->
+<!-- 注册页(E.2 / 设计系统 §13.1):与登录页同风格左右分栏;仅开放学生注册,
+     专业/学历下拉来自字典服务。 -->
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 <StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
            styleClass="auth-root"
            fx:controller="com.dgut.skillmatch.ui.RegisterController">
-    <VBox styleClass="auth-card" spacing="12" prefWidth="560">
-        <padding>
-            <Insets top="26" right="28" bottom="26" left="28"/>
-        </padding>
-        <Label text="注册学生账号" styleClass="auth-logo"/>
-        <Label text="创建账号后即可完善能力画像并使用智能匹配" styleClass="auth-subtitle"/>
-        <Label fx:id="errorLabel" styleClass="error-text" wrapText="true"
-               visible="false" managed="false"/>
-        <GridPane hgap="12" vgap="12">
-            <Label text="用户名 *" styleClass="form-label"/>
-            <TextField fx:id="usernameField" promptText="3-20 位字母数字下划线"
-                       styleClass="field" prefHeight="34"
-                       GridPane.columnIndex="1"/>
-            <Label text="密码 *" styleClass="form-label" GridPane.rowIndex="1"/>
-            <PasswordField fx:id="passwordField" prefHeight="34" styleClass="field"
-                           GridPane.columnIndex="1" GridPane.rowIndex="1"/>
-            <Label text="确认密码 *" styleClass="form-label" GridPane.rowIndex="2"/>
-            <PasswordField fx:id="confirmField" prefHeight="34" styleClass="field"
-                            GridPane.columnIndex="1" GridPane.rowIndex="2"/>
-            <Label text="学号 *" styleClass="form-label" GridPane.rowIndex="3"/>
-            <TextField fx:id="studentNoField" promptText="如 202442330101"
-                       styleClass="field" prefHeight="34"
-                       GridPane.columnIndex="1" GridPane.rowIndex="3"/>
-            <Label text="姓名 *" styleClass="form-label" GridPane.rowIndex="4"/>
-            <TextField fx:id="nameField" styleClass="field" prefHeight="34"
-                       GridPane.columnIndex="1" GridPane.rowIndex="4"/>
-            <Label text="专业" styleClass="form-label" GridPane.rowIndex="5"/>
-            <ComboBox fx:id="majorBox" styleClass="field" maxWidth="Infinity"
-                      GridPane.columnIndex="1" GridPane.rowIndex="5"/>
-            <Label text="年级" styleClass="form-label" GridPane.rowIndex="6"/>
-            <TextField fx:id="gradeField" promptText="如 2024 级" styleClass="field"
-                       prefHeight="34" GridPane.columnIndex="1" GridPane.rowIndex="6"/>
-            <Label text="学历" styleClass="form-label" GridPane.rowIndex="7"/>
-            <ComboBox fx:id="educationBox" styleClass="field" maxWidth="Infinity"
-                      GridPane.columnIndex="1" GridPane.rowIndex="7"/>
-            <Label text="毕业年份" styleClass="form-label" GridPane.rowIndex="8"/>
-            <TextField fx:id="graduationYearField" promptText="如 2028,可留空"
-                       styleClass="field" prefHeight="34"
-                       GridPane.columnIndex="1" GridPane.rowIndex="8"/>
-            <Label text="个人简介" styleClass="form-label"
-                   GridPane.rowIndex="9" GridPane.valignment="TOP"/>
-            <TextArea fx:id="bioArea" wrapText="true" prefRowCount="2" styleClass="field"
-                      promptText="不要填写手机号、邮箱等联系方式"
-                      GridPane.columnIndex="1" GridPane.rowIndex="9"/>
-        </GridPane>
-        <Button text="创建账号" styleClass="btn-primary" onAction="#register"
-                maxWidth="Infinity" defaultButton="true" prefHeight="36">
-            <VBox.margin>
-                <Insets top="10"/>
-            </VBox.margin>
-        </Button>
-        <Hyperlink text="已有账号?返回登录" styleClass="auth-link"
-                   onAction="#goLogin"/>
-    </VBox>
+    <HBox styleClass="auth-split" maxWidth="Infinity" maxHeight="Infinity">
+        <!-- 左:品牌区(与登录页同款) -->
+        <VBox styleClass="auth-brand" spacing="22" minWidth="380" prefWidth="420">
+            <StackPane prefWidth="320" prefHeight="320" minWidth="320" minHeight="320">
+                <Region styleClass="auth-brand-glow"/>
+                <Region styleClass="auth-brand-ring"/>
+                <Label text="◆" styleClass="auth-brand-glyph"/>
+            </StackPane>
+            <Label text="SkillMatch" styleClass="auth-brand-title"/>
+            <Label text="学生能力画像与人岗智能匹配平台" styleClass="auth-brand-subtitle">
+                <VBox.margin>
+                    <Insets top="-12"/>
+                </VBox.margin>
+            </Label>
+            <VBox spacing="10">
+                <VBox.margin>
+                    <Insets top="10"/>
+                </VBox.margin>
+                <Label text="● 能力画像:技能等级雷达与六维竞争力评估" styleClass="auth-brand-point"/>
+                <Label text="● 智能匹配:必需技能加权覆盖率 + 五维打分排序" styleClass="auth-brand-point"/>
+                <Label text="● 学习闭环:差距生成学习路径,AI 助手陪跑求职" styleClass="auth-brand-point"/>
+            </VBox>
+            <Region VBox.vgrow="ALWAYS"/>
+            <Label text="课程演示平台:人物与统计数据均为虚构种子数据" styleClass="auth-brand-point"/>
+        </VBox>
+        <!-- 右:表单区 -->
+        <StackPane styleClass="auth-form-area" HBox.hgrow="ALWAYS">
+            <VBox styleClass="auth-card" spacing="12" prefWidth="520">
+                <Label text="注册学生账号" styleClass="auth-title"/>
+                <Label text="创建账号后即可完善能力画像并使用智能匹配" styleClass="auth-subtitle">
+                    <VBox.margin>
+                        <Insets top="-4"/>
+                    </VBox.margin>
+                </Label>
+                <Label fx:id="errorLabel" styleClass="error-text" wrapText="true"
+                       visible="false" managed="false"/>
+                <GridPane hgap="14" vgap="10">
+                    <Label text="用户名 *" styleClass="form-label"/>
+                    <TextField fx:id="usernameField" promptText="3-20 位字母数字下划线"
+                               styleClass="field" prefHeight="36"
+                               GridPane.columnIndex="1"/>
+                    <Label text="密码 *" styleClass="form-label" GridPane.rowIndex="1"/>
+                    <PasswordField fx:id="passwordField" prefHeight="36" styleClass="field"
+                                   GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                    <Label text="确认密码 *" styleClass="form-label" GridPane.rowIndex="2"/>
+                    <PasswordField fx:id="confirmField" prefHeight="36" styleClass="field"
+                                   GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                    <Label text="学号 *" styleClass="form-label" GridPane.rowIndex="3"/>
+                    <TextField fx:id="studentNoField" promptText="如 202442330101"
+                               styleClass="field" prefHeight="36"
+                               GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                    <Label text="姓名 *" styleClass="form-label" GridPane.rowIndex="4"/>
+                    <TextField fx:id="nameField" styleClass="field" prefHeight="36"
+                               GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+                    <Label text="专业" styleClass="form-label" GridPane.rowIndex="5"/>
+                    <ComboBox fx:id="majorBox" styleClass="field" maxWidth="Infinity"
+                              GridPane.columnIndex="1" GridPane.rowIndex="5"/>
+                    <Label text="年级" styleClass="form-label" GridPane.rowIndex="6"/>
+                    <TextField fx:id="gradeField" promptText="如 2024 级" styleClass="field"
+                               prefHeight="36"
+                               GridPane.columnIndex="1" GridPane.rowIndex="6"/>
+                    <Label text="学历" styleClass="form-label" GridPane.rowIndex="7"/>
+                    <ComboBox fx:id="educationBox" styleClass="field" maxWidth="Infinity"
+                              GridPane.columnIndex="1" GridPane.rowIndex="7"/>
+                    <Label text="毕业年份" styleClass="form-label" GridPane.rowIndex="8"/>
+                    <TextField fx:id="graduationYearField" promptText="如 2028,可留空"
+                               styleClass="field" prefHeight="36"
+                               GridPane.columnIndex="1" GridPane.rowIndex="8"/>
+                    <Label text="个人简介" styleClass="form-label"
+                           GridPane.rowIndex="9" GridPane.valignment="TOP"/>
+                    <TextArea fx:id="bioArea" wrapText="true" prefRowCount="2" styleClass="field"
+                              promptText="不要填写手机号、邮箱等联系方式"
+                              GridPane.columnIndex="1" GridPane.rowIndex="9"/>
+                </GridPane>
+                <Button fx:id="registerButton" text="创建账号" styleClass="btn-primary"
+                        onAction="#register" maxWidth="Infinity" defaultButton="true"
+                        prefHeight="40">
+                    <VBox.margin>
+                        <Insets top="10"/>
+                    </VBox.margin>
+                </Button>
+                <Hyperlink text="已有账号?返回登录" styleClass="auth-link"
+                           onAction="#goLogin"/>
+            </VBox>
+        </StackPane>
+    </HBox>
 </StackPane>

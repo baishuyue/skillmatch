@@ -9,12 +9,16 @@ import com.dgut.skillmatch.repository.JobDao;
 import com.dgut.skillmatch.service.CompetitivenessService.CompetitivenessResult;
 import com.dgut.skillmatch.service.CompetitivenessService.PeerFilter;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.ui.component.Badge;
+import com.dgut.skillmatch.ui.component.DataBar;
+import com.dgut.skillmatch.ui.component.EmptyState;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -26,6 +30,14 @@ import java.util.function.Function;
  * 综合竞争力分 + 百分位(「超过 X% 的模拟同伴」)+ 六维雷达 +
  * 优势/差距(与同伴中位数比)+ 3 条「提升空间」式建议 + 样本量标注。
  *
+ * <p>§13.11 布局:KPI 卡(0-100 分大数字 + 等级徽标 + 百分位)→
+ * 六维画像卡(左雷达(大 340)+ 右六维 DataBar 条,条色按分数分层)→
+ * 优势维度 / 提升空间 / 建议三张并排卡片 → 样本量与口径标注沉底。
+ * 结果区卡片直接挂在页面 VBox(不再包一层「分析结果」卡,避免卡中卡);
+ * 未分析时用 EmptyState 占位。所有换行标签做宽度中和
+ * (min 0 / pref 0 / max MAX_VALUE),抗页面高度亏空级联,
+ * 1280×780 无截断;分析后页面超高走既有 page-scroll 滚动。
+ *
  * <p>同伴池为演示学生 + 固定种子合成同伴(模拟数据 · 免费 · 课程演示),
  * 不含真实用户对比;N&lt;10 时标注「样本不足,仅供参考」。
  * 老师工作区只读分析(筛选表单不隐藏,服务层写审计)。
@@ -36,7 +48,7 @@ public class CompetitivenessPage extends Page {
     private final ComboBox<JobCategory> directionBox = new ComboBox<>();
     private final ComboBox<String> gradeBox = new ComboBox<>();
     private final Button analyzeButton = new Button("开始分析");
-    private final VBox resultBox = new VBox(12);
+    private final VBox resultBox = new VBox(14);
 
     public CompetitivenessPage(AppContext ctx, SessionManager sessions) {
         super(ctx, sessions);
@@ -81,7 +93,7 @@ public class CompetitivenessPage extends Page {
         VBox filterPane = new VBox(6, majorLabel, majorBox,
                 directionLabel, directionBox, gradeLabel, gradeBox);
         HBox filterRow = new HBox(16, filterPane, new VBox());
-        HBox.setHgrow(filterPane, javafx.scene.layout.Priority.ALWAYS);
+        HBox.setHgrow(filterPane, Priority.ALWAYS);
 
         analyzeButton.getStyleClass().add("btn-primary");
         analyzeButton.setOnAction(event -> analyze());
@@ -93,8 +105,7 @@ public class CompetitivenessPage extends Page {
 
         VBox form = new VBox(10, jobLabel, jobBox, filterRow, analyzeButton, sampleHint);
         Card formCard = new Card("分析设置", form);
-        Card resultCard = new Card("分析结果", resultBox);
-        getChildren().addAll(title, banner, formCard, resultCard);
+        getChildren().addAll(title, banner, formCard, resultBox);
     }
 
     @Override
@@ -136,8 +147,8 @@ public class CompetitivenessPage extends Page {
             jobBox.getSelectionModel().selectFirst();
         }
         if (resultBox.getChildren().isEmpty()) {
-            resultBox.getChildren().add(
-                    placeholder("选择目标岗位与同伴范围,点击「开始分析」。"));
+            resultBox.getChildren().add(new EmptyState("还没有分析结果",
+                    "选择目标岗位与同伴范围,点击「开始分析」。"));
         }
     }
 
@@ -188,80 +199,127 @@ public class CompetitivenessPage extends Page {
     }
 
     private void fillResult(CompetitivenessResult result) {
-        Label scoreLabel = new Label("综合竞争力 "
-                + MatchLevel.formatScore(result.score()) + "("
-                + MatchLevel.fromScore(result.score()).label() + ")");
-        scoreLabel.getStyleClass().add("kpi-value");
+        // ---- KPI 卡:分数大数字 + 等级徽标 + 百分位(§13.11) ----
+        Label scoreValueLabel = new Label(MatchLevel.formatScore(result.score()));
+        scoreValueLabel.getStyleClass().add("kpi-value");
+        HBox scoreHead = new HBox(12, scoreValueLabel,
+                levelBadge(result.score()), new Label(percentileText(result)));
+        scoreHead.getStyleClass().add("toolbar");
         Label jobLabel = new Label("目标岗位:" + result.jobTitle());
         jobLabel.getStyleClass().add("muted");
+        Label formulaLabel = new Label("构成:目标岗位覆盖 35% + 技能等级 20% + 项目质量 15%"
+                + " + 实习 15% + 证书 10% + 偏好匹配 5%(模拟)");
+        formulaLabel.getStyleClass().add("muted");
+        formulaLabel.setWrapText(true);
+        neutralizeWidth(formulaLabel);
+        Card scoreCard = new Card("综合竞争力(0-100,模拟)",
+                scoreHead, jobLabel, formulaLabel);
 
-        String percentileText;
-        if (result.percentile().insufficient()) {
-            percentileText = "样本不足,仅供参考";
-        } else {
-            percentileText = "超过 " + result.percentile().value()
-                    + "% 的模拟同伴";
+        // ---- 六维卡:左雷达(大)+ 右六维条(颜色按分数分层) ----
+        VBox barsBox = new VBox(10);
+        for (int i = 0; i < result.dimensionLabels().size(); i++) {
+            double percent = Math.round(result.dimensionValues().get(i) * 100);
+            barsBox.getChildren().add(DataBar.score(
+                    result.dimensionLabels().get(i), percent, fillClass(percent)));
         }
-        Label percentileLabel = new Label(percentileText);
+        HBox radarRow = new HBox(24,
+                new RadarChart(340, result.dimensionLabels(), result.dimensionValues()),
+                barsBox);
+        HBox.setHgrow(barsBox, Priority.ALWAYS);
+        barsBox.setMaxWidth(Double.MAX_VALUE);
+        Card radarCard = new Card("六维画像(雷达 + 条形,模拟)", radarRow);
+
+        // ---- 优势 / 提升空间 / 建议三张并排卡片(§13.11) ----
+        Card advantageCard = new Card("优势维度(前 2)",
+                linesBox(result.advantages(),
+                        "暂无领先模拟同伴中位数的维度,持续积累即可。"));
+        Card gapCard = new Card("提升空间",
+                linesBox(result.gaps(),
+                        "各维度均不落后于模拟同伴中位数。"));
+        VBox adviceBox = new VBox(6);
+        for (int i = 0; i < result.suggestions().size(); i++) {
+            Label line = new Label((i + 1) + ". " + result.suggestions().get(i));
+            line.setWrapText(true);
+            neutralizeWidth(line);
+            adviceBox.getChildren().add(line);
+        }
+        Card adviceCard = new Card("建议(" + result.suggestions().size() + " 条)",
+                adviceBox);
+        HBox cardRow = new HBox(14, advantageCard, gapCard, adviceCard);
+        for (Card card : List.of(advantageCard, gapCard, adviceCard)) {
+            HBox.setHgrow(card, Priority.ALWAYS);
+            card.setMaxWidth(Double.MAX_VALUE);
+            card.setMinWidth(0);
+            card.setPrefWidth(0);
+        }
+
+        // ---- 样本量与口径标注沉底(§13.11) ----
         Label sampleLabel = new Label("样本:N = " + result.percentile().sampleSize()
                 + "(演示学生 " + result.demoPeerCount() + " + 合成同伴 "
                 + result.syntheticPeerCount() + ",模拟),仅供参考");
         sampleLabel.getStyleClass().add("muted");
         sampleLabel.setWrapText(true);
+        neutralizeWidth(sampleLabel);
+        Label noteLabel = new Label("六维为本人与模拟同伴同一口径的 0-100 归一值;"
+                + "条形颜色:绿 ≥ 60、蓝 40-59、橙 < 40。");
+        noteLabel.getStyleClass().add("muted");
+        noteLabel.setWrapText(true);
+        neutralizeWidth(noteLabel);
+        VBox bottomNotes = new VBox(6, sampleLabel, noteLabel);
 
-        VBox radarBox = new VBox(6);
-        radarBox.getChildren().addAll(
-                new RadarChart(280, result.dimensionLabels(), result.dimensionValues()),
-                new Label("六维均为 0-100% 归一值(本人与模拟同伴同一口径,模拟)。"));
-
-        Label advantageTitle = new Label("优势维度(前 2)");
-        advantageTitle.getStyleClass().add("card-title");
-        VBox advantageBox = new VBox(6);
-        if (result.advantages().isEmpty()) {
-            advantageBox.getChildren().add(
-                    new Label("暂无领先模拟同伴中位数的维度,持续积累即可。"));
-        } else {
-            for (String text : result.advantages()) {
-                Label line = new Label(text);
-                line.setWrapText(true);
-                advantageBox.getChildren().add(line);
-            }
-        }
-
-        Label gapTitle = new Label("提升空间");
-        gapTitle.getStyleClass().add("card-title");
-        VBox gapBox = new VBox(6);
-        if (result.gaps().isEmpty()) {
-            gapBox.getChildren().add(new Label("各维度均不落后于模拟同伴中位数。"));
-        } else {
-            for (String text : result.gaps()) {
-                Label line = new Label(text);
-                line.setWrapText(true);
-                gapBox.getChildren().add(line);
-            }
-        }
-
-        Label adviceTitle = new Label("建议(" + result.suggestions().size() + " 条)");
-        adviceTitle.getStyleClass().add("card-title");
-        VBox adviceBox = new VBox(6);
-        for (int i = 0; i < result.suggestions().size(); i++) {
-            Label line = new Label((i + 1) + ". " + result.suggestions().get(i));
-            line.setWrapText(true);
-            adviceBox.getChildren().add(line);
-        }
-
-        resultBox.getChildren().setAll(
-                new VBox(6, scoreLabel, jobLabel, percentileLabel, sampleLabel),
-                radarBox,
-                new VBox(6, advantageTitle, advantageBox),
-                new VBox(6, gapTitle, gapBox),
-                new VBox(6, adviceTitle, adviceBox));
+        resultBox.getChildren().setAll(scoreCard, radarCard, cardRow, bottomNotes);
     }
 
-    private static Label placeholder(String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("muted");
-        return label;
+    /** 文本行卡片内容:换行标签宽度中和;空列表给 muted 占位语。 */
+    private static VBox linesBox(List<String> lines, String emptyText) {
+        VBox box = new VBox(6);
+        if (lines.isEmpty()) {
+            Label empty = new Label(emptyText);
+            empty.getStyleClass().add("muted");
+            empty.setWrapText(true);
+            neutralizeWidth(empty);
+            box.getChildren().add(empty);
+            return box;
+        }
+        for (String line : lines) {
+            Label label = new Label(line);
+            label.setWrapText(true);
+            neutralizeWidth(label);
+            box.getChildren().add(label);
+        }
+        return box;
+    }
+
+    /** 分数等级徽标:高/良好匹配 success,中等 neutral,待提升 warning。 */
+    private static Badge levelBadge(double score) {
+        MatchLevel level = MatchLevel.fromScore(score);
+        return switch (level) {
+            case HIGH, GOOD -> Badge.success(level.label());
+            case MEDIUM -> Badge.neutral(level.label());
+            case LOW -> Badge.warning(level.label());
+        };
+    }
+
+    private static String percentileText(CompetitivenessResult result) {
+        if (result.percentile().insufficient()) {
+            return "样本不足,仅供参考";
+        }
+        return "超过 " + result.percentile().value() + "% 的模拟同伴";
+    }
+
+    /** 六维条填色分层:≥60 绿(强项)、40-59 蓝(中间)、<40 橙(待提升)。 */
+    private static String fillClass(double percent) {
+        if (percent >= 60) {
+            return "bar-fill-green";
+        }
+        return percent >= 40 ? "bar-fill-blue" : "bar-fill-orange";
+    }
+
+    /** 换行标签宽度中和:min/pref 归零 + max 撑满,避免展开宽度虚高与截断。 */
+    private static void neutralizeWidth(Label label) {
+        label.setMinWidth(0);
+        label.setPrefWidth(0);
+        label.setMaxWidth(Double.MAX_VALUE);
     }
 
     private record Loaded(List<Major> majors, List<JobCategory> categories,

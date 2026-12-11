@@ -209,12 +209,13 @@ class ScreenshotHarness {
         settle(SETTLE_MS);
         snap("04-jobs");
 
-        // ---- 05 岗位详情(J01 页顶) ----
+        // ---- 05 岗位详情(J01 页顶;§13.5 页签化后默认停在「岗位信息」页签,
+        //      等填充完成的「月薪」行,竞争页签数据同一 fill 内回填) ----
         fx(() -> {
             nav.jobDetail(JOB_J01);
             return null;
         });
-        waitLabel("竞争指数", 15000);
+        waitLabel("月薪", 15000);
         settle(600);
         snap("05-job-detail");
 
@@ -351,20 +352,30 @@ class ScreenshotHarness {
         scrollToLabel("优势维度", 0.16);
         snap("16-competitiveness-detail");
 
-        // ---- 17/18 岗位竞争分析卡片(详情页下滚) ----
-        // 17:J01 卡片(竞争指数/匹配候选人/覆盖率/你的覆盖率与排名)。
+        // ---- 17/18 岗位竞争分析(§13.5 页签化:fire「竞争分析」切页签再截图) ----
+        // 17:J01 竞争分析页签顶部(竞争指数大数字 + 进度条 + 3 个数据卡)。
         fx(() -> {
             nav.jobDetail(JOB_J01);
+            return null;
+        });
+        waitLabel("月薪", 15000);
+        fx(() -> {
+            fireButton("竞争分析");
             return null;
         });
         waitLabel("竞争指数", 15000);
         settle(500);
         scrollToLabel("竞争分析", 0.06);
         snap("17-job-competition");
-        // 18:J09 全栈岗卡片下半(热门技能/薪资对比/指数构成/建议),
-        // 与 17 互补呈现完整卡片信息。
+        // 18:J09 竞争分析页签下半(热门技能 chips/薪资对比/建议),
+        // 与 17 互补呈现完整页签信息。
         fx(() -> {
             nav.jobDetail(JOB_J09);
+            return null;
+        });
+        waitLabel("月薪", 15000);
+        fx(() -> {
+            fireButton("竞争分析");
             return null;
         });
         waitLabel("竞争指数", 15000);
