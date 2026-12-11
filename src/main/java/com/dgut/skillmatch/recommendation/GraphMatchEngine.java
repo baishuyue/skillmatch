@@ -160,6 +160,11 @@ public final class GraphMatchEngine {
     // 个人化向量与亲和度(设计 §5.2)
     // ------------------------------------------------------------------
 
+    /** 公开亲和度快照(v4 特征提取用;口径与内部 breakdown 完全一致)。 */
+    public Map<Long, Double> affinity(StudentProfile profile) {
+        return affinityOf(profile);
+    }
+
     /** 亲和度 = PPR 结果按 max 归一(图内技能全量为键;空个人化 → 全零)。 */
     Map<Long, Double> affinityOf(StudentProfile profile) {
         Map<Long, Double> rank = PersonalizedPageRank.run(

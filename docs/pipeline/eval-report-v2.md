@@ -1,6 +1,6 @@
 # EV-02 推荐算法 v2.0 评估报告
 
-- 评估日期: 2026-12-10
+- 评估日期: 2026-12-11
 - 评估脚本: src/test/java/com/dgut/skillmatch/eval/Ev02EvaluationTest.java(mvn -B test -Dtest=Ev02EvaluationTest)
 - 数据范围: skillmatch_test 种子数据,J01-J10 共 10 个 PUBLISHED 岗位;5 名标注学生画像内存构造,不落库;
   金标部分走 RecommendationService.generate 全链路,为四名种子演示学生新增推荐运行(预期写入不清理,与 EV-01 口径一致)。

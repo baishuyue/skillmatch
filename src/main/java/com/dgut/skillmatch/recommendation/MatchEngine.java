@@ -82,6 +82,45 @@ public final class MatchEngine {
                 JsonUtils.toJson(strengths), JsonUtils.toJson(gaps), explanation);
     }
 
+    /**
+     * v4 特征提取桥(P9 G1):一次性暴露各维原始分,供 {@code ltr.FeatureExtractor}
+     * 归一化为 35 维特征。只读、无副作用,v2.0/v2.1/v3.0 既有公式逐位不变。
+     */
+    public record Components(double requiredCoverage, double preferredCoverage,
+                             double category, double city, double salary,
+                             double employment, double remote,
+                             double major, double education, double graduation,
+                             long relatedProjects, long relatedExperiences,
+                             double projectQuality, double diversity, int certificates,
+                             double breadth, double avgLevel,
+                             double confidence, double preferenceCompleteness) {
+    }
+
+    /** v4 特征桥:返回画像×岗位的原始分(口径与 v2.0 分项完全一致)。 */
+    public static Components components(StudentProfile p, JobRequirement r) {
+        Job job = r.job();
+        CareerPreference pref = p.preference();
+        double req = weightedCoverage(p, r.requiredSkills());
+        double prefCov = r.preferredSkills().isEmpty()
+                ? req : weightedCoverage(p, r.preferredSkills());
+        long relatedProjects = p.projects().stream()
+                .filter(prj -> isRelatedProject(prj, r, false)).count();
+        long relatedExperiences = p.experiences().stream()
+                .filter(e -> isRelatedExperience(e, r)).count();
+        double avg = p.skills().isEmpty() ? 0
+                : p.skills().stream().mapToInt(s -> s.level()).average().orElse(0);
+        return new Components(req, prefCov,
+                categoryScore(pref, job), cityScore(pref, job), salaryScore(pref, job),
+                employmentScore(pref, job), remoteScore(pref, job),
+                majorScore(p, r), job.educationRequirement().educationScore(p.student().educationLevel()),
+                graduationScore(p, job),
+                relatedProjects, relatedExperiences, qualityScore(p), diversityScore(p),
+                p.certificates().size(),
+                Math.min(p.skills().size(), 10) / 10.0,
+                Math.max(0.0, Math.min(1.0, (avg - 1.0) / 4.0)),
+                confidence(p, false), preferenceCompleteness(p));
+    }
+
     private static MatchResult compute(long runId, long studentId,
                                        StudentProfile p, JobRequirement r, boolean legacy) {
         double skill = round1(skillScore(p, r));

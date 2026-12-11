@@ -21,8 +21,8 @@ class AppConfigTest {
     @DisplayName("load:classpath app.properties 可加载,字面值键精确读取")
     void loadClasspathProperties() {
         AppConfig config = AppConfig.load();
-        assertEquals("2.0", config.get("recommendation.algorithm_version"),
-                "algorithm_version 是字面值(v2.0),无占位符");
+        assertEquals("3.0", config.get("recommendation.algorithm_version"),
+                "algorithm_version 是字面值(预注册闸门结论:v3.0),无占位符");
         assertEquals("20", config.get("recommendation.top_n"), "top_n 字面值 20");
     }
 
@@ -59,10 +59,10 @@ class AppConfigTest {
     // ------------------------------------------------------------ 业务配置方法
 
     @Test
-    @DisplayName("algorithmVersion/topN:2.0 / 20")
+    @DisplayName("algorithmVersion/topN:3.0 / 20")
     void algorithmVersionAndTopN() {
         AppConfig config = AppConfig.load();
-        assertEquals("2.0", config.algorithmVersion(), "v2.0 算法版本");
+        assertEquals("3.0", config.algorithmVersion(), "v3.0 算法版本(预注册闸门结论)");
         assertEquals(20, config.topN());
     }
 

@@ -105,8 +105,13 @@ class Ev02EvaluationTest {
     // ------------------------------------------------------------ 数据快照 record
 
     /** 一名标注夹具学生:画像 + 6 组标签 + 画像完整度(四维填充率)。 */
-    private record Sample(String tag, String archetype, StudentProfile profile,
-                         Map<Long, Integer> labels, double fillCompleteness) {
+    record Sample(String tag, String archetype, StudentProfile profile,
+                  Map<Long, Integer> labels, double fillCompleteness) {
+    }
+
+    /** v4 门禁复用(EV-02 同一 30 组标注集,不另造数据)。 */
+    static List<Sample> annotatedSamples() {
+        return List.of(sampleA(), sampleB(), sampleC(), sampleD(), sampleE());
     }
 
     /** 一组排序的四项指标(P@3 / P@5 / MRR / nDCG@5)。 */
@@ -234,9 +239,10 @@ class Ev02EvaluationTest {
         Map<String, Long> runIdByUsername = new LinkedHashMap<>();
         RecommendationService service = recommendationService();
         for (DemoStudent demo : loadDemoStudents()) {
+            // 金标固定 v2.0 口径,显式指定版本,不随配置默认值漂移
             GenerationResult generation = service.generate(
                     new Session(demo.userId(), demo.username(), Role.STUDENT, demo.realName()),
-                    demo.studentId());
+                    demo.studentId(), "2.0");
             runIdByUsername.put(demo.username(), generation.runId());
             MatchDetail top = generation.results().get(0);
             goldenRows.add(new GoldenRow(demo.username(), demo.realName(), top.jobId(),

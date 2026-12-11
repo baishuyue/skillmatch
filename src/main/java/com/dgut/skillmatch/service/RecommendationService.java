@@ -7,6 +7,9 @@ import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.graph.GraphLoader;
 import com.dgut.skillmatch.graph.LearningPathFinder;
 import com.dgut.skillmatch.graph.SkillGraph;
+import com.dgut.skillmatch.ltr.CandidateGenerator;
+import com.dgut.skillmatch.ltr.FeatureExtractor;
+import com.dgut.skillmatch.ltr.LtrModel;
 import com.dgut.skillmatch.model.AccessLevel;
 import com.dgut.skillmatch.model.CareerPreference;
 import com.dgut.skillmatch.model.Certificate;
@@ -29,6 +32,7 @@ import com.dgut.skillmatch.recommendation.CounterfactualAnalyzer;
 import com.dgut.skillmatch.recommendation.GraphMatchEngine;
 import com.dgut.skillmatch.recommendation.GraphSkillScorer;
 import com.dgut.skillmatch.recommendation.JobRequirement;
+import com.dgut.skillmatch.recommendation.LtrMatchEngine;
 import com.dgut.skillmatch.recommendation.MatchComparator;
 import com.dgut.skillmatch.recommendation.MatchEngine;
 import com.dgut.skillmatch.recommendation.MatchExplanation;
@@ -117,7 +121,7 @@ public class RecommendationService {
                                     int candidateCount, int topN, List<MatchDetail> results) {
     }
 
-    /** 生成推荐:默认版本 = 配置 recommendation.algorithm_version(当前默认 2.0,P9 §3.1 #2)。 */
+    /** 生成推荐:默认版本 = 配置 recommendation.algorithm_version(当前默认 3.0,预注册闸门结论)。 */
     public GenerationResult generate(Session session, long studentId) {
         return generate(session, studentId, config.algorithmVersion());
     }
@@ -198,6 +202,10 @@ public class RecommendationService {
     static final String FALLBACK_V21_ERROR = "V21_ENHANCE_ERROR";
     static final String FALLBACK_GRAPH_DISABLED = "GRAPH_DISABLED";
     static final String FALLBACK_V30_ERROR = "V30_GRAPH_ERROR";
+    /** v4.0 回退原因(设计 §9.4:模型缺失/无效 → v3;开关关闭/推理异常同样降级)。 */
+    static final String FALLBACK_LTR_DISABLED = "LTR_DISABLED";
+    static final String FALLBACK_LTR_MODEL_MISSING = "LTR_MODEL_MISSING";
+    static final String FALLBACK_V40_ERROR = "V40_INFERENCE_ERROR";
 
     /** 按请求版本分发计算;2.1/3.0 增强异常回退 2.0,增强永不让 generate 失败。 */
     private Computed compute(AlgorithmVersion requested, long studentId, StudentProfile profile,
@@ -213,6 +221,9 @@ public class RecommendationService {
                 return fallbackComputed(FALLBACK_V21_ERROR, requested, studentId,
                         profile, requirements, publishedAt);
             }
+        }
+        if (requested == AlgorithmVersion.V4_0) {
+            return computeV40OrFallback(requested, studentId, profile, requirements, publishedAt);
         }
         // V3_0(其余唯一取值):开关关闭/未就绪/加载失败/引擎异常 →
         // 整体回退 v2.0 引擎并记录回退原因(设计 §10.2)。
@@ -301,6 +312,18 @@ public class RecommendationService {
     private Computed computeV30Graph(SkillGraph graph, long studentId, StudentProfile profile,
                                      Map<Long, JobRequirement> requirements,
                                      Map<Long, LocalDateTime> publishedAt) {
+        return computeV30Graph(graph, studentId, profile, requirements, publishedAt,
+                AlgorithmVersion.V3_0, null);
+    }
+
+    /**
+     * v3.0 实算(可记录"从 v4 降级"口径):requested 为本次运行请求版本,
+     * fallbackReason 非空时写入 enhance 并作为 Computed 的回退原因。
+     */
+    private Computed computeV30Graph(SkillGraph graph, long studentId, StudentProfile profile,
+                                     Map<Long, JobRequirement> requirements,
+                                     Map<Long, LocalDateTime> publishedAt,
+                                     AlgorithmVersion requested, String fallbackReason) {
         Map<Long, String> resourceBySkill = new LinkedHashMap<>();
         Map<Long, Integer> hoursBySkill = new LinkedHashMap<>();
         List<LearningResource> resources =
@@ -344,14 +367,133 @@ public class RecommendationService {
             }
             Map<String, Object> enhance = new LinkedHashMap<>();
             enhance.put("effectiveVersion", AlgorithmVersion.V3_0.code());
-            enhance.put("requestedVersion", AlgorithmVersion.V3_0.code());
+            enhance.put("requestedVersion", requested.code());
+            if (fallbackReason != null) {
+                enhance.put("fallbackReason", fallbackReason);
+            }
             enhance.put("graph", graphInfo);
             enhance.put("learningPath", learningPath);
             enhance.put("counterfactual", counterfactual);
             display.add(r.withExplanation(
                     MatchExplanation.withEnhance(r.explanationJson(), enhance)));
         }
-        return new Computed(AlgorithmVersion.V3_0, null, display, all.size(), topN);
+        return new Computed(AlgorithmVersion.V3_0, fallbackReason, display, all.size(), topN);
+    }
+
+    /**
+     * v4.0 入口与回退链(设计 §9.4):开关关闭 → 回退;模型缺失/无效 → 回退 v3.0
+     * (图谱可用时实算),图谱也不可用 → 回退 v2.0;推理异常同样降级。
+     * 回退永不抛错,effectiveVersion 永远记实际生效版本。
+     */
+    private Computed computeV40OrFallback(AlgorithmVersion requested, long studentId,
+                                          StudentProfile profile,
+                                          Map<Long, JobRequirement> requirements,
+                                          Map<Long, LocalDateTime> publishedAt) {
+        if (!config.ltrEnabled()) {
+            return fallbackV40(FALLBACK_LTR_DISABLED, requested, studentId,
+                    profile, requirements, publishedAt);
+        }
+        LtrModel model = LtrModel.Repository.load(config.ltrModelPath());
+        if (model == null) {
+            return fallbackV40(FALLBACK_LTR_MODEL_MISSING, requested, studentId,
+                    profile, requirements, publishedAt);
+        }
+        try {
+            return computeV40(model, studentId, profile, requirements, publishedAt);
+        } catch (RuntimeException e) {
+            return fallbackV40(FALLBACK_V40_ERROR, requested, studentId,
+                    profile, requirements, publishedAt);
+        }
+    }
+
+    /** v4 回退:能跑 v3 就实算 v3(记录 requested=4.0 + 回退原因),否则 v2。 */
+    private Computed fallbackV40(String reason, AlgorithmVersion requested, long studentId,
+                                 StudentProfile profile, Map<Long, JobRequirement> requirements,
+                                 Map<Long, LocalDateTime> publishedAt) {
+        if (config.graphEnabled()) {
+            SkillGraph graph = GraphLoader.load(tx.connectionManager());
+            if (graph.ready()) {
+                try {
+                    return computeV30Graph(graph, studentId, profile, requirements,
+                            publishedAt, requested, reason);
+                } catch (RuntimeException ignored) {
+                    // 继续降级到 v2(回退链不因 v3 失败而中断)
+                }
+            }
+        }
+        return fallbackComputed(reason, requested, studentId, profile, requirements, publishedAt);
+    }
+
+    /**
+     * v4.0 实算:多路召回 → 35 维特征 → Pairwise LR 原始分 → Platt 校准 →
+     * MMR 重排(λ=0.7,Top-1 不变)→ 特征归因 + 反事实解释。
+     * 总分 = 100×校准概率;五维分为 v2.0 规则分解,仅作展示参考。
+     */
+    private Computed computeV40(LtrModel model, long studentId, StudentProfile profile,
+                                Map<Long, JobRequirement> requirements,
+                                Map<Long, LocalDateTime> publishedAt) {
+        LocalDateTime now = LocalDateTime.now();
+        SkillGraph graph = null;
+        Map<Long, Double> affinity = Map.of();
+        if (config.graphEnabled()) {
+            SkillGraph loaded = GraphLoader.load(tx.connectionManager());
+            if (loaded.ready()) {
+                graph = loaded;
+                GraphMatchEngine graphEngine = new GraphMatchEngine(loaded,
+                        config.pprDamping(), config.pprMaxIterations(), config.pprTolerance(),
+                        config.graphWeight(), Map.of(), Map.of());
+                affinity = graphEngine.affinity(profile);
+            }
+        }
+        FeatureExtractor extractor = new FeatureExtractor(affinity, graph, Map.of(), now);
+        CandidateGenerator.Result recall = CandidateGenerator.recall(profile, requirements,
+                extractor, Map.of(), now);
+        LtrMatchEngine engine = new LtrMatchEngine(model, extractor);
+
+        List<MatchResult> all = new ArrayList<>();
+        for (long jobId : recall.jobIds()) {
+            JobRequirement requirement = requirements.get(jobId);
+            if (requirement != null) {
+                all.add(engine.compute(0, studentId, profile, requirement));
+            }
+        }
+        all.sort(MatchComparator.byScore(publishedAt));
+        int topN = Math.min(config.topN(), all.size());
+        MmrReranker.Reranked reranked = MmrReranker.rerank(
+                new ArrayList<>(all.subList(0, topN)), requirements, config.mmrEnabled());
+
+        List<MatchResult> display = new ArrayList<>(reranked.ordered().size());
+        for (MatchResult r : reranked.ordered()) {
+            JobRequirement requirement = requirements.get(r.jobId());
+            LtrMatchEngine.Score score = engine.scoreOf(profile, requirement);
+            List<Map<String, Object>> counterfactual = new ArrayList<>();
+            for (CounterfactualAnalyzer.Item item : CounterfactualAnalyzer.analyze(
+                    profile, requirement,
+                    p -> engine.totalScoreOf(p, requirement), COUNTERFACTUAL_TOP_N)) {
+                counterfactual.add(item.toMap());
+            }
+            Map<String, Object> ltr = new LinkedHashMap<>();
+            ltr.put("rawScore", round4(score.rawScore()));
+            ltr.put("probability", round4(score.probability()));
+            ltr.put("topFeatures", score.topFeatures());
+            Map<String, Object> mmr = new LinkedHashMap<>();
+            mmr.put("applied", reranked.applied());
+            mmr.put("rankBeforeMmr", reranked.rankBeforeMmr().get(r.jobId()));
+            Map<String, Object> enhance = new LinkedHashMap<>();
+            enhance.put("effectiveVersion", AlgorithmVersion.V4_0.code());
+            enhance.put("requestedVersion", AlgorithmVersion.V4_0.code());
+            enhance.put("ltr", ltr);
+            enhance.put("recall", recall.channels());
+            enhance.put("mmr", mmr);
+            enhance.put("counterfactual", counterfactual);
+            display.add(r.withExplanation(
+                    MatchExplanation.withEnhance(r.explanationJson(), enhance)));
+        }
+        return new Computed(AlgorithmVersion.V4_0, null, display, all.size(), topN);
+    }
+
+    private static double round4(double value) {
+        return Math.round(value * 10000.0) / 10000.0;
     }
 
     /**

@@ -1,17 +1,19 @@
-# P9 算法部门交付文档(v2.1 / v3.0)
+# P9 算法部门交付文档(v2.1 / v3.0 / v4.0)
 
-> 依据:P9 PM 指令(§3 版本体系与算法口径)、`docs/algorithm-design-v3.md`(v3.0 设计)。
+> 依据:P9 PM 指令(§3 版本体系与算法口径)、`docs/algorithm-design-v3.md`、
+> `docs/algorithm-design-v4.md`(v4.0 设计)。
 > 本文只记录**已实现并已验证**的事实(代码、公式、金标数字、测试结果);未做的写明不做。
-> v4(LTR)不在本文范围:引擎级 API 与扩展点见 §8,供下一工程直接续接。
+> v4 的训练与评估数据为**合成数据**(课程级模拟),非真实招聘数据;默认版本由
+> `docs/pipeline/p9-requirements.md` §5 预注册闸门决定,实测报告见 `eval-report-v4.md`。
 
 ## 1. 版本体系(已实现)
 
 | 项 | 口径 | 位置 |
 | --- | --- | --- |
-| 可选版本 | `2.0` / `2.1` / `3.0` | `AlgorithmVersion.fromCode`(未知值 IllegalArgumentException 报错列出可选值) |
-| 配置默认 | `2.0`(`recommendation.algorithm_version`,AppConfig.load 时校验非法值 → IllegalStateException) | `AppConfig.algorithmVersion()` |
+| 可选版本 | `2.0` / `2.1` / `3.0` / `4.0` | `AlgorithmVersion.fromCode`(未知值 IllegalArgumentException 报错列出可选值) |
+| 配置默认 | `3.0`(`recommendation.algorithm_version`,AppConfig.load 时校验非法值 → IllegalStateException;v4 未过 G1、v3 通过自身验收,按预注册闸门取 3.0) | `AppConfig.algorithmVersion()` |
 | 单次覆盖 | `generate(Session, long studentId, String algorithmVersion)`(宽容大小写与首尾空格) | `RecommendationService.generate` |
-| UI 支持版本列表 | `AlgorithmVersion.supportedVersions()` → `[2.0, 2.1, 3.0]` | UI 直接调,勿硬编码 |
+| UI 支持版本列表 | `AlgorithmVersion.supportedVersions()` → `[2.0, 2.1, 3.0, 4.0]` | UI 直接调,勿硬编码 |
 | 落库版本 | `recommendation_runs.algorithm_version` 记**实际生效**版本(回退时 ≠ 请求版本) | `RecommendationService.generate` |
 | 审计与解释 | 审计 detail 与 explanation 的 `enhance` 键均记 `effectiveVersion` / `requestedVersion`,回退另记 `fallbackReason` | `auditGenerate` / `MatchExplanation.withEnhance` |
 
@@ -113,42 +115,49 @@ G-08/G-09 边界在 `GraphSkillScorerTest`(缺口惩罚低于 v2.0、相关技�
 带宽偏差记入本文档与测试消息(测试断言即注释了偏差口径)。若老师要求达标带,需改亲和度口径
 (如已掌握技能 affinity 恒 1)或降 gap 惩罚系数 —— 这是设计决策,留给 PM/评审拍板。
 
-## 8. v4 工程师须知(引擎级 API 与扩展点)
+## 8. v4.0 实现(多路召回 + 35 维特征 + Pairwise LTR + 校准 + 重排 + 归因 + 降级链)
 
-**离线批算入口(EV-03/EV-04,2.0/2.1/3.0 全部可批算):**
+**代码落点:**
 
-- 服务级:`generate(Session, studentId, version)` 逐学生逐版本(写库,含审计)。
-- 引擎级(不写库,推荐评估用):`GraphGoldenTest` 就是完整范例 —— 装配口径镜像服务层
-  (`loadProfile` / `publishedJobs` = `JobDao.listAllForAdmin()` 过滤 PUBLISHED / `requirementsOf`),
-  然后:
+| 环节 | 类 | 说明 |
+| --- | --- | --- |
+| 多路召回 | `ltr/CandidateGenerator` | 技能 30 / 类别 20 / 图谱 20 / 文本 20 / 热度 10 / 新鲜度 10,并集去重后截断 100;不足 10 个按规则分回填 |
+| 特征 | `ltr/FeatureSchema`、`FeatureVector`、`FeatureExtractor` | 35 维、顺序固定、全部归一化到 [0,1];复用 `MatchEngine.components` 与图谱/文本/时效信号 |
+| 排序学习 | `ltr/PairwiseLogisticRegression` | SGD,lr=0.01、L2=0.001、100 epoch、patience=5,固定随机种子 |
+| 校准 | `ltr/PlattCalibration` | 验证集拟合 A/B,A 钳制 >0 以保持排序单调 |
+| 模型 | `ltr/LtrModel` | 记录 35 维权重 + A/B;`fromJson` 严格校验特征名逐位一致、权重有限、A>0 |
+| 训练/评估 | `ltr/SyntheticDataGenerator`、`ModelEvaluator`、`ModelTrainer` | 200 学生 × 50 岗位、按学生 80/10/10 划分;**合成数据,非真实招聘数据** |
+| 引擎 | `recommendation/LtrMatchEngine` | v2 五维分仅作展示参考,总分 = round1(100 × 校准概率);解释含 `ltrSummary` 与 `featureAttribution` |
+| 服务分发 | `RecommendationService.computeV40OrFallback` | 4.0 请求 → 召回 → 打分 → MMR → 归因;失败按 v3 → v2 降级 |
 
-```java
-GraphMatchEngine engine = new GraphMatchEngine(graph, 0.85, 50, 1e-6, 0.3,
-        resourceBySkill, hoursBySkill);            // 参数与 app.properties 默认一致
-MatchResult r     = engine.compute(0, studentId, profile, requirement); // 完整结果(五维+置信+解释)
-SkillBreakdown b  = engine.breakdown(profile, requirement);             // 技能分拆解(enhance.graph 数据源)
-double total      = engine.totalScoreOf(profile, requirement);          // 总分(反事实注入点)
-List<Map<String,Object>> paths = engine.graphPaths(profile, requirement);   // 路径证据
-List<Step> steps  = engine.learningPath(profile, requirement);             // 4–6 步学习路径
-```
+**模型加载顺序:** `recommendation.ltr_model`(配置)→ 系统属性 `skillmatch.ltr.model`
+→ classpath `/model/ltr-model.json`;任一环节缺失/损坏返回 null,由服务层回退。
+降级原因:`LTR_DISABLED`(开关关闭)、`LTR_MODEL_MISSING`(模型缺失/损坏)、
+`V40_INFERENCE_ERROR`(推理异常);`recommendation_runs.algorithm_version` 记实际生效版本。
 
-v2.1 同理:`MatchEngine.computeV21(0, studentId, p, r, gapPenalty)`;v2.0:`MatchEngine.compute(…)`。
+**训练与闸门实测(2026-12-11,`V4GateEvaluationTest`):**
 
-**扩展点(接 LTR 时要动的文件):**
-
-1. `AlgorithmVersion`:加 V4_0(`code()`/`fromCode()`/`supportedVersions()` 自动带上)。
-2. `AppConfig.validateAlgorithmVersion` 与 `app.properties`:新增 `recommendation.algorithm_version` 合法值。
-3. `RecommendationService.compute` 分发:加 V4_0 分支(建议同样「增强失败回退 v2.0」结构,口径与 2.1/3.0 一致)。
-4. `MatchInsights`:enhance 键解析若新增字段,同步加 record 组件与解析(UI 不解析 JSON)。
-5. `MatchResultDao` / `match_results`:全版本共用一套行结构(rank_no 口径见 `withRunAndRank`),LTR 不需要新列的话零改动。
+- 训练/验证/测试对 9600 / 1200 / 1200;测试集 pairwise 0.8550、AUC 0.9581、ECE 0.0984。
+- G1(EV-02 30 组标注)v4 nDCG@5 0.9852 < v2 1.0000 → **FAIL**(P@3/MRR 持平)。
+- G2(四演示生 Top-1)v2/v4 均 `[J01, J03, J01, J04]` → **PASS**。
+- G3(pairwise ≥0.75 且 AUC ≥0.80)→ **PASS**。
+- 按预注册规则检查 v3 自身验收:EV-02 三项与 v2 持平、Top-1 不变、种子库不触发回退 → **PASS**
+  → 默认版本取 `3.0`;v4.0 保持可切换。完整报告:`docs/pipeline/eval-report-v4.md`。
 
 **已知限制(诚实记录):**
 
-1. 反事实 TARGET_LEVEL=3 与设计 §5.10.2(level 0 → 3,其余 min(level+1,5))不一致;level 1 的技能按设计应提到 2,实现提到 3。2.1/3.0 共用此实现,改动在 `CounterfactualAnalyzer.TARGET_LEVEL`。
-2. γ(实习描述)用技能名小写子串匹配,短名技能(C / Go / R 等)在长描述里可能误配(子串命中即记使用);α/β 不受影响。
-3. v3.0 无 MMR(设计未引入);v2.1 的 MMR 才做多样性重排。
-4. 图谱就绪是**加载期全局判断**(边数下限),不做按学生/岗位的局部降级;未就绪整体回退 v2.0(G-07 逐位一致)。
-5. `GraphMatchEngine` 每行 enhance 阶段会重算一次 PPR(breakdown/graphPaths/learningPath 共用同口径,确定性保证逐位一致),Top-N=20 时 CPU 可忽略;若未来 top_n 调大,可考虑按 run 缓存亲和度。
+1. 热度通道已实现,但服务层当前传入空流行度映射(未接行为计数),该通道实际不贡献候选。
+2. v4 的五维分/等级拆解仍复用 v2 规则口径(仅展示参考);排序总分来自校准概率,二者不构成同一评分体系。
+3. 合成数据是特征级课程模拟,结论只说明链路与相对趋势,不外推真实招聘效果。
+4. 反事实 TARGET_LEVEL=3 与设计 §5.10.2(level 0 → 3,其余 min(level+1,5))不一致;level 1 的技能按设计应提到 2,实现提到 3。改动在 `CounterfactualAnalyzer.TARGET_LEVEL`。
+5. γ(实习描述)用技能名小写子串匹配,短名技能(C / Go / R 等)在长描述里可能误配(子串命中即记使用);α/β 不受影响。
+6. v3.0 无 MMR(设计未引入);v2.1 与 v4.0 的 MMR 才做多样性重排。
+7. 图谱就绪是**加载期全局判断**(边数下限),不做按学生/岗位的局部降级;未就绪整体回退 v2.0(G-07 逐位一致)。
+
+**引擎级批算入口(不写库):** `GraphGoldenTest` 是完整范例 —— 装配口径镜像服务层
+(`loadProfile` / `publishedJobs` = `JobDao.listAllForAdmin()` 过滤 PUBLISHED / `requirementsOf`),
+然后按版本调用 `MatchEngine.compute`、`MatchEngine.computeV21`、`GraphMatchEngine.compute`
+或 `new LtrMatchEngine(model, extractor).compute(...)`。
 
 ## 9. 测试清单(全部实测通过)
 
@@ -160,6 +169,8 @@ v2.1 同理:`MatchEngine.computeV21(0, studentId, p, r, gapPenalty)`;v2.0:`Match
 | `GraphMatchEngineTest` | 13 | 引擎全链路金标(77.1 全维拆解、硬约束差分、反事实、路径、确定性) |
 | `GraphGoldenTest` | 8 | 测试库数据金标 G-01..G-11(见 §6 数字) |
 | `RecommendationVersionIntegrationTest` | 8 | §3.4 服务层集成(见 §10) |
+| `LtrCoreTest` | 4 | 35 维 schema、特征向量维度/非有限值防御、入库模型加载与校验、校准单调 |
+| `V4GateEvaluationTest` | 1 | v4 闸门 G1/G2/G3、v3 自身验收、模型缺失回退(v3/v2) |
 
 ## 10. 服务层集成验证事实(§3.4 全项通过)
 
@@ -169,14 +180,14 @@ v2.1 同理:`MatchEngine.computeV21(0, studentId, p, r, gapPenalty)`;v2.0:`Match
 2. `rank_no` = 1..N 最终展示序(MMR 重排后),`GROUP_CONCAT` 逐位断言,无 NULL 行。
 3. explanation 经 `MatchDetail.insights()` 解析为 `MatchInsights`(永不为 null):
    v3.0 行有 graphCoverage/graphConfidence/graphPaths/learningPath/counterfactual 全套字段。
-4. 单次覆盖不影响配置默认:覆盖 2.1 后,默认生成仍落 2.0(`app.properties` 默认未动)。
-5. 未知版本(含 `4.0`/`v2`/空串)→ IllegalArgumentException 列出可选值;`" 2.1 "` 宽容入参。
+4. 单次覆盖不影响配置默认:覆盖 2.1 后,默认生成落配置默认 `3.0`(预注册闸门结论)。
+5. 未知版本(含 `9.9`/`v2`/空串)→ IllegalArgumentException 列出可选值;`" 2.1 "` 宽容入参。
 6. 管理员代生成审计:detail 记实际版本(3.0 实算记 3.0,不记 fallbackReason)。
 7. **G-07 回退**:清空 `skill_relations` → 生成 3.0 → 回退 2.0,**总分/置信度/岗位序与纯 2.0 逐位一致**,
    审计记 `requestedVersion=3.0` + `fallbackReason=GRAPH_NOT_READY`;finally 按快照回填关系行,
    收尾断言图谱重新就绪。
 8. 公平性红线:同画像不同姓名/学号 → 排序与分数逐位一致(姓名/学号不进排序键)。
-9. 空画像 BIZ-007 保护与版本无关(三版本一致)。
+9. 空画像 BIZ-007 保护与版本无关(四版本一致)。
 
 ## 11. 运行口径(本文所有数字的复现命令)
 
@@ -187,6 +198,9 @@ cd …/.worktrees/alg
 ../../tools/maven/bin/mvn -B test                                   # 全量(数字见交付报告)
 ../../tools/maven/bin/mvn -B test -Dtest=GraphGoldenTest -Dsurefire.failIfNoSpecifiedTests=false
 ../../tools/maven/bin/mvn -B test -Dtest=RecommendationVersionIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false
+../../tools/maven/bin/mvn -B test -Dtest=V4GateEvaluationTest,LtrCoreTest -Dsurefire.failIfNoSpecifiedTests=false
+# 重新训练模型(产物写 src/main/resources/model/ltr-model.json,需先编译 target/classes)
+java -cp target/classes com.dgut.skillmatch.ltr.ModelTrainer
 ```
 
 金标打印在测试 stdout(`P9 金标实测:` / `[G-0x]`),在 `target/surefire-reports/TEST-*.xml` 里可 grep。

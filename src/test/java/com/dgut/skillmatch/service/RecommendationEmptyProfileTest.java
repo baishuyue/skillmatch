@@ -113,7 +113,8 @@ class RecommendationEmptyProfileTest {
     @DisplayName("只有技能 → 允许生成;新 run 落 algorithm_version 2.0")
     void skillOnlyProfileGeneratesWithVersion2() {
         RecommendationService.GenerationResult result =
-                recommendationService().generate(session(userSkillOnly, "t-ev7skill"), studentSkillOnly);
+                recommendationService().generate(session(userSkillOnly, "t-ev7skill"),
+                        studentSkillOnly, "2.0");
         assertTrue(result.runId() > 0, "只有技能的画像照常生成");
         assertTrue(result.candidateCount() > 0, "种子存在已发布岗位,候选非空");
         assertEquals("2.0", result.algorithmVersion(), "返回记录同样携带 2.0");
@@ -127,7 +128,8 @@ class RecommendationEmptyProfileTest {
     @DisplayName("只有项目 → 允许生成(无技能不拦,四无才拦)")
     void projectOnlyProfileGenerates() {
         RecommendationService.GenerationResult result =
-                recommendationService().generate(session(userProjectOnly, "t-ev7proj"), studentProjectOnly);
+                recommendationService().generate(session(userProjectOnly, "t-ev7proj"),
+                        studentProjectOnly, "2.0");
         assertTrue(result.runId() > 0, "只有项目的画像照常生成");
         assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
                         + " FROM recommendation_runs WHERE id = " + result.runId()),

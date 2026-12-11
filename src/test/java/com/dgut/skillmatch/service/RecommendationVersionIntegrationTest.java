@@ -187,20 +187,20 @@ class RecommendationVersionIntegrationTest {
                 "覆盖运行落 2.1");
 
         RecommendationService.GenerationResult next = service.generate(session, studentId);
-        assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
+        assertEquals("3.0", DbFixture.queryString("SELECT algorithm_version"
                         + " FROM recommendation_runs WHERE id = " + next.runId()),
-                "覆盖只作用于当次;之后默认生成仍为配置默认 2.0");
-        assertEquals("2.0", AppConfig.load().algorithmVersion(),
-                "app.properties 的 recommendation.algorithm_version 默认 2.0(逐次重读)");
+                "覆盖只作用于当次;之后默认生成仍为配置默认 3.0(预注册闸门结论)");
+        assertEquals("3.0", AppConfig.load().algorithmVersion(),
+                "app.properties 的 recommendation.algorithm_version 默认 3.0(逐次重读)");
     }
 
     @Test
-    @DisplayName("未知版本(含 4.0 等未支持值)→ IllegalArgumentException,列出可选值")
+    @DisplayName("未知版本(含 9.9/v2 等未支持值)→ IllegalArgumentException,列出可选值")
     void illegalVersionRejectedWithValidValues() {
         RecommendationService service = service();
         DemoStudent zhang = demo("student01");
         Session session = studentSession(zhang);
-        for (String bad : new String[]{"9.9", "4.0", "v2", ""}) {
+        for (String bad : new String[]{"9.9", "v2", ""}) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                     () -> service.generate(session, zhang.studentId(), bad),
                     "未知版本应拒绝: " + bad);
@@ -331,7 +331,7 @@ class RecommendationVersionIntegrationTest {
         long userId = DbFixture.insertTestUser("t-algempty", Role.STUDENT, "空画像生");
         long studentId = DbFixture.insertTestStudent(userId, "2024P9E001", "空画像生", true);
         Session session = new Session(userId, "t-algempty", Role.STUDENT, "空画像生");
-        for (String version : new String[]{"2.0", "2.1", "3.0"}) {
+        for (String version : new String[]{"2.0", "2.1", "3.0", "4.0"}) {
             BusinessException e = assertThrows(BusinessException.class,
                     () -> service.generate(session, studentId, version),
                     "版本不影响空画像保护: " + version);
@@ -516,6 +516,6 @@ class RecommendationVersionIntegrationTest {
 
     /** 可选版本口径引用(仅测试内常量,避免测试类依赖枚举实现)。 */
     private static final class AlgorithmVersionRef {
-        static final List<String> SUPPORTED = List.of("2.0", "2.1", "3.0");
+        static final List<String> SUPPORTED = List.of("2.0", "2.1", "3.0", "4.0");
     }
 }

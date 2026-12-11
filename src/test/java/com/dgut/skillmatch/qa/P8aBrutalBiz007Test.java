@@ -142,7 +142,7 @@ class P8aBrutalBiz007Test {
     void preferenceOnlyProfileGeneratesWithVersion2() {
         RecommendationService.GenerationResult result = assertDoesNotThrow(
                 () -> recommendationService().generate(
-                        session(userPreferenceOnly, "t-p8apref"), studentPreferenceOnly),
+                        session(userPreferenceOnly, "t-p8apref"), studentPreferenceOnly, "2.0"),
                 "仅偏好的画像应放行生成(四无才拦)");
         assertTrue(result.runId() > 0, "run 行已落库");
         assertEquals("2.0", result.algorithmVersion(), "返回值携带 2.0");
@@ -157,7 +157,7 @@ class P8aBrutalBiz007Test {
     void experiencesOnlyProfileGenerates() {
         RecommendationService.GenerationResult result = assertDoesNotThrow(
                 () -> recommendationService().generate(
-                        session(userExperiencesOnly, "t-p8aexp"), studentExperiencesOnly),
+                        session(userExperiencesOnly, "t-p8aexp"), studentExperiencesOnly, "2.0"),
                 "仅实习的画像应放行生成");
         assertTrue(result.runId() > 0, "run 行已落库");
         assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"
@@ -169,19 +169,22 @@ class P8aBrutalBiz007Test {
 
     @Test
     @Order(4)
-    @DisplayName("版本隔离:生成后 1.0 历史行数不变;基线 id 之后的新 run 全部 2.0")
+    @DisplayName("版本隔离:生成后 1.0 历史行数不变;本类显式 2.0 的新 run 全部 2.0")
     void legacyVersionOneRowsUntouchedAndAllNewRunsAre2() {
         long legacyAfter = DbFixture.count(
                 "recommendation_runs", "WHERE algorithm_version = '1.0'");
         assertEquals(legacyVersionRowsBefore, legacyAfter,
                 "1.0 历史行条数不变(" + legacyVersionRowsBefore + " → " + legacyAfter + ",无 UPDATE)");
-        // 基线 id 之后的新 run(含本类与其他测试的生成)无一例外都是 2.0。
+        // 本类显式指定 2.0 的两次生成之后,新增 run 无一例外都是 2.0
+        // (默认版本由配置决定,这里只看本类这两名学生的显式版本运行)。
+        String scope = " AND student_id IN (" + studentPreferenceOnly + ","
+                + studentExperiencesOnly + ")";
         assertEquals(0, DbFixture.queryLong("SELECT COUNT(*) FROM recommendation_runs"
-                + " WHERE id > " + maxRunIdBefore + " AND algorithm_version <> '2.0'"),
-                "基线 id " + maxRunIdBefore + " 之后的新 run 全部 2.0");
+                + " WHERE id > " + maxRunIdBefore + " AND algorithm_version <> '2.0'" + scope),
+                "基线 id " + maxRunIdBefore + " 之后本类新 run 全部 2.0");
         // 本类至少生成了 2 个 run(仅偏好/仅实习),都应为 2.0。
         assertTrue(DbFixture.queryLong("SELECT COUNT(*) FROM recommendation_runs"
-                + " WHERE id > " + maxRunIdBefore + " AND algorithm_version = '2.0'") >= 2,
+                + " WHERE id > " + maxRunIdBefore + " AND algorithm_version = '2.0'" + scope) >= 2,
                 "基线之后至少有本类的 2 个新 run 且都是 2.0");
     }
 

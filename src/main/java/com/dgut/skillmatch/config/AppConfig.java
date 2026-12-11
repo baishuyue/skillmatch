@@ -99,9 +99,9 @@ public final class AppConfig {
                 getInt("llm.timeout_seconds", 8), getInt("llm.daily_limit", 20));
     }
 
-    /** 配置默认算法版本(P9:默认 2.0 安全基线;load 时已验证为可选值之一)。 */
+    /** 配置默认算法版本(P9 预注册闸门结论:默认 3.0;load 时已验证为可选值之一)。 */
     public String algorithmVersion() {
-        return AlgorithmVersion.fromCode(get("recommendation.algorithm_version", "2.0")).code();
+        return AlgorithmVersion.fromCode(get("recommendation.algorithm_version", "3.0")).code();
     }
 
     public int topN() {
@@ -118,6 +118,19 @@ public final class AppConfig {
     /** v2.1 MMR 多样性重排开关(默认开;只重排 Top-N,Top-1 恒不变)。 */
     public boolean mmrEnabled() {
         return getBool("recommendation.mmr", true);
+    }
+
+    /** v4.0 学习排序开关(默认开;关闭 → 回退 v3.0,图谱不可用再回退 v2.0)。 */
+    public boolean ltrEnabled() {
+        return getBool("recommendation.ltr", true);
+    }
+
+    /**
+     * v4.0 模型文件路径(可选;-Dskillmatch.ltr.model=路径 优先)。
+     * 未配置或文件缺失/无效时走模型回退链(设计 §9.4)。
+     */
+    public String ltrModelPath() {
+        return get("recommendation.ltr_model", "");
     }
 
     /** v3.0 技能图谱开关(默认开;图谱不满足就绪条件或加载异常时整体回退 v2.0)。 */

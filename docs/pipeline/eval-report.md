@@ -1,6 +1,6 @@
 # EV-01 推荐引擎评估报告
 
-- 评估日期:2026-12-10
+- 评估日期:2026-12-11
 - 评估脚本:`src/test/java/com/dgut/skillmatch/eval/Ev01EvaluationTest.java`(运行 `mvn -B test -Dtest=Ev01EvaluationTest`;每次运行覆盖本文件)
 - 数据范围:skillmatch_test 库(127.0.0.1:3307,DbFixture 夹具)种子演示数据;参评学生 4 名(见下表),PUBLISHED 岗位 10 个(J01-J10;J11/J12 为 DRAFT、J13 为 ARCHIVED,均不参评)。
 - 评估动作:每名参评学生以本人会话调用一次 `RecommendationService.generate`,为演示学生新增推荐运行(recommendation_runs / match_results 行,预期写入、不清理);其余种子数据只读。
