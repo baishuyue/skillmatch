@@ -1,11 +1,17 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.repository.JobDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
 import com.dgut.skillmatch.service.DashboardService;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.ui.component.Icon;
+import com.dgut.skillmatch.ui.component.SectionHeader;
+import com.dgut.skillmatch.ui.component.StatCard;
 import javafx.collections.FXCollections;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.chart.BarChart;
 import javafx.scene.chart.CategoryAxis;
 import javafx.scene.chart.NumberAxis;
@@ -15,6 +21,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
@@ -23,8 +31,9 @@ import java.util.List;
 import java.util.function.ToIntFunction;
 
 /**
- * 数据看板页(E.19):匿名 KPI 计数卡 + 技能采纳榜 / 岗位需求榜条形图
- * (javafx.scene.chart.BarChart 页面内构建)。
+ * 数据看板页(E.19 / 设计系统 §13.3):KPI 数据卡行(StatCard,图标 + 数值)
+ * + 技能采纳榜 / 岗位需求榜 50/50 双图(柱顶数值标签,高 340)
+ * + 学生明细表(斑马纹 + 匹配等级徽标)。
  *
  * <p>角色口径(权限矩阵 2.2):学生 = 匿名统计(服务层 loadOverview 的
  * studentRows 为 null),不显示明细;老师 = 已授权(共享)学生明细;
@@ -35,17 +44,17 @@ import java.util.function.ToIntFunction;
  * 子类声明处初始化器尚未执行(JLS 12.5),声明处 new 会得到 null 字段。
  */
 public class DashboardPage extends Page {
-    private Label studentCountValue;
-    private Label jobCountValue;
-    private Label runCountValue;
-    private Label skillCountValue;
-    private Label avgScoreValue;
+    private StatCard studentCountCard;
+    private StatCard jobCountCard;
+    private StatCard runCountCard;
+    private StatCard skillCountCard;
+    private StatCard avgScoreCard;
     private BarChart<String, Number> adoptionChart;
     private BarChart<String, Number> demandChart;
     private Label adoptionSummary;
     private Label demandSummary;
     private Label scopeLabel;
-    private Label anonNote;
+    private Card anonCard;
     private TableView<DashboardService.StudentRow> studentTable;
     private Button enterButton;
     private Card studentCard;
@@ -56,22 +65,32 @@ public class DashboardPage extends Page {
 
     @Override
     protected void build() {
-        // ------------------------------------------------------------ KPI 卡
-        studentCountValue = kpiValue("—");
-        jobCountValue = kpiValue("—");
-        runCountValue = kpiValue("—");
-        skillCountValue = kpiValue("—");
-        avgScoreValue = kpiValue("—");
-        HBox kpiRow = new HBox(14);
-        kpiRow.getStyleClass().add("kpi-grid");
-        kpiRow.getChildren().addAll(
-                kpiCard(studentCountValue, "学生数"),
-                kpiCard(jobCountValue, "已发布岗位数"),
-                kpiCard(runCountValue, "推荐运行次数"),
-                kpiCard(skillCountValue, "技能总数"),
-                kpiCard(avgScoreValue, "平均匹配分"));
+        // ------------------------------------------------------------ KPI 行(§5.1 数据卡)
+        studentCountCard = new StatCard(Icon.DOT, Icon.PRIMARY,
+                "—", "学生数", "注册学生账号总数");
+        jobCountCard = new StatCard(Icon.SQUARE, Icon.ACCENT,
+                "—", "已发布岗位数", "在招岗位总量");
+        runCountCard = new StatCard(Icon.TRIANGLE, Icon.SUCCESS,
+                "—", "推荐运行次数", "累计生成推荐次数");
+        skillCountCard = new StatCard(Icon.DIAMOND, Icon.WARNING,
+                "—", "技能总数", "技能字典条目数");
+        avgScoreCard = new StatCard(Icon.STAR, Icon.PRIMARY,
+                "—", "平均匹配分", "全站匹配记录平均总分");
+        avgScoreCard.valueAccent();
+        HBox kpiRow = new HBox(14,
+                studentCountCard, jobCountCard, runCountCard,
+                skillCountCard, avgScoreCard);
+        for (StatCard card : List.of(studentCountCard, jobCountCard,
+                runCountCard, skillCountCard, avgScoreCard)) {
+            HBox.setHgrow(card, Priority.ALWAYS);
+            card.setMaxWidth(Double.MAX_VALUE);
+            // 五卡等宽(与基线一致):pref/min 归零,宽度完全交给
+            // HBox 平均分配,否则卡片随描述文字长短不齐
+            card.setMinWidth(0);
+            card.setPrefWidth(0);
+        }
 
-        // ------------------------------------------------------------ 技能采纳榜
+        // ------------------------------------------------------------ 技能采纳榜(青绿柱)
         CategoryAxis adoptionX = new CategoryAxis();
         adoptionX.setTickLabelRotation(45);
         NumberAxis adoptionY = new NumberAxis();
@@ -79,40 +98,55 @@ public class DashboardPage extends Page {
         adoptionChart = new BarChart<>(adoptionX, adoptionY);
         adoptionChart.setLegendVisible(false);
         adoptionChart.setAnimated(false);
-        adoptionChart.setPrefHeight(260);
+        adoptionChart.setPrefHeight(340);
         adoptionSummary = new Label("加载中…");
         adoptionSummary.getStyleClass().add("muted");
         adoptionSummary.setWrapText(true);
+        // wrap Label 一旦经历布局,prefWidth(-1) 会膨胀成整行文本宽
+        // (实测 913px),把 Card 的 pref 顶到 1500+,HBox 收缩路径把
+        // 左卡压到 min(238px)、右卡吞掉其余 → 双图 1:3 比例。pref/min
+        // 归零后卡宽由图表主导,摘要由 VBox fillWidth 拉满换行。
+        adoptionSummary.setMinWidth(0);
+        adoptionSummary.setPrefWidth(0);
+        adoptionSummary.setMaxWidth(Double.MAX_VALUE);
         Card adoptionCard = new Card("技能采纳榜(Top 10)", adoptionChart,
                 adoptionSummary);
 
-        // ------------------------------------------------------------ 岗位需求榜
+        // ------------------------------------------------------------ 岗位需求榜(主蓝柱)
         CategoryAxis demandX = new CategoryAxis();
+        // 类目名 4 字 CJK,50/50 卡宽下 10 格仅 ~42px/格,横排放不下;
+        // 与采纳榜一致转 45° 斜排,避免相邻标签重叠
+        demandX.setTickLabelRotation(45);
         NumberAxis demandY = new NumberAxis();
         demandY.setLabel("已发布岗位数");
         demandChart = new BarChart<>(demandX, demandY);
+        demandChart.getStyleClass().add("demand-chart");
         demandChart.setLegendVisible(false);
         demandChart.setAnimated(false);
-        demandChart.setPrefHeight(260);
+        demandChart.setPrefHeight(340);
         demandSummary = new Label("加载中…");
         demandSummary.getStyleClass().add("muted");
         demandSummary.setWrapText(true);
+        // 同采纳榜摘要:不参与卡宽计算(避免双图被压成 1:3)
+        demandSummary.setMinWidth(0);
+        demandSummary.setPrefWidth(0);
+        demandSummary.setMaxWidth(Double.MAX_VALUE);
         Card demandCard = new Card("岗位需求榜(Top 10)", demandChart,
                 demandSummary);
 
+        // 双图 50/50(§13.3)
         HBox chartsRow = new HBox(14);
         chartsRow.getChildren().addAll(adoptionCard, demandCard);
-        HBox.setHgrow(adoptionCard, javafx.scene.layout.Priority.ALWAYS);
-        HBox.setHgrow(demandCard, javafx.scene.layout.Priority.ALWAYS);
+        HBox.setHgrow(adoptionCard, Priority.ALWAYS);
+        HBox.setHgrow(demandCard, Priority.ALWAYS);
+        adoptionCard.setMaxWidth(Double.MAX_VALUE);
+        demandCard.setMaxWidth(Double.MAX_VALUE);
 
-        // ------------------------------------------------------------ 学生明细
+        // ------------------------------------------------------------ 学生明细(斑马纹 + 徽标)
         enterButton = new Button("进入画像");
         enterButton.getStyleClass().add("btn-ghost");
         enterButton.setDisable(true);
         enterButton.setOnAction(event -> enterStudent());
-        HBox actionsBar = new HBox(10);
-        actionsBar.getStyleClass().add("toolbar");
-        actionsBar.getChildren().add(enterButton);
 
         scopeLabel = new Label();
         scopeLabel.getStyleClass().add("muted");
@@ -130,13 +164,18 @@ public class DashboardPage extends Page {
                 Tables.centered(Tables.column("画像完整度", 110,
                         r -> r.completenessPercent() + "%"));
         TableColumn<DashboardService.StudentRow, String> scoreCol =
-                Tables.centered(Tables.column("最近平均匹配分", 130,
+                Tables.centered(Tables.column("最近平均匹配分", 140,
                         r -> UI.orDash(r.avgScore())));
+        // 匹配等级徽标列(§13.3:明细表加徽标;口径 A.7:85/70/55 分档;
+        // 注意不能套 centered():会覆盖徽标 cellFactory)
+        TableColumn<DashboardService.StudentRow, String> levelCol =
+                Tables.badgeColumn("匹配等级", 120,
+                        r -> parseLevel(r.avgScore()));
         TableColumn<DashboardService.StudentRow, String> gapCol =
                 Tables.centered(Tables.column("缺口技能数", 110,
                         r -> String.valueOf(r.gapCount())));
         studentTable.getColumns().addAll(noCol, nameCol, majorCol,
-                completenessCol, scoreCol, gapCol);
+                completenessCol, scoreCol, levelCol, gapCol);
         Tables.setup(studentTable, "暂无学生明细");
         studentTable.getSelectionModel().selectedItemProperty().addListener(
                 (obs, old, now) -> enterButton.setDisable(now == null));
@@ -146,19 +185,23 @@ public class DashboardPage extends Page {
             }
         });
 
-        studentCard = new Card("学生明细", actionsBar, studentTable, scopeLabel);
-        VBox.setVgrow(studentCard, javafx.scene.layout.Priority.ALWAYS);
+        studentCard = new Card(
+                new SectionHeader("学生明细", null, enterButton),
+                studentTable, scopeLabel);
+        VBox.setVgrow(studentCard, Priority.ALWAYS);
         studentCard.setVisible(false);
         studentCard.setManaged(false);
 
-        anonNote = new Label("匿名统计:学生身份仅显示全站汇总 KPI 与榜单,"
-                + "不含学生明细,也不显示手机号 / 邮箱。");
-        anonNote.getStyleClass().add("muted");
-        anonNote.setWrapText(true);
-        anonNote.setVisible(false);
-        anonNote.setManaged(false);
+        Label anonText = new Label(
+                "学生身份仅显示全站汇总 KPI 与榜单,不含学生明细,"
+                        + "也不显示手机号 / 邮箱。");
+        anonText.getStyleClass().add("muted");
+        anonText.setWrapText(true);
+        anonCard = new Card("匿名统计口径", anonText);
+        anonCard.setVisible(false);
+        anonCard.setManaged(false);
 
-        getChildren().addAll(kpiRow, chartsRow, studentCard, anonNote);
+        getChildren().addAll(kpiRow, chartsRow, studentCard, anonCard);
     }
 
     @Override
@@ -169,11 +212,11 @@ public class DashboardPage extends Page {
     }
 
     private void fill(DashboardService.OverviewData data) {
-        studentCountValue.setText(String.valueOf(data.studentCount()));
-        jobCountValue.setText(String.valueOf(data.publishedJobCount()));
-        runCountValue.setText(String.valueOf(data.recommendationRunCount()));
-        skillCountValue.setText(String.valueOf(data.skillCount()));
-        avgScoreValue.setText(data.avgMatchScore());
+        studentCountCard.setValue(String.valueOf(data.studentCount()));
+        jobCountCard.setValue(String.valueOf(data.publishedJobCount()));
+        runCountCard.setValue(String.valueOf(data.recommendationRunCount()));
+        skillCountCard.setValue(String.valueOf(data.skillCount()));
+        avgScoreCard.setValue(data.avgMatchScore());
 
         List<StudentSkillDao.SkillAdoption> adoption =
                 data.skillAdoption() == null ? List.of() : data.skillAdoption();
@@ -185,7 +228,8 @@ public class DashboardPage extends Page {
                     new XYChart.Data<>(row.skillName(), row.count()));
         }
         adoptionChart.getData().setAll(adoptionSeries);
-        adoptionSummary.setText(adoptionSummaryText(adoptionTop));
+        attachValueLabels(adoptionSeries);
+        adoptionSummary.setText(adoptionSummaryText(adoption, adoptionTop));
 
         List<JobDao.CategoryDemand> demand =
                 data.jobDemand() == null ? List.of() : data.jobDemand();
@@ -197,18 +241,19 @@ public class DashboardPage extends Page {
                     new XYChart.Data<>(row.categoryName(), row.count()));
         }
         demandChart.getData().setAll(demandSeries);
-        demandSummary.setText(demandSummaryText(demandTop));
+        attachValueLabels(demandSeries);
+        demandSummary.setText(demandSummaryText(demand, demandTop));
 
         if (data.studentRows() == null) {
             studentTable.setItems(FXCollections.observableArrayList());
             studentCard.setVisible(false);
             studentCard.setManaged(false);
-            anonNote.setVisible(true);
-            anonNote.setManaged(true);
+            anonCard.setVisible(true);
+            anonCard.setManaged(true);
             return;
         }
-        anonNote.setVisible(false);
-        anonNote.setManaged(false);
+        anonCard.setVisible(false);
+        anonCard.setManaged(false);
         studentCard.setVisible(true);
         studentCard.setManaged(true);
         studentTable.setItems(FXCollections.observableArrayList(data.studentRows()));
@@ -230,18 +275,47 @@ public class DashboardPage extends Page {
 
     // ------------------------------------------------------------ 助手
 
-    private static Label kpiValue(String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("kpi-value");
-        return label;
+    /**
+     * 柱顶数值标签(§13.3):把数值小签贴到柱 StackPane 顶部。
+     *
+     * <p>注意时序:图表已显示时 {@code getData().setAll(...)} 会同步走
+     * dataItemAdded → createBar → {@code Data.setNode}(BarChart 21 字节码
+     * 实证),监听器来不及注册。因此先看节点是否已建好:已建直接贴,
+     * 未建再挂 nodeProperty 监听兜底。
+     */
+    private static void attachValueLabels(XYChart.Series<String, Number> series) {
+        for (XYChart.Data<String, Number> datum : series.getData()) {
+            Label valueLabel = new Label(String.valueOf(datum.getYValue()));
+            valueLabel.getStyleClass().add("chart-value-label");
+            if (datum.getNode() instanceof StackPane pane) {
+                placeOnBarTop(valueLabel, pane);
+            } else {
+                datum.nodeProperty().addListener((obs, old, node) -> {
+                    if (node instanceof StackPane pane) {
+                        placeOnBarTop(valueLabel, pane);
+                    }
+                });
+            }
+        }
     }
 
-    private static VBox kpiCard(Label valueLabel, String title) {
-        Label nameLabel = new Label(title);
-        nameLabel.getStyleClass().add("kpi-label");
-        VBox card = new VBox(4, valueLabel, nameLabel);
-        card.getStyleClass().add("kpi-card");
-        return card;
+    /** 小签贴到柱顶(StackPane 不裁剪子节点,负 margin 上移出柱面)。 */
+    private static void placeOnBarTop(Label valueLabel, StackPane bar) {
+        StackPane.setAlignment(valueLabel, Pos.TOP_CENTER);
+        StackPane.setMargin(valueLabel, new Insets(-20, 0, 0, 0));
+        bar.getChildren().add(valueLabel);
+    }
+
+    /** 「暂无」/ 非数字评分 → null(徽标列空显示);其余按 A.7 分档。 */
+    private static MatchLevel parseLevel(String avgScore) {
+        if (avgScore == null || "暂无".equals(avgScore)) {
+            return null;
+        }
+        try {
+            return MatchLevel.fromScore(Double.parseDouble(avgScore));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** 计数降序取前 limit 条(榜单可读性)。 */
@@ -255,34 +329,32 @@ public class DashboardPage extends Page {
         return copy;
     }
 
+    /**
+     * 榜单摘要(§13.3「说明文字放卡片底部,不要大段」):单行简短口径说明,
+     * 不再逐项罗列(名次与人数已在柱顶数值签 / 轴标签上)。
+     *
+     * <p>注意保持单行:50/50 卡宽下内容区约 472px,文字超过会换行到 2 行,
+     * 卡片高度随之 +20px,页面垂直预算(1280×780 ≈ 724px)收紧后
+     * VBox 赤字收缩会转而压缩图表与摘要。
+     */
     private static String adoptionSummaryText(
-            List<StudentSkillDao.SkillAdoption> rows) {
-        if (rows.isEmpty()) {
+            List<StudentSkillDao.SkillAdoption> all,
+            List<StudentSkillDao.SkillAdoption> top) {
+        if (top.isEmpty()) {
             return "暂无数据";
         }
-        StringBuilder sb = new StringBuilder();
-        for (StudentSkillDao.SkillAdoption row : rows) {
-            if (sb.length() > 0) {
-                sb.append(" · ");
-            }
-            sb.append(row.skillName()).append("(")
-                    .append(row.count()).append(" 人)");
-        }
-        return sb.toString();
+        return "共 " + all.size() + " 项技能有掌握记录,上图为人数最多的前 "
+                + top.size() + " 项。";
     }
 
-    private static String demandSummaryText(List<JobDao.CategoryDemand> rows) {
-        if (rows.isEmpty()) {
+    /** 同 {@link #adoptionSummaryText}:单行口径说明(见其注释)。 */
+    private static String demandSummaryText(
+            List<JobDao.CategoryDemand> all,
+            List<JobDao.CategoryDemand> top) {
+        if (top.isEmpty()) {
             return "暂无数据";
         }
-        StringBuilder sb = new StringBuilder();
-        for (JobDao.CategoryDemand row : rows) {
-            if (sb.length() > 0) {
-                sb.append(" · ");
-            }
-            sb.append(row.categoryName()).append("(")
-                    .append(row.count()).append(" 个岗位)");
-        }
-        return sb.toString();
+        return "共 " + all.size() + " 个类别有已发布岗位,上图为岗位数最多的前 "
+                + top.size() + " 个。";
     }
 }
