@@ -18,6 +18,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.DialogPane;
@@ -25,12 +26,17 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -40,6 +46,8 @@ public final class ApplicationTrackerPage extends Page {
     private final TextField search = new TextField();
     private final ComboBox<String> filter = new ComboBox<>();
     private final Label overview = label("读取求职记录…", "card-title");
+    private final ToggleGroup stages = new ToggleGroup();
+    private final EnumMap<ApplicationStage, Label> counts = new EnumMap<>(ApplicationStage.class);
     private final VBox cards = new VBox(12);
     private final Button reload = button("刷新", "btn-ghost", this::refresh);
     private List<ApplicationEvent> items = List.of();
@@ -63,9 +71,10 @@ public final class ApplicationTrackerPage extends Page {
         filter.getSelectionModel().selectFirst();
         filter.setOnAction(event -> reset());
         Button add = button("去岗位库选岗", "btn-primary", nav::jobs);
-        Card header = new Card(overview,
-                label("在这里记下实际投递和面试安排。仅本人可在应用中查看，不会代投简历或对外发送消息。", "muted"),
-                row(search, filter, reload, add));
+        FlowPane controls = row(search, filter, reload, add);
+        controls.getStyleClass().add("toolbar");
+        Card header = new Card(overview, stageRail(), controls,
+                label("点击阶段筛选，再次点击取消。记录仅本人可见，不会代投简历或对外发送消息。", "muted"));
         getChildren().addAll(header, cards);
         setMinHeight(USE_PREF_SIZE);
     }
@@ -116,6 +125,29 @@ public final class ApplicationTrackerPage extends Page {
         return sessions.session() == session && getScene() != null;
     }
 
+    private HBox stageRail() {
+        HBox rail = new HBox();
+        rail.getStyleClass().add("stage-rail");
+        for (ApplicationStage stage : ApplicationStage.values()) {
+            Label count = new Label("0");
+            count.getStyleClass().add("stage-count");
+            counts.put(stage, count);
+            ToggleButton stop = new ToggleButton(stage.label(), count);
+            stop.setContentDisplay(ContentDisplay.TOP);
+            stop.setId("stage-" + stage.name());
+            stop.setToggleGroup(stages);
+            stop.setUserData(stage);
+            stop.getStyleClass().add("stage-stop");
+            stop.setPrefWidth(108);
+            stop.setMinWidth(0);
+            stop.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(stop, Priority.ALWAYS);
+            rail.getChildren().add(stop);
+        }
+        stages.selectedToggleProperty().addListener((obs, old, next) -> reset());
+        return rail;
+    }
+
     private void reset() {
         page = 0;
         render();
@@ -127,7 +159,7 @@ public final class ApplicationTrackerPage extends Page {
         long open = items.stream().filter(e -> !e.stage().finished()).count();
         overview.setText("待跟进 " + due + "    ·    进行中 " + open + "    ·    全部岗位 " + items.size());
         String query = search.getText().strip().toLowerCase(Locale.ROOT);
-        List<ApplicationEvent> shown = items.stream()
+        List<ApplicationEvent> matched = items.stream()
                 .filter(e -> switch (filter.getSelectionModel().getSelectedIndex()) {
                     case 1 -> e.due(today);
                     case 2 -> !e.stage().finished();
@@ -137,6 +169,13 @@ public final class ApplicationTrackerPage extends Page {
                 .filter(e -> (e.title() + " " + e.company() + " " + UI.orDash(e.city()))
                         .toLowerCase(Locale.ROOT).contains(query))
                 .toList();
+        // 站点数按搜索词和进度汇总，选中一站后仍能直接切到其他阶段。
+        EnumMap<ApplicationStage, Integer> totals = new EnumMap<>(ApplicationStage.class);
+        matched.forEach(e -> totals.merge(e.stage(), 1, Integer::sum));
+        counts.forEach((stage, count) -> count.setText(String.valueOf(totals.getOrDefault(stage, 0))));
+        var selected = stages.getSelectedToggle();
+        List<ApplicationEvent> shown = selected == null ? matched : matched.stream()
+                .filter(e -> e.stage() == selected.getUserData()).toList();
         cards.getChildren().clear();
         if (items.isEmpty()) {
             cards.getChildren().add(new EmptyState("从一个想去的岗位开始",
@@ -144,6 +183,7 @@ public final class ApplicationTrackerPage extends Page {
         } else if (shown.isEmpty()) {
             cards.getChildren().add(new EmptyState("没有符合条件的记录", "可以更换关键词或切回全部进度。",
                     button("清除筛选", "btn-ghost", () -> {
+                        stages.selectToggle(null);
                         search.clear();
                         filter.getSelectionModel().selectFirst();
                     })));

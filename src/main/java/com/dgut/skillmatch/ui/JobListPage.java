@@ -116,6 +116,8 @@ public class JobListPage extends Page {
             load();
         });
 
+        keywordField.setOnAction(event -> searchButton.fire());
+        cityField.setOnAction(event -> searchButton.fire());
         FlowPane searchBar = new FlowPane(10, 10);
         searchBar.setMinHeight(FlowPane.USE_PREF_SIZE);
         searchBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
@@ -185,7 +187,7 @@ public class JobListPage extends Page {
         });
         pager.getChildren().addAll(prevButton, pageLabel, nextButton);
 
-        Card card = new Card("岗位库", searchBar, table, pager);
+        Card card = new Card("岗位筛选", searchBar, table, pager);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(card);
         getChildren().add(hint);

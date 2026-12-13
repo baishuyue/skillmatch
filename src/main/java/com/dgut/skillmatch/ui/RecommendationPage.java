@@ -72,19 +72,19 @@ public class RecommendationPage extends Page {
         Label completenessLabel = new Label("画像完整度");
         completenessLabel.getStyleClass().add("kpi-label");
         VBox completenessCard = new VBox(completenessValue, completenessLabel);
-        completenessCard.getStyleClass().add("kpi-card");
+        completenessCard.getStyleClass().addAll("kpi-card", "kpi-profile");
 
         directionValue.getStyleClass().add("kpi-value");
         Label directionLabel = new Label("求职方向");
         directionLabel.getStyleClass().add("kpi-label");
         VBox directionCardBox = new VBox(directionValue, directionLabel);
-        directionCardBox.getStyleClass().add("kpi-card");
+        directionCardBox.getStyleClass().addAll("kpi-card", "kpi-goal");
 
         latestTimeValue.getStyleClass().add("kpi-value");
         Label latestTimeLabel = new Label("最近生成时间");
         latestTimeLabel.getStyleClass().add("kpi-label");
         VBox latestTimeCard = new VBox(latestTimeValue, latestTimeLabel);
-        latestTimeCard.getStyleClass().add("kpi-card");
+        latestTimeCard.getStyleClass().addAll("kpi-card", "kpi-date");
 
         summaryHint.getStyleClass().add("muted");
         summaryHint.setWrapText(true);
@@ -145,7 +145,7 @@ public class RecommendationPage extends Page {
 
         runBanner.getStyleClass().add("muted");
         emptyLabel.getStyleClass().add("muted");
-        Card card = new Card("智能推荐", actionBar, runBanner, table, emptyLabel);
+        Card card = new Card("生成与查看推荐", actionBar, runBanner, table, emptyLabel);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(card);
 

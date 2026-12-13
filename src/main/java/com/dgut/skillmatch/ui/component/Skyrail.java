@@ -66,7 +66,7 @@ public final class Skyrail extends StackPane {
         VBox words = new VBox(10, label("01   /   DEPARTURE", "cover-kicker"), name, description, explore);
         words.getStyleClass().add("cover-words");
         words.setMinWidth(0);
-        words.maxWidthProperty().bind(cover.widthProperty().multiply(.415));
+        words.maxWidthProperty().bind(cover.widthProperty().multiply(.387));
         cover.getChildren().add(words);
         Label seal = label("青 空\n始 发", "cover-seal");
         StackPane.setAlignment(seal, Pos.BOTTOM_RIGHT);

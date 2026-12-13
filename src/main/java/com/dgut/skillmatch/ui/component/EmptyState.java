@@ -43,6 +43,7 @@ public class EmptyState extends VBox {
         StackPane glyph = new StackPane(ring, mark);
         glyph.setMinSize(54, 54);
         glyph.setPrefSize(54, 54);
+        glyph.setMaxSize(54, 54);
 
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("empty-title");

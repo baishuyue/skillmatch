@@ -18,11 +18,12 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import com.dgut.skillmatch.ui.component.AdaptiveGrid;
 import com.dgut.skillmatch.ui.component.Skyrail;
-import com.dgut.skillmatch.ui.component.RouteIcon;
+import com.dgut.skillmatch.ui.component.RouteTicket;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.StackPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.VBox;
 
@@ -37,12 +38,12 @@ public class HomePage extends Page {
     private final Label runBanner = new Label();
     private final TableView<Ranked> latestTable = new TableView<>();
     private final Label emptyRunLabel =
-            new Label("还没有推荐结果。先完善技能画像,再到「智能推荐」生成第一次推荐。");
+            new Label("完善技能画像后，生成第一份岗位推荐。");
     private final Label pathTitle = new Label();
     private final Label pathProgress = new Label();
     private final ProgressBar pathBar = new ProgressBar();
     private final Label emptyPathLabel =
-            new Label("还没有进行中的学习路径;可以从匹配详情页一键生成。");
+            new Label("在匹配详情页选择目标岗位，生成专属学习路径。");
 
     // F-04:岗位订阅提醒卡(有启用中的订阅才显示)。
     private final Label alertTitle = new Label("岗位订阅提醒");
@@ -62,11 +63,11 @@ public class HomePage extends Page {
         Button explore = new Button("探索岗位    →");
         explore.setOnAction(event -> nav.jobs());
         getChildren().add(Skyrail.cover(welcomeTitle, subtitle, explore));
-        getChildren().add(new AdaptiveGrid(185,
-                shortcut("profile", "完善画像", "更新技能与项目经历", nav::profile),
-                shortcut("jobs", "岗位库", "浏览、收藏心仪岗位", nav::jobs),
-                shortcut("recommendation", "智能推荐", "看看我与岗位有多匹配", nav::recommendation),
-                shortcut("path", "学习路径", "按技能差距规划学习", nav::learningPath)));
+        getChildren().add(new AdaptiveGrid(196,
+                RouteTicket.link("profile", "完善画像", "更新技能与项目经历", nav::profile),
+                RouteTicket.link("jobs", "岗位库", "浏览、收藏心仪岗位", nav::jobs),
+                RouteTicket.link("recommendation", "智能推荐", "查看岗位匹配度", nav::recommendation),
+                RouteTicket.link("path", "学习路径", "按技能差距规划学习", nav::learningPath)));
 
         alertTitle.getStyleClass().add("card-title");
         alertCard = new Card(alertTitle, alertLines);
@@ -105,16 +106,19 @@ public class HomePage extends Page {
         latestTable.setVisible(false);
         latestTable.setManaged(false);
         emptyRunLabel.getStyleClass().add("muted");
-        Card latestCard = new Card("最近一次推荐", runBanner, latestTable, emptyRunLabel);
+        Card latestCard = new Card(register("最近一次推荐", "智能推荐", nav::recommendation),
+                runBanner, latestTable, emptyRunLabel);
+        latestCard.getStyleClass().add("match-log");
 
         pathTitle.getStyleClass().add("card-title");
         pathProgress.getStyleClass().add("muted");
         pathBar.getStyleClass().add("bar-track");
         pathBar.setPrefWidth(360);
         emptyPathLabel.getStyleClass().add("muted");
-        Card pathCard = new Card("学习路径进度",
+        Card pathCard = new Card(register("学习路径进度", "查看路径", nav::learningPath),
                 pathTitle, pathProgress, pathBar, emptyPathLabel);
 
+        pathCard.getStyleClass().add("path-log");
         getChildren().add(latestCard);
         getChildren().add(pathCard);
     }
@@ -235,21 +239,18 @@ public class HomePage extends Page {
         return session.realName();
     }
 
-    private Button shortcut(String route, String title, String desc, Runnable action) {
+    private static HBox register(String title, String target, Runnable navigate) {
         Label heading = new Label(title);
-        heading.getStyleClass().add("card-title");
-        Label caption = new Label(desc);
-        caption.getStyleClass().add("shortcut-sub");
-        StackPane icon = new StackPane(new RouteIcon(route));
-        icon.getStyleClass().addAll("shortcut-icon", "shortcut-" + route);
-        HBox top = new HBox(10, icon, heading);
-        top.setAlignment(Pos.CENTER_LEFT);
-        Button shortcut = new Button();
-        shortcut.setGraphic(new VBox(8, top, caption));
-        shortcut.setAccessibleText(title + "：" + desc);
-        shortcut.getStyleClass().add("shortcut-card");
-        shortcut.setOnAction(e -> action.run());
-        return shortcut;
+        heading.getStyleClass().add("register-title");
+        Region leader = new Region();
+        HBox.setHgrow(leader, Priority.ALWAYS);
+        leader.getStyleClass().add("ticket-leader");
+        Button link = new Button(target + "   →");
+        link.getStyleClass().add("register-link");
+        link.setOnAction(event -> navigate.run());
+        HBox row = new HBox(14, heading, leader, link);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     private record Loaded(GenerationResult latest, PathView path,
