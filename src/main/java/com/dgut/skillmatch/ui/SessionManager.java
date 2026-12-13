@@ -11,18 +11,26 @@ import com.dgut.skillmatch.service.Session;
  */
 public final class SessionManager {
     private Session session;
+    private JobComparisonSelection comparison;
     private Long targetStudentId;
     private String targetStudentNo;
     private String targetStudentName;
 
     public void login(Session session) {
         this.session = session;
+        this.comparison = role() == Role.STUDENT ? new JobComparisonSelection() : null;
         clearTarget();
     }
 
     public void logout() {
         this.session = null;
+        this.comparison = null;
         clearTarget();
+    }
+
+    /** 每次登录均换一个新对比栏，避免跨账号保留选择，旧异步任务也不会修改新会话。 */
+    JobComparisonSelection comparison() {
+        return targetStudentId == null ? comparison : null;
     }
 
     public Session session() {

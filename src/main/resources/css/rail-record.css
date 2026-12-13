@@ -1,0 +1,51 @@
+/* 岗位车票与档案册，只加载在这两张页面。 */
+.main .page .job-ticket {
+    -fx-border-color: #243f67, #ffbd40;
+    -fx-border-width: 1, 0 0 0 5;
+    -fx-border-insets: 0, 1;
+    -fx-padding: 12 16 12 20;
+}
+.fare-stub {
+    -fx-background-color: #fff0c5;
+    -fx-padding: 5 15 7 15;
+    -fx-border-color: #c07a25;
+    -fx-border-width: 0 0 0 2;
+    -fx-border-style: dashed;
+    -fx-alignment: center-right;
+}
+.fare-caption { -fx-text-fill: #81401c; -fx-font-size: 12px; }
+.fare-value { -fx-text-fill: #803414; -fx-font-size: 19px; -fx-font-weight: bold; }
+.ticket-tear {
+    -fx-border-width: 1 0 0 0; -fx-border-style: dashed; -fx-border-color: #91a2b7;
+    -fx-padding: 10 0 0 0;
+}
+.record-note { -fx-text-fill: #4b6078; -fx-font-size: 13px; }
+.record-heading {
+    -fx-text-fill: #142e55; -fx-font-weight: bold; -fx-font-size: 17px;
+    -fx-padding: 0 0 0 9;
+    -fx-border-color: #ec5937;
+    -fx-border-width: 0 0 0 4;
+}
+.skill-key, .skill-stop { -fx-padding: 4 10; -fx-font-size: 14px; -fx-background-radius: 2; }
+.skill-key { -fx-font-weight: bold; -fx-text-fill: white; }
+.required-line .skill-key { -fx-background-color: #163e77; }
+.required-line .skill-stop { -fx-background-color: #e3efff; -fx-text-fill: #123970; }
+.preferred-line .skill-key { -fx-background-color: #146866; }
+.preferred-line .skill-stop { -fx-background-color: #dcf5ed; -fx-text-fill: #12534e; }
+
+/* 学籍册：两列共享行距；原有授权页仍为唯一设置入口。 */
+.main .page .profile-record .field { -fx-min-height: 36; -fx-padding: 4 9; -fx-text-fill: #162f58; }
+.main .page .profile-record .student-number { -fx-background-color: #f0f3f8; -fx-text-fill: #4b5f78; }
+.main .page .profile-record .combo-box { -fx-padding: 0; }
+.profile-record .combo-box > .list-cell { -fx-padding: 4 0 4 9; -fx-text-fill: #162f58; }
+.profile-record .combo-box > .arrow-button { -fx-padding: 0 10; }
+.profile-record .text-area .content { -fx-background-color: transparent; -fx-padding: 4 0; }
+.profile-record .record-stamp {
+    -fx-background-color: #e1f4ed; -fx-text-fill: #135a54; -fx-border-color: #39857c;
+    -fx-padding: 2 9; -fx-font-size: 13px; -fx-font-weight: bold; -fx-border-radius: 2;
+}
+.main .page .profile-record .field.invalid-field, .main .page .profile-record .field.invalid-field:focused {
+    -fx-background-color: #fff4f0; -fx-border-color: #b6311c;
+}
+.record-problem, .record-note.over-limit { -fx-text-fill: #a72c18; -fx-font-weight: bold; }
+.main .page .record-privacy { -fx-padding: 8 16; }

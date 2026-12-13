@@ -26,6 +26,7 @@ public final class Navigator {
     /** 场景根:登录页/主布局都替换这唯一节点,样式表不丢。 */
     private final StackPane root = new StackPane();
     private MainLayoutController main;
+    private Page currentPage;
 
     public Navigator(AppContext ctx, SessionManager sessions, Stage stage) {
         this.ctx = ctx;
@@ -61,6 +62,7 @@ public final class Navigator {
         ViewLoader.Loaded loaded = ViewLoader.load("login.fxml", ctx, sessions);
         root.getChildren().setAll(loaded.root());
         main = null;
+        currentPage = null;
     }
 
     /** 注册页(不登录)。 */
@@ -68,6 +70,7 @@ public final class Navigator {
         ViewLoader.Loaded loaded = ViewLoader.load("register.fxml", ctx, sessions);
         root.getChildren().setAll(loaded.root());
         main = null;
+        currentPage = null;
     }
 
     /** 登录成功 → 主布局 + 角色默认页。 */
@@ -145,6 +148,12 @@ public final class Navigator {
     public void applicationTracker(com.dgut.skillmatch.model.Job job) {
         if (sessions.role() == Role.STUDENT) {
             swap("求职进度", "applications", new ApplicationTrackerPage(ctx, sessions, job));
+        }
+    }
+
+    void jobComparison() {
+        if (sessions.role() == Role.STUDENT && !viewingStudent()) {
+            swap("岗位对比", "jobs", new JobComparisonPage(ctx, sessions));
         }
     }
 
@@ -248,7 +257,13 @@ public final class Navigator {
         }
         page.build();
         main.setPage(title, route, page);
+        currentPage = page;
         page.refresh();
+    }
+
+    /** 新页面可能还没挂到 ScrollPane 的 Scene，不能用 getScene() 判断快速查询是否仍然有效。 */
+    boolean isCurrent(Page page) {
+        return currentPage == page;
     }
 
     /** 页面内部局部刷新后仍需高亮的路由名(默认当前页路由)。 */

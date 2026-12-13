@@ -1,0 +1,32 @@
+/* 青空求职线：对比栏以票签表示本次选择，字母与岗位列、补缺建议对应。 */
+.comparison-tray {
+    -fx-background-color: #edf3fa;
+    -fx-border-color: transparent transparent transparent #315782;
+    -fx-border-width: 0 0 0 4;
+    -fx-padding: 6 9;
+}
+.compare-heading { -fx-font-weight: bold; -fx-text-fill: #153563; }
+.compare-note { -fx-font-size: 13px; -fx-text-fill: #435977; }
+.compare-ticket, .compare-stop {
+    -fx-background-color: #ffe39e; -fx-text-fill: #14325c; -fx-font-size: 14px; -fx-font-weight: bold;
+    -fx-background-radius: 2; -fx-alignment: center-left; -fx-padding: 6 9; -fx-cursor: hand;
+}
+.compare-ticket { -fx-font-size: 13px; -fx-padding: 6 7; }
+.compare-ticket:hover, .compare-ticket:focused { -fx-background-color: #ffd1bc; }
+.compare-goal {
+    -fx-background-color: #fff2cb; -fx-padding: 8 12;
+    -fx-border-color: transparent transparent transparent #ec603a; -fx-border-width: 0 0 0 4;
+}
+.compare-goal-skill { -fx-text-fill: #102e5d; -fx-font-weight: bold; -fx-font-size: 16px; }
+.compare-goal-note { -fx-text-fill: #2c4664; -fx-font-size: 14px; }
+.compare-stop { -fx-background-color: #173769; -fx-text-fill: #ffffff; -fx-padding: 9 8; }
+.compare-stop:hover, .compare-stop:focused { -fx-background-color: #275d9d; -fx-underline: true; }
+.compare-stub, .compare-cell, .compare-absent, .compare-met, .compare-below, .compare-unknown, .compare-section {
+    -fx-padding: 7 8; -fx-background-color: #f3f5f9; -fx-text-fill: #1f3a5c; -fx-font-size: 14px;
+}
+.compare-stub { -fx-background-color: #e2ebf6; -fx-font-weight: bold; }
+.compare-absent { -fx-text-fill: #617189; -fx-background-color: #faf8f2; }
+.compare-met { -fx-background-color: #e6f5ee; -fx-text-fill: #115c4a; }
+.compare-below { -fx-background-color: #ffeadf; -fx-text-fill: #963f20; }
+.compare-unknown { -fx-background-color: #eff0fc; -fx-text-fill: #434c78; }
+.compare-section { -fx-background-color: #fbd57d; -fx-font-weight: bold; }

@@ -187,7 +187,11 @@ public class JobListPage extends Page {
         });
         pager.getChildren().addAll(prevButton, pageLabel, nextButton);
 
-        Card card = new Card("岗位筛选", searchBar, table, pager);
+        Card card = new Card("岗位筛选", searchBar);
+        if (sessions.comparison() != null) {
+            card.getChildren().add(new JobComparisonTray(ctx, sessions, table, JobSummary::id));
+        }
+        card.getChildren().addAll(table, pager);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(card);
         getChildren().add(hint);

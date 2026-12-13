@@ -28,6 +28,7 @@ import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.model.StudentSkill;
 import com.dgut.skillmatch.recommendation.AlgorithmVersion;
 import com.dgut.skillmatch.recommendation.CounterfactualAnalyzer;
+import com.dgut.skillmatch.recommendation.EvidenceRanker;
 import com.dgut.skillmatch.recommendation.GraphMatchEngine;
 import com.dgut.skillmatch.recommendation.GraphSkillScorer;
 import com.dgut.skillmatch.recommendation.JobRequirement;
@@ -41,6 +42,7 @@ import com.dgut.skillmatch.recommendation.StudentProfile;
 import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
+import com.dgut.skillmatch.repository.EvidencePreviewDao;
 import com.dgut.skillmatch.repository.ExperienceDao;
 import com.dgut.skillmatch.repository.JobCategoryDao;
 import com.dgut.skillmatch.repository.JobDao;
@@ -114,6 +116,13 @@ public class RecommendationService {
         this.runDao = runDao;
         this.matchResultDao = matchResultDao;
         this.auditLogDao = auditLogDao;
+    }
+
+    /** 学生本人主动预览 E1，不接受目标学生参数，也不生成运行、历史、审计或申请记录。 */
+    public List<EvidenceRanker.Assessment> previewEvidence(Session session) {
+        access.requireRole(session, Role.STUDENT);
+        var snapshot = new EvidencePreviewDao(tx.connectionManager()).forStudentUser(session.userId());
+        return EvidenceRanker.rank(snapshot.levels(), snapshot.jobs());
     }
 
     /** 生成结果(运行元数据 + Top-N 结果)。 */

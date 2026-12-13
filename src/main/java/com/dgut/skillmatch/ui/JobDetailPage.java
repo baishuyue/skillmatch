@@ -4,6 +4,7 @@ import com.dgut.skillmatch.competition.PeerPool;
 import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobMajor;
 import com.dgut.skillmatch.model.JobSkill;
+import com.dgut.skillmatch.model.RequirementType;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.service.JobCompetitionService.CompetitionResult;
 import com.dgut.skillmatch.service.JobInterestService.InterestState;
@@ -14,6 +15,7 @@ import com.dgut.skillmatch.ui.component.DataBar;
 import com.dgut.skillmatch.ui.component.Icon;
 import com.dgut.skillmatch.ui.component.StatCard;
 import javafx.collections.FXCollections;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
@@ -22,7 +24,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -53,10 +57,10 @@ public class JobDetailPage extends Page {
     private final Button trackButton = new Button("记录求职进度");
 
     // ------------------------------------------------------------ 岗位信息页签
-    private final Label backButton = new Label("← 返回岗位库");
+    private final Button backButton = new Button("← 返回岗位库");
     private final Label titleLabel = new Label();
     private final Label companyLine = new Label();
-    private final HBox tagLine = new HBox(8);
+    private final FlowPane tagLine = new FlowPane(7, 5);
     private final Label salaryLine = new Label();
     private final Label eduLine = new Label();
     private final Label yearLine = new Label();
@@ -66,7 +70,9 @@ public class JobDetailPage extends Page {
     private final TableView<JobMajor> majorTable = new TableView<>();
     private final Button favoriteButton = new Button();
     private final Button intentionButton = new Button();
-    private Card interestCard;
+    private final VBox skillsSummary = new VBox(8);
+    private final Button skillDetails = new Button("查看等级与权重");
+    private final VBox interestBox = new VBox(6);
 
     // ------------------------------------------------------------ 页签条(§13.5)
     private final Button infoTabButton = new Button("岗位信息");
@@ -84,7 +90,7 @@ public class JobDetailPage extends Page {
             Icon.ACCENT, "—", "平均覆盖率");
     private final StatCard rankCard = new StatCard(Icon.TRIANGLE,
             Icon.SUCCESS, "—", "你的排名");
-    private final HBox hotSkillsBox = new HBox(8);
+    private final FlowPane hotSkillsBox = new FlowPane(8, 6);
     private final Label salaryCompareLabel = new Label();
     private final Label sampleLabel = new Label("加载中…");
     private final VBox adviceBox = new VBox(6);
@@ -96,13 +102,15 @@ public class JobDetailPage extends Page {
 
     @Override
     protected void build() {
+        getStylesheets().add(JobDetailPage.class.getResource("/css/rail-record.css").toExternalForm());
         // ---- 返回按钮(页级,两页签共用) ----
         backButton.getStyleClass().add("link-button");
-        backButton.setCursor(javafx.scene.Cursor.HAND);
-        backButton.setOnMouseClicked(event -> nav.jobs());
+        backButton.setOnAction(event -> nav.jobs());
 
         // ---- 页签条:两 Button,互斥切换信息 / 竞争分析 ----
-        HBox tabBar = new HBox(0, infoTabButton, competitionTabButton);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox tabBar = new HBox(0, infoTabButton, competitionTabButton, spacer, backButton);
         tabBar.getStyleClass().add("tab-bar");
         infoTabButton.getStyleClass().addAll("tab-toggle", "active");
         competitionTabButton.getStyleClass().add("tab-toggle");
@@ -112,12 +120,16 @@ public class JobDetailPage extends Page {
         // ------------------------------------------------------------ 岗位信息页签
         titleLabel.getStyleClass().add("h1");
         companyLine.getStyleClass().add("muted");
-        tagLine.getStyleClass().add("toolbar");
-        salaryLine.getStyleClass().add("muted");
+        salaryLine.getStyleClass().add("fare-value");
         eduLine.getStyleClass().add("muted");
         yearLine.getStyleClass().add("muted");
-        descLabel.setWrapText(true);
-        respLabel.setWrapText(true);
+        for (Label line : List.of(titleLabel, companyLine, descLabel, respLabel)) {
+            line.setWrapText(true);
+            line.setMinWidth(0);
+            line.setPrefWidth(0);
+            line.setMaxWidth(Double.MAX_VALUE);
+            line.setMinHeight(Region.USE_PREF_SIZE);
+        }
         descLabel.getStyleClass().add("ai-summary");
         respLabel.getStyleClass().add("ai-summary");
 
@@ -149,32 +161,57 @@ public class JobDetailPage extends Page {
 
         favoriteButton.getStyleClass().add("btn-ghost");
         favoriteButton.setOnAction(event -> toggleFavorite());
-        intentionButton.getStyleClass().add("btn-primary");
+        intentionButton.getStyleClass().add("btn-ghost");
         intentionButton.setOnAction(event -> toggleIntention());
-        Label privacyHint = new Label("收藏和求职意向只有你本人和管理员(只读)能看到;"
-                + "不会公开展示给其他同学。");
-        privacyHint.getStyleClass().add("muted");
-        privacyHint.setWrapText(true);
-        HBox interestBox = new HBox(10);
-        interestBox.getStyleClass().add("toolbar");
-        interestBox.getChildren().addAll(favoriteButton, intentionButton);
-
-        interestCard = new Card("收藏与求职意向", interestBox, privacyHint);
-        Card header = new Card(titleLabel, companyLine, tagLine, salaryLine,
-                eduLine, yearLine);
+        VBox jobName = new VBox(2, titleLabel, companyLine);
+        jobName.setMinWidth(0);
+        HBox.setHgrow(jobName, Priority.ALWAYS);
+        Label salaryCaption = new Label("月薪");
+        salaryCaption.getStyleClass().add("fare-caption");
+        VBox fare = new VBox(0, salaryCaption, salaryLine);
+        fare.setMinWidth(Region.USE_PREF_SIZE);
+        fare.getStyleClass().add("fare-stub");
+        HBox headline = new HBox(16, jobName, fare);
+        headline.setAlignment(Pos.CENTER_LEFT);
+        Card header = new Card(headline, tagLine);
+        header.getStyleClass().add("job-ticket");
         if (sessions.role() == Role.STUDENT) {
             trackButton.setDisable(true);
             trackButton.getStyleClass().add("btn-primary");
             trackButton.setId("application-start");
-            header.getChildren().add(trackButton);
+            FlowPane actions = new FlowPane(9, 6, trackButton, favoriteButton, intentionButton);
+            Label privacyHint = new Label("收藏和意向仅本人和管理员（只读）可见。提交意向不会向企业投递简历。");
+            privacyHint.getStyleClass().add("record-note");
+            privacyHint.setWrapText(true);
+            interestBox.getChildren().addAll(actions, privacyHint);
+            interestBox.getStyleClass().add("ticket-tear");
+            interestBox.setDisable(true);
+            header.getChildren().add(interestBox);
         }
-        Card descCard = new Card("岗位描述", descLabel);
-        Card respCard = new Card("工作职责", respLabel);
-        Card skillCard = new Card("技能要求", skillTable);
+
+        // 摘要先按必需 / 优先展示，原始可排序表格仍可展开查阅。
+        Label skillTitle = new Label("技能要求");
+        skillTitle.getStyleClass().add("record-heading");
+        Region skillSpace = new Region();
+        HBox.setHgrow(skillSpace, Priority.ALWAYS);
+        skillDetails.getStyleClass().add("link-button");
+        skillDetails.setId("job-skill-details");
+        skillDetails.setOnAction(event -> {
+            boolean show = !skillTable.isVisible();
+            skillTable.setVisible(show);
+            skillDetails.setText(show ? "收起等级与权重" : "查看等级与权重");
+        });
+        skillTable.setVisible(false);
+        skillTable.managedProperty().bind(skillTable.visibleProperty());
+        HBox skillHead = new HBox(8, skillTitle, skillSpace, skillDetails);
+        skillHead.setAlignment(Pos.CENTER_LEFT);
+        Card skillCard = new Card(skillHead, skillsSummary, skillTable);
         Card majorCard = new Card("专业要求", majorTable);
-        infoPane = new VBox(14);
-        infoPane.getChildren().addAll(header, descCard, respCard, skillCard,
-                majorCard, interestCard);
+        Card about = new Card("岗位描述", descLabel);
+        Label responsibilities = new Label("工作职责");
+        responsibilities.getStyleClass().add("card-title");
+        about.getChildren().addAll(responsibilities, respLabel);
+        infoPane = new VBox(13, header, skillCard, about, majorCard);
 
         // ------------------------------------------------------------ 竞争分析页签(§13.5)
         indexValueLabel.getStyleClass().add("kpi-value");
@@ -207,7 +244,6 @@ public class JobDetailPage extends Page {
             card.setPrefWidth(0);
         }
 
-        hotSkillsBox.getStyleClass().add("toolbar");
         Card hotCard = new Card("热门技能(权重核心,模拟)", hotSkillsBox);
 
         salaryCompareLabel.getStyleClass().add("muted");
@@ -224,7 +260,7 @@ public class JobDetailPage extends Page {
         competitionPane.setVisible(false);
         competitionPane.setManaged(false);
 
-        getChildren().addAll(backButton, tabBar, infoPane, competitionPane);
+        getChildren().addAll(tabBar, infoPane, competitionPane);
     }
 
     /** 切换页签:未选中侧 visible/managed 关闭,不参与布局与场景查找。 */
@@ -264,8 +300,8 @@ public class JobDetailPage extends Page {
                 tag(detail.categoryName()),
                 tag(job.employmentType().label()),
                 tag(job.workMode().label()),
-                tag(job.status().label()));
-        salaryLine.setText("月薪:" + salary(job.salaryMin(), job.salaryMax()));
+                tag(job.status().label()), eduLine, yearLine);
+        salaryLine.setText(salary(job.salaryMin(), job.salaryMax()));
         eduLine.setText("学历要求:" + job.educationRequirement().label());
         String yearText = graduationYearText(job);
         yearLine.setText(yearText == null ? "" : yearText);
@@ -273,14 +309,16 @@ public class JobDetailPage extends Page {
         yearLine.setManaged(yearText != null);
         descLabel.setText(job.description() == null ? "—" : job.description());
         respLabel.setText(job.responsibilities() == null ? "—" : job.responsibilities());
+        fillSkills(detail.skills());
         skillTable.setItems(FXCollections.observableArrayList(detail.skills()));
+        skillTable.setPrefHeight(tableHeight(detail.skills().size()));
+        majorTable.setPrefHeight(tableHeight(detail.majors().size()));
         majorTable.setItems(FXCollections.observableArrayList(detail.majors()));
 
         boolean student = sessions.role() == Role.STUDENT;
-        interestCard.setVisible(student);
-        interestCard.setManaged(student);
         if (student) {
             trackButton.setOnAction(event -> nav.applicationTracker(job));
+            interestBox.setDisable(false);
             trackButton.setDisable(false);
             InterestState state = loaded.state();
             boolean favorited = state != null && state.favorited();
@@ -289,6 +327,44 @@ public class JobDetailPage extends Page {
             intentionButton.setText(intended ? "撤回求职意向" : "提交求职意向");
         }
         fillCompetition(loaded.competition());
+    }
+
+    private static double tableHeight(int rows) {
+        return 50 + 42 * Math.max(1, Math.min(6, rows));
+    }
+
+    private void fillSkills(List<JobSkill> skills) {
+        skillsSummary.getChildren().clear();
+        skillDetails.setVisible(!skills.isEmpty());
+        skillDetails.setManaged(!skills.isEmpty());
+        if (skills.isEmpty()) {
+            skillsSummary.getChildren().add(new Label("暂无技能要求"));
+            return;
+        }
+        for (RequirementType group : RequirementType.values()) {
+            FlowPane tags = new FlowPane(7, 5);
+            tags.setMinWidth(0);
+            HBox.setHgrow(tags, Priority.ALWAYS);
+            for (JobSkill skill : skills) {
+                if (skill.importance() != group) {
+                    continue;
+                }
+                Label item = new Label(skill.skillName() + "  ·  " + skill.minLevel() + " 级");
+                item.getStyleClass().add("skill-stop");
+                item.setWrapText(true);
+                item.setMaxWidth(360);
+                tags.getChildren().add(item);
+            }
+            if (tags.getChildren().isEmpty()) {
+                continue;
+            }
+            Label heading = new Label(group.label() + "  " + tags.getChildren().size());
+            heading.setMinWidth(Region.USE_PREF_SIZE);
+            heading.getStyleClass().add("skill-key");
+            HBox row = new HBox(8, heading, tags);
+            row.getStyleClass().add(group == RequirementType.REQUIRED ? "required-line" : "preferred-line");
+            skillsSummary.getChildren().add(row);
+        }
     }
 
     // ------------------------------------------------------------ 收藏 / 意向

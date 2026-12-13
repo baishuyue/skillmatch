@@ -17,6 +17,7 @@ import com.dgut.skillmatch.repository.JobInterestDao.InterestItem;
 import com.dgut.skillmatch.service.RecommendationService.GenerationResult;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.service.StudentService.ProfileView;
+import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -109,6 +110,9 @@ public class RecommendationPage extends Page {
         Label versionLabel = new Label("算法版本");
         versionLabel.getStyleClass().add("form-label");
         HBox actionRow = new HBox(10, generateButton, versionLabel, versionBox);
+        if (sessions.role() == Role.STUDENT) {
+            actionRow.getChildren().add(EvidencePreview.button(ctx, sessions));
+        }
         actionRow.getStyleClass().add("toolbar");
         VBox actionBar = new VBox(10);
         actionBar.getChildren().addAll(actionRow, introLabel);
@@ -145,7 +149,16 @@ public class RecommendationPage extends Page {
 
         runBanner.getStyleClass().add("muted");
         emptyLabel.getStyleClass().add("muted");
-        Card card = new Card("生成与查看推荐", actionBar, runBanner, table, emptyLabel);
+        Card card = new Card("生成与查看推荐", actionBar, runBanner);
+        if (sessions.comparison() != null) {
+            JobComparisonTray tray = new JobComparisonTray(ctx, sessions, table, row -> row.detail().jobId());
+            tray.visibleProperty().bind(Bindings.createBooleanBinding(
+                    () -> table.isVisible() && !table.getItems().isEmpty(),
+                    table.visibleProperty(), table.itemsProperty()));
+            tray.managedProperty().bind(tray.visibleProperty());
+            card.getChildren().add(tray);
+        }
+        card.getChildren().addAll(table, emptyLabel);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(card);
 

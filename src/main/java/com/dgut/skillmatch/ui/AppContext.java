@@ -42,6 +42,7 @@ import com.dgut.skillmatch.service.DashboardService;
 import com.dgut.skillmatch.service.DictionaryService;
 import com.dgut.skillmatch.service.ExportAuditService;
 import com.dgut.skillmatch.service.JobAlertService;
+import com.dgut.skillmatch.service.JobComparisonService;
 import com.dgut.skillmatch.service.JobCompetitionService;
 import com.dgut.skillmatch.service.JobInterestService;
 import com.dgut.skillmatch.service.JobService;
@@ -98,6 +99,7 @@ public final class AppContext {
     private final AuthService authService;
     private final StudentService studentService;
     private final JobService jobService;
+    private final JobComparisonService jobComparisonService;
     private final RecommendationService recommendationService;
     private final JobInterestService interestService;
     private final ApplicationTrackerService applicationTracker;
@@ -158,6 +160,7 @@ public final class AppContext {
                 certificateDao, careerPreferenceDao, jobCategoryDao, auditLogDao);
         this.jobService = new JobService(accessService, tx, jobDao, jobSkillDao,
                 jobMajorDao, jobCategoryDao, skillDao, auditLogDao);
+        this.jobComparisonService = new JobComparisonService(accessService, connectionManager);
         this.recommendationService = new RecommendationService(accessService, tx,
                 config, studentDao, majorDao, studentSkillDao, projectDao,
                 experienceDao, certificateDao, careerPreferenceDao, jobDao,
@@ -350,6 +353,10 @@ public final class AppContext {
 
     public JobService jobService() {
         return jobService;
+    }
+
+    public JobComparisonService jobComparisonService() {
+        return jobComparisonService;
     }
 
     public RecommendationService recommendationService() {
