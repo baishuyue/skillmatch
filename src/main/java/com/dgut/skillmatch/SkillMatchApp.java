@@ -4,111 +4,115 @@ import com.dgut.skillmatch.ui.AppContext;
 import com.dgut.skillmatch.ui.Navigator;
 import com.dgut.skillmatch.ui.SessionManager;
 import com.dgut.skillmatch.ui.UI;
+import com.dgut.skillmatch.ui.component.DepartureSplash;
 import javafx.application.Application;
 import javafx.concurrent.Task;
-import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.control.ProgressBar;
-import javafx.scene.layout.StackPane;
-import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
-/**
- * 应用入口(9.1):
- * init() 在启动线程装配依赖并建连接池 →
- * start() 显示启动画面,后台线程执行建库/种子数据(幂等)→
- * 成功进入登录页;失败展示可读错误与退出按钮(11.4 故障处置)。
- */
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** 在创建连接池前就展示窗口；启动页的每一条状态都来自实际的后台任务。 */
 public class SkillMatchApp extends Application {
-    private AppContext ctx;
-
-    private RuntimeException initError;
-
-    @Override
-    public void init() {
-        try {
-            ctx = AppContext.create();
-        } catch (RuntimeException e) {
-            // 初始化失败(如配置缺失):留到 start() 展示可读错误,不静默崩溃
-            initError = e;
-        }
-    }
+    private final AtomicReference<AppContext> active = new AtomicReference<>();
+    private Task<Void> startup;
+    private DepartureSplash splash;
 
     @Override
     public void start(Stage stage) {
-        stage.setTitle("SkillMatch 学生能力画像与人岗智能匹配平台");
-        stage.setMinWidth(960);
-        stage.setMinHeight(640);
-
-        if (initError != null) {
-            showFatal(stage, "应用初始化失败", "配置加载异常:" + UI.text(initError));
-            return;
-        }
-
-        VBox splash = new VBox(14);
-        splash.getStyleClass().add("splash");
-        splash.setAlignment(Pos.CENTER);
-        Label title = new Label("SkillMatch");
-        title.getStyleClass().add("brand");
-        Label status = new Label("正在连接数据库并准备数据…");
-        status.getStyleClass().add("muted");
-        ProgressBar bar = new ProgressBar(ProgressBar.INDETERMINATE_PROGRESS);
-        bar.setPrefWidth(220);
-        splash.getChildren().addAll(title, status, bar);
-
-        Scene scene = new Scene(new StackPane(splash), 520, 380);
-        scene.getStylesheets().add(cssUrl());
+        stage.setTitle("SkillMatch · 学生能力画像与人岗智能匹配平台");
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        // 这里与 JavaFX 布局均使用逻辑像素。为系统标题栏和边框留出空间。
+        double width = Math.min(1240, screen.getWidth() - 36);
+        double height = Math.min(800, screen.getHeight() - 64);
+        stage.setMinWidth(Math.min(820, width));
+        stage.setMinHeight(Math.min(540, height));
+        splash = new DepartureSplash();
+        Scene scene = new Scene(splash, width, height);
+        applyTheme(scene);
         stage.setScene(scene);
         stage.show();
+        connect(stage);
+    }
 
-        Task<Void> init = new Task<>() {
+    private void connect(Stage stage) {
+        splash.begin();
+        startup = new Task<>() {
             @Override
             protected Void call() {
-                ctx.schemaInitializer().initialize();
-                return null;
+                AppContext context = AppContext.create();
+                active.set(context);
+                try {
+                    if (isCancelled()) {
+                        return null;
+                    }
+                    updateMessage("正在准备岗位和技能数据…");
+                    context.schemaInitializer().initialize();
+                    updateMessage("正在打开登录页…");
+                    return null;
+                } catch (RuntimeException | Error e) {
+                    closeContext();
+                    throw e;
+                } finally {
+                    // 即使在 AppContext.create() 期间关闭窗口也释放连接池。
+                    if (isCancelled()) {
+                        closeContext();
+                    }
+                }
             }
         };
-        init.setOnSucceeded(event -> {
-            SessionManager sessions = new SessionManager();
-            Navigator navigator = new Navigator(ctx, sessions, stage);
-            ctx.setNavigator(navigator);
+        startup.messageProperty().addListener((obs, old, status) -> splash.setStatus(status));
+        startup.setOnSucceeded(event -> {
+            splash.stop();
+            AppContext context = active.get();
+            if (context == null || !stage.isShowing()) {
+                return;
+            }
+            Navigator navigator = new Navigator(context, new SessionManager(), stage);
+            context.setNavigator(navigator);
             navigator.showLogin();
         });
-        init.setOnFailed(event -> showFatal(stage, "数据库连接失败",
-                UI.text(init.getException())
-                        + "\n\n请确认本机 MySQL(127.0.0.1:3307)已启动,"
-                        + "以及 .env 中的连接配置是否正确。"));
-        Thread thread = new Thread(init, "schema-init");
+        startup.setOnFailed(event -> splash.failed(UI.text(startup.getException()),
+                () -> connect(stage), stage::close));
+        Thread thread = new Thread(startup, "skillmatch-startup");
         thread.setDaemon(true);
         thread.start();
     }
 
-    /** 致命错误画面(ST-08 启动时):标题 + 原因 + 指引 + 退出按钮。 */
-    private void showFatal(Stage stage, String title, String message) {
-        Label failTitle = new Label(title);
-        failTitle.getStyleClass().add("h1");
-        Label failText = new Label(message);
-        failText.getStyleClass().add("muted");
-        failText.setWrapText(true);
-        Button close = new Button("退出");
-        close.getStyleClass().add("btn-primary");
-        close.setOnAction(e -> stage.close());
-        VBox box = new VBox(14, failTitle, failText, close);
-        box.getStyleClass().add("splash");
-        box.setAlignment(Pos.CENTER);
-        box.setPrefWidth(420);
-        Scene scene = new Scene(new StackPane(box), 520, 380);
-        scene.getStylesheets().add(cssUrl());
-        stage.setScene(scene);
-        stage.show();
+    private void closeContext() {
+        AppContext context = active.getAndSet(null);
+        if (context != null) {
+            context.shutdown();
+        }
     }
 
     @Override
     public void stop() {
-        if (ctx != null) {
-            ctx.shutdown();
+        if (startup != null) {
+            startup.cancel();
+        }
+        if (splash != null) {
+            splash.stop();
+        }
+        closeContext();
+    }
+
+    /** JavaFX CSS 不支持浏览器式的字体回退列表。选择实际安装的中文字体。 */
+    public static void applyTheme(Scene scene) {
+        if (!scene.getStylesheets().contains(cssUrl())) {
+            scene.getStylesheets().add(cssUrl());
+        }
+        List<String> available = Font.getFamilies();
+        for (String family : List.of("Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+                "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC")) {
+            if (available.contains(family)) {
+                scene.getRoot().setStyle("-fx-font-family: '" + family + "';");
+                break;
+            }
         }
     }
 

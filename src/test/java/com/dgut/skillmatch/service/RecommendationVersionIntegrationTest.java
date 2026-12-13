@@ -7,6 +7,7 @@ import com.dgut.skillmatch.database.TransactionManager;
 import com.dgut.skillmatch.exception.BusinessException;
 import com.dgut.skillmatch.graph.GraphLoader;
 import com.dgut.skillmatch.graph.SkillGraph;
+import com.dgut.skillmatch.model.JobStatus;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.Role;
@@ -87,6 +88,19 @@ class RecommendationVersionIntegrationTest {
     }
 
     // ------------------------------------------------------------ 用例
+
+    @Test
+    @DisplayName("推荐候选单次读取：已发布过滤、字段和顺序与逐条加载完全一致")
+    void singleQueryPreservesPublishedSnapshot() {
+        JobDao dao = new JobDao(DbFixture.manager());
+        var oldOrder = dao.listAllForAdmin().stream()
+                .filter(summary -> summary.status() == JobStatus.PUBLISHED)
+                .map(summary -> dao.findById(summary.id()).orElseThrow()).toList();
+        var current = dao.listPublishedForMatching();
+        assertFalse(current.isEmpty());
+        assertEquals(oldOrder, current);
+        assertTrue(current.stream().allMatch(job -> job.status() == JobStatus.PUBLISHED));
+    }
 
     @Test
     @DisplayName("三版本各生成一次:2.0 落 2.0 / 2.1 落 2.1 / 3.0 实算落 3.0(回退口径见 G-07 用例)")

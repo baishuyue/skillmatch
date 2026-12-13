@@ -20,7 +20,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.layout.HBox;
+import com.dgut.skillmatch.ui.component.AdaptiveGrid;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -77,18 +77,8 @@ public class DashboardPage extends Page {
         avgScoreCard = new StatCard(Icon.STAR, Icon.PRIMARY,
                 "—", "平均匹配分", "全站匹配记录平均总分");
         avgScoreCard.valueAccent();
-        HBox kpiRow = new HBox(14,
-                studentCountCard, jobCountCard, runCountCard,
-                skillCountCard, avgScoreCard);
-        for (StatCard card : List.of(studentCountCard, jobCountCard,
-                runCountCard, skillCountCard, avgScoreCard)) {
-            HBox.setHgrow(card, Priority.ALWAYS);
-            card.setMaxWidth(Double.MAX_VALUE);
-            // 五卡等宽(与基线一致):pref/min 归零,宽度完全交给
-            // HBox 平均分配,否则卡片随描述文字长短不齐
-            card.setMinWidth(0);
-            card.setPrefWidth(0);
-        }
+        AdaptiveGrid kpiRow = new AdaptiveGrid(175, studentCountCard, jobCountCard,
+                runCountCard, skillCountCard, avgScoreCard);
 
         // ------------------------------------------------------------ 技能采纳榜(青绿柱)
         CategoryAxis adoptionX = new CategoryAxis();
@@ -135,12 +125,7 @@ public class DashboardPage extends Page {
                 demandSummary);
 
         // 双图 50/50(§13.3)
-        HBox chartsRow = new HBox(14);
-        chartsRow.getChildren().addAll(adoptionCard, demandCard);
-        HBox.setHgrow(adoptionCard, Priority.ALWAYS);
-        HBox.setHgrow(demandCard, Priority.ALWAYS);
-        adoptionCard.setMaxWidth(Double.MAX_VALUE);
-        demandCard.setMaxWidth(Double.MAX_VALUE);
+        AdaptiveGrid chartsRow = new AdaptiveGrid(440, adoptionCard, demandCard);
 
         // ------------------------------------------------------------ 学生明细(斑马纹 + 徽标)
         enterButton = new Button("进入画像");

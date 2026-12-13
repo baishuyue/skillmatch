@@ -5,6 +5,7 @@ chcp 65001 >nul
 rem ---- 子程序:校验 %1 的 java 主版本为 21(通过 → errorlevel 0)----
 rem 顶层直接运行(%1 为空)时跳回主流程;由 call :check_java_21 "java 路径" 调用。
 if "%~1"=="" goto :main
+if not exist "%~dp1javac.exe" exit /b 1
 set "SM_JAVA_VER="
 call "%~1" -version > "%TEMP%\skillmatch-java-version.txt" 2>&1
 for /f "usebackq tokens=3" %%A in ("%TEMP%\skillmatch-java-version.txt") do (
@@ -16,7 +17,7 @@ if "%SM_JAVA_VER:~0,3%"=="21." exit /b 0
 exit /b 1
 
 :main
-setlocal
+setlocal DisableDelayedExpansion
 cd /d "%~dp0"
 set "TOOLS=%~dp0..\tools"
 
@@ -24,7 +25,17 @@ if not exist ".env" (
   echo 缺少 .env:先执行 copy .env.example .env 并填写口令
   exit /b 1
 )
-for /f "usebackq eol=# delims== tokens=1,*" %%K in (".env") do set "%%K=%%L"
+for /f "usebackq delims=" %%K in (`findstr /R /B "SKILLMATCH_[A-Z0-9_]*=" .env`) do set "%%K"
+set "SKILLMATCH_DB_ROOT_PASSWORD="
+if not defined SKILLMATCH_DB_PASSWORD (
+  echo 请填写 SKILLMATCH_DB_PASSWORD
+  exit /b 1
+)
+findstr /X /L /C:"SKILLMATCH_DB_PASSWORD=change-me-app-password" .env >nul
+if not errorlevel 1 (
+  echo 请先修改 .env 中的示例口令
+  exit /b 1
+)
 
 rem ---- JDK 21 回退链 + 主版本校验(D-03 + F-04/F-05):tools\jdk-21 → JAVA_HOME → PATH 的 java ----
 if exist "%TOOLS%\jdk-21\bin\java.exe" goto jdk_tools
@@ -125,6 +136,5 @@ rem   '不是' is not recognized 与 The syntax of the command is incorrect.)。
 rem   因此:所有 :label 放在文件前 4 KB 内,每个 :label 前紧邻一个空行,
 rem   子程序放在最前面且其前面只有 ASCII 行,长中文注释一律放文件末尾。
 rem   另:java -version 的版本串自带引号,for 取 token 后必须用 %%~A 去引号,
-rem   否则 if ""21"=="21." 会触发引号不配对的语法错误;.env 的
-rem   tokens=1,* 第二个变量是紧随 %%K 的 %%L,不是 %%V(写 %%V 会读到空口令)。
+rem   否则 if ""21"=="21." 会触发引号不配对的语法错误。
 rem ============================================================

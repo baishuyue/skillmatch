@@ -574,8 +574,15 @@ public final class MatchEngine {
     }
 
     static List<Map<String, Object>> gapItems(StudentProfile p, JobRequirement r) {
+        return gapItems(p, r, false);
+    }
+
+    /** v3 也展示 4/5 这种覆盖率已达 80%、但尚未达标的技能。 */
+    static List<Map<String, Object>> gapItems(StudentProfile p, JobRequirement r,
+                                              boolean includeNearMiss) {
         return r.skills().stream()
-                .filter(js -> coverageOf(p, js) < 0.8)
+                .filter(js -> includeNearMiss ? p.levelOf(js.skillId()) < js.minLevel()
+                        : coverageOf(p, js) < 0.8)
                 .sorted(Comparator.comparingDouble(
                         (JobSkill js) -> -js.weight().doubleValue() * (1.0 - coverageOf(p, js))))
                 .limit(3)
@@ -604,8 +611,27 @@ public final class MatchEngine {
                                double skill, double pref, double bg, double exp,
                                double pot, double total, double conf, MatchLevel level,
                                boolean legacy) {
+        long projects = p.projects().stream().filter(prj -> isRelatedProject(prj, r, legacy)).count();
+        return JsonUtils.toJson(explanationFields(p, r, skill, pref, bg, exp, pot, total, conf, level,
+                new ExperienceEvidence(projects, relatedExperiences(p, r)), gapItems(p, r)));
+    }
+
+    /** 经验分与展示使用同一组已解析证据，避免图谱识别了别名而文字仍称无关联。 */
+    record ExperienceEvidence(long projects, List<String> internships) {
+        double score(StudentProfile profile) {
+            double projectPoints = Math.min(projects, 2) * 2.0;
+            double internshipPoints = !internships.isEmpty() ? 4.0
+                    : profile.experiences().isEmpty() ? 0.0 : 2.0;
+            return projectPoints + internshipPoints + qualityScore(profile);
+        }
+    }
+
+    static Map<String, Object> explanationFields(StudentProfile p, JobRequirement r,
+                                                  double skill, double pref, double bg, double exp,
+                                                  double pot, double total, double conf, MatchLevel level,
+                                                  ExperienceEvidence evidence,
+                                                  List<Map<String, Object>> gaps) {
         List<Map<String, Object>> strengths = strengthItems(p, r);
-        List<Map<String, Object>> gaps = gapItems(p, r);
         double reqCov = weightedCoverage(p, r.requiredSkills());
         double prefCov = r.preferredSkills().isEmpty()
                 ? reqCov : weightedCoverage(p, r.preferredSkills());
@@ -623,14 +649,14 @@ public final class MatchEngine {
                 + joinSkills(gaps, false)));
         explanation.put("preference", preferenceExplanation(p, r));
         explanation.put("background", backgroundExplanation(p, r));
-        explanation.put("experience", experienceExplanation(p, r, legacy));
+        explanation.put("experience", experienceExplanation(p, evidence));
         explanation.put("potential", potentialExplanation(p));
         explanation.put("confidence", "画像完整度 " + String.format(Locale.ROOT, "%.3f", conf));
-        List<String> related = relatedExperiences(p, r);
+        List<String> related = evidence.internships();
         if (!related.isEmpty()) {
             explanation.put("relatedExperience", String.join("、", related));
         }
-        return JsonUtils.toJson(explanation);
+        return explanation;
     }
 
     private static String joinSkills(List<Map<String, Object>> items, boolean strength) {
@@ -688,15 +714,15 @@ public final class MatchEngine {
         return String.join(",", parts) + "。";
     }
 
-    private static String experienceExplanation(StudentProfile p, JobRequirement r, boolean legacy) {
+    private static String experienceExplanation(StudentProfile p, ExperienceEvidence evidence) {
         if (p.projects().isEmpty() && p.experiences().isEmpty()) {
             return "暂无项目与实习经历,建议从课程实践和小型项目开始积累。";
         }
         List<String> parts = new ArrayList<>();
-        long relatedProjects = p.projects().stream().filter(prj -> isRelatedProject(prj, r, legacy)).count();
+        long relatedProjects = evidence.projects();
         parts.add(p.projects().isEmpty() ? "暂无项目经历"
                 : relatedProjects + " 段相关项目/" + p.projects().size() + " 段项目");
-        List<String> relatedExp = relatedExperiences(p, r);
+        List<String> relatedExp = evidence.internships();
         if (p.experiences().isEmpty()) {
             parts.add("暂无实习经历");
         } else if (relatedExp.isEmpty()) {

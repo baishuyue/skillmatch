@@ -19,6 +19,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
@@ -75,21 +76,21 @@ public class JobListPage extends Page {
 
     @Override
     protected void build() {
-        keywordField.setPromptText("岗位名称 / 用人单位 / 关键词");
-        keywordField.setPrefWidth(190);
-        cityField.setPromptText("城市,如:广州");
+        keywordField.setPromptText("岗位、单位或关键词");
+        keywordField.setPrefWidth(206);
+        cityField.setPromptText("城市，如广州");
         cityField.setPrefWidth(110);
-        categoryBox.setPrefWidth(130);
+        categoryBox.setPrefWidth(140);
         categoryBox.setConverter(converter(JobCategory::name, "全部分类"));
-        employmentBox.setPrefWidth(100);
+        employmentBox.setPrefWidth(116);
         employmentBox.getItems().add(null);
         employmentBox.getItems().addAll(EmploymentType.values());
         employmentBox.setConverter(converter(EmploymentType::label, "用工不限"));
-        workModeBox.setPrefWidth(100);
+        workModeBox.setPrefWidth(116);
         workModeBox.getItems().add(null);
         workModeBox.getItems().addAll(WorkMode.values());
         workModeBox.setConverter(converter(WorkMode::label, "办公不限"));
-        sortBox.setPrefWidth(140);
+        sortBox.setPrefWidth(144);
         sortBox.getItems().addAll(
                 new SortOption("最新发布", "published_at", "DESC"),
                 new SortOption("薪资从高到低", "salary_min", "DESC"),
@@ -115,7 +116,9 @@ public class JobListPage extends Page {
             load();
         });
 
-        HBox searchBar = new HBox(10);
+        FlowPane searchBar = new FlowPane(10, 10);
+        searchBar.setMinHeight(FlowPane.USE_PREF_SIZE);
+        searchBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
         searchBar.getStyleClass().add("toolbar");
         searchBar.getChildren().addAll(keywordField, categoryBox, cityField,
                 employmentBox, workModeBox, sortBox, searchButton, resetButton);
@@ -158,7 +161,10 @@ public class JobListPage extends Page {
             }
         });
 
-        Label hint = new Label("双击岗位行查看详情、技能要求,并收藏或提交求职意向。");
+        Label hint = new Label(sessions.role() == Role.STUDENT
+                ? "双击岗位查看详情，记录求职进度或收藏岗位。"
+                : "双击岗位查看详情和技能要求。");
+        hint.setWrapText(true);
         hint.getStyleClass().add("muted");
 
         HBox pager = new HBox(10);

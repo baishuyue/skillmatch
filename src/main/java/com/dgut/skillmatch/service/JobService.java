@@ -16,6 +16,7 @@ import com.dgut.skillmatch.repository.JobDao;
 import com.dgut.skillmatch.repository.JobMajorDao;
 import com.dgut.skillmatch.repository.JobSkillDao;
 import com.dgut.skillmatch.repository.SkillDao;
+import com.dgut.skillmatch.util.JdbcTimes;
 import com.dgut.skillmatch.util.JsonUtils;
 import com.dgut.skillmatch.util.ValidationUtils;
 
@@ -151,7 +152,7 @@ public class JobService {
         if (!hasRequiredSkill) {
             throw new BusinessException("BIZ-002", "请至少添加一个必需技能");
         }
-        LocalDateTime publishedAt = LocalDateTime.now();
+        LocalDateTime publishedAt = JdbcTimes.now();
         tx.inTransaction(conn -> {
             jobDao.updateStatus(conn, jobId, JobStatus.PUBLISHED, publishedAt);
             Map<String, Object> detail = new LinkedHashMap<>();

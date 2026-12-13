@@ -92,7 +92,8 @@ public class RecommendationPage extends Page {
             card.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(card, javafx.scene.layout.Priority.ALWAYS);
         }
-        latestTimeCard.setMinWidth(250);
+        latestTimeValue.setWrapText(true);
+        latestTimeCard.setMinWidth(176);
         HBox kpiRow = new HBox(14, completenessCard, directionCardBox,
                 latestTimeCard);
         Card summaryCard = new Card("画像与推荐摘要", kpiRow, summaryHint);
@@ -123,7 +124,7 @@ public class RecommendationPage extends Page {
                         r -> MatchLevel.formatScore(
                                 r.detail().totalScore().doubleValue())));
         TableColumn<Ranked, String> confidenceCol =
-                Tables.centered(Tables.column("置信度", 90,
+                Tables.centered(Tables.column("画像完整度", 110,
                         r -> MatchLevel.formatScore(
                                 r.detail().confidence().doubleValue() * 100) + "%"));
         TableColumn<Ranked, String> levelCol =

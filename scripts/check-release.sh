@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# 仅供本机独立测试实例。复制到临时目录,让评估报告不再覆盖仓库里的历史快照。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD"
+require_demo() {
+  if [[ "${SKILLMATCH_DB_MODE:-demo}" != demo ]]; then
+    echo "请在独立演示/测试环境验证，不得连接受管数据库。" >&2
+    exit 1
+  fi
+}
+require_demo
+source scripts/load-env.sh
+if [[ -f .env ]]; then sm_load_env .env; fi
+require_demo
+if [[ -n "${JAVA_HOME:-}" ]]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
+command -v javac >/dev/null && command -v jar >/dev/null || { echo '请将 JDK 21 加入 PATH 或设置 JAVA_HOME。' >&2; exit 1; }
+sm_check_passwords init
+export SKILLMATCH_LLM_ENABLED=false
+unset SKILLMATCH_LLM_API_KEY
+bash scripts/test-launchers.sh
+
+workspace="$(mktemp -d)"
+trap 'rm -rf -- "$workspace"' EXIT
+cp -R src scripts .mvn pom.xml .gitattributes .env.example mvnw mvnw.cmd run.sh run.bat "$workspace/"
+mkdir -p "$workspace/db" "$workspace/docs/pipeline"
+cp db/schema.sql db/seed.sql "$workspace/db/"
+cd "$workspace"
+bash scripts/sync-sql.sh
+for path in db/init/{01-schema,02-seed}.sql src/main/resources/sql/{schema,seed}.sql; do
+  cmp "$path" "$root/$path" || { echo "SQL 镜像已过期：请执行 bash scripts/sync-sql.sh。" >&2; exit 1; }
+done
+if [[ -n "${SM_MVN:-}" ]]; then
+  "$SM_MVN" -B -ntp clean verify
+else
+  sh ./mvnw -B -ntp clean verify
+fi
+jars=(target/*-shaded.jar)
+[[ "${#jars[@]}" == 1 && -f "${jars[0]}" ]]
+jar tf "${jars[0]}" | tr -d '\r' > entries.txt
+for entry in META-INF/MANIFEST.MF com/dgut/skillmatch/Launcher.class META-INF/services/java.sql.Driver sql/schema.sql css/app.css; do
+  grep -Fxq "$entry" entries.txt || { echo "缺少打包项：$entry" >&2; exit 1; }
+done
+if grep -Eq '(^|/)\.env($|\.)' entries.txt; then echo "制品中包含环境配置，停止。" >&2; exit 1; fi
+mkdir -p "$root/target/release"
+cp "${jars[0]}" "$root/target/release/"
+cp docs/pipeline/eval-report*.md "$root/target/release/"
+if command -v sha256sum >/dev/null; then
+  (cd "$root/target/release" && sha256sum "$(basename "${jars[0]}")" > SHA256SUMS)
+fi
+echo "验证完成，当前操作系统的制品和评估结果位于 target/release/。"

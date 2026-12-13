@@ -1,6 +1,5 @@
 package com.dgut.skillmatch.database;
 
-import com.dgut.skillmatch.exception.BusinessException;
 import com.dgut.skillmatch.exception.DataAccessException;
 
 import java.sql.Connection;
@@ -32,34 +31,30 @@ public final class TransactionManager {
 
     public <T> T inTransaction(TransactionCallback<T> callback) {
         try (Connection conn = connectionManager.getConnection()) {
-            boolean oldAutoCommit = conn.getAutoCommit();
-            conn.setAutoCommit(false);
-            try {
-                T result = callback.doInTransaction(conn);
-                conn.commit();
-                return result;
-            } catch (BusinessException e) {
-                rollbackQuietly(conn);
-                throw e;
-            } catch (SQLException e) {
-                rollbackQuietly(conn);
-                throw new DataAccessException("系统繁忙,请稍后重试", e);
-            } catch (RuntimeException e) {
-                rollbackQuietly(conn);
-                throw e;
-            } finally {
-                conn.setAutoCommit(oldAutoCommit);
-            }
+            return onConnection(conn, callback);
         } catch (SQLException e) {
             throw new DataAccessException("系统繁忙,请稍后重试", e);
         }
     }
 
-    private void rollbackQuietly(Connection conn) {
-        try {
-            conn.rollback();
-        } catch (SQLException ignored) {
-            // 回滚失败不掩盖原始异常
+    /** 复用启动锁所在连接;只接收本层新借出的自动提交连接。 */
+    static <T> T onConnection(Connection conn, TransactionCallback<T> callback) throws SQLException {
+        if (!conn.getAutoCommit()) {
+            throw new IllegalStateException("不能接管已打开的事务");
         }
+        conn.setAutoCommit(false);
+        try {
+            T result = callback.doInTransaction(conn);
+            conn.commit();
+            return result;
+        } catch (SQLException | RuntimeException | Error failure) {
+            try {
+                conn.rollback();
+            } catch (SQLException rollbackError) {
+                failure.addSuppressed(rollbackError);
+            }
+            throw failure;
+        }
+        // 由 Hikari 归还短连接时还原状态。回滚失败时 setAutoCommit(true) 会意外提交未完成的写入。
     }
 }

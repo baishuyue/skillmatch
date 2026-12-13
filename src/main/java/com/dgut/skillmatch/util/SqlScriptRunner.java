@@ -21,12 +21,17 @@ public final class SqlScriptRunner {
 
     /** 从 classpath 读取脚本并执行。 */
     public static void runResource(Connection conn, String resourcePath) throws SQLException {
+        execute(conn, readStatements(resourcePath));
+    }
+
+    /** 加载已分句的内置 SQL,允许调用方在执行 DDL 前完成校验。 */
+    public static List<String> readStatements(String resourcePath) throws SQLException {
         try (InputStream in = SqlScriptRunner.class.getResourceAsStream(resourcePath)) {
             if (in == null) {
                 throw new IOException("找不到内置脚本: " + resourcePath);
             }
             String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            run(conn, sql);
+            return split(sql);
         } catch (IOException e) {
             throw new SQLException("读取内置脚本失败: " + resourcePath, e);
         }
@@ -34,7 +39,11 @@ public final class SqlScriptRunner {
 
     /** 切分并执行脚本(每条独立执行,不启用 multi-queries)。 */
     public static void run(Connection conn, String script) throws SQLException {
-        for (String stmt : split(script)) {
+        execute(conn, split(script));
+    }
+
+    private static void execute(Connection conn, List<String> statements) throws SQLException {
+        for (String stmt : statements) {
             try (Statement st = conn.createStatement()) {
                 st.execute(stmt);
             }

@@ -16,7 +16,14 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import com.dgut.skillmatch.ui.component.AdaptiveGrid;
+import com.dgut.skillmatch.ui.component.DepartureArt;
+import com.dgut.skillmatch.ui.component.RouteIcon;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
@@ -26,7 +33,7 @@ import java.util.List;
 public class HomePage extends Page {
     private final Label welcomeTitle = new Label();
     private final Label subtitle =
-            new Label("欢迎回来:完善画像 → 生成推荐 → 按路径学习。");
+            new Label("从技能画像到岗位推荐，发现适合你的下一站。");
     private final Label runBanner = new Label();
     private final TableView<Ranked> latestTable = new TableView<>();
     private final Label emptyRunLabel =
@@ -50,17 +57,31 @@ public class HomePage extends Page {
 
     @Override
     protected void build() {
-        welcomeTitle.getStyleClass().add("h1");
-        subtitle.getStyleClass().add("muted");
-        getChildren().add(new Card(welcomeTitle, subtitle));
-
-        HBox quickLinks = new HBox(14);
-        quickLinks.getChildren().addAll(
-                shortcut("完善画像", "基本信息 / 技能 / 项目 / 证书", nav::profile),
-                shortcut("岗位库", "浏览并收藏感兴趣的岗位", nav::jobs),
-                shortcut("智能推荐", "基于画像生成 Top-N 匹配", nav::recommendation),
-                shortcut("学习路径", "针对差距岗位生成学习计划", nav::learningPath));
-        getChildren().add(quickLinks);
+        welcomeTitle.setText("你好，" + displayName() + "！");
+        welcomeTitle.getStyleClass().add("flight-title");
+        welcomeTitle.setWrapText(true);
+        subtitle.getStyleClass().add("flight-caption");
+        subtitle.setWrapText(true);
+        Button explore = new Button("探索岗位   →");
+        explore.getStyleClass().add("flight-action");
+        explore.setOnAction(event -> nav.jobs());
+        VBox overlay = new VBox(welcomeTitle, subtitle, explore);
+        overlay.getStyleClass().add("flight-overlay");
+        StackPane cover = DepartureArt.horizon();
+        cover.getChildren().add(overlay);
+        cover.getStyleClass().add("flight-hero");
+        Rectangle clip = new Rectangle();
+        clip.widthProperty().bind(cover.widthProperty());
+        clip.heightProperty().bind(cover.heightProperty());
+        clip.setArcWidth(32);
+        clip.setArcHeight(32);
+        cover.setClip(clip);
+        getChildren().add(cover);
+        getChildren().add(new AdaptiveGrid(185,
+                shortcut("profile", "完善画像", "更新技能与项目经历", nav::profile),
+                shortcut("jobs", "岗位库", "浏览、收藏心仪岗位", nav::jobs),
+                shortcut("recommendation", "智能推荐", "看看我与岗位有多匹配", nav::recommendation),
+                shortcut("path", "学习路径", "按技能差距规划学习", nav::learningPath)));
 
         alertTitle.getStyleClass().add("card-title");
         alertCard = new Card(alertTitle, alertLines);
@@ -68,6 +89,9 @@ public class HomePage extends Page {
         alertCard.setVisible(false);
         alertCard.setManaged(false);
         getChildren().add(alertCard);
+        if (sessions.role() == Role.STUDENT) {
+            getChildren().add(new ApplicationReminderCard(ctx, sessions));
+        }
 
         TableColumn<Ranked, Integer> rankCol =
                 Tables.centered(Tables.column("排名", 60, Ranked::rank));
@@ -82,6 +106,7 @@ public class HomePage extends Page {
                 Tables.badgeColumn("匹配等级", 110, r -> r.detail().matchLevel());
         latestTable.getColumns().addAll(rankCol, titleCol, companyCol, scoreCol, levelCol);
         Tables.setup(latestTable, "暂无推荐结果");
+        latestTable.setPrefHeight(268);
         latestTable.setOnMouseClicked(event -> {
             if (event.getClickCount() == 2) {
                 Ranked selected = latestTable.getSelectionModel().getSelectedItem();
@@ -92,6 +117,8 @@ public class HomePage extends Page {
         });
 
         runBanner.getStyleClass().add("muted");
+        latestTable.setVisible(false);
+        latestTable.setManaged(false);
         emptyRunLabel.getStyleClass().add("muted");
         Card latestCard = new Card("最近一次推荐", runBanner, latestTable, emptyRunLabel);
 
@@ -123,7 +150,6 @@ public class HomePage extends Page {
     }
 
     private void fill(Loaded loaded) {
-        welcomeTitle.setText("你好," + displayName() + "!");
         fillAlerts(loaded.alerts());
 
         GenerationResult latest = loaded.latest();
@@ -224,17 +250,21 @@ public class HomePage extends Page {
         return session.realName();
     }
 
-    private Card shortcut(String title, String desc, Runnable action) {
-        Label titleLabel = new Label(title);
-        titleLabel.getStyleClass().add("card-title");
-        Label descLabel = new Label(desc);
-        descLabel.getStyleClass().add("muted");
-        descLabel.setWrapText(true);
-        Card card = new Card(titleLabel, descLabel);
-        card.getStyleClass().add("kpi-card");
-        card.setCursor(Cursor.HAND);
-        card.setOnMouseClicked(event -> action.run());
-        return card;
+    private Button shortcut(String route, String title, String desc, Runnable action) {
+        Label heading = new Label(title);
+        heading.getStyleClass().add("card-title");
+        Label caption = new Label(desc);
+        caption.getStyleClass().add("shortcut-sub");
+        StackPane icon = new StackPane(new RouteIcon(route));
+        icon.getStyleClass().addAll("shortcut-icon", "shortcut-" + route);
+        HBox top = new HBox(10, icon, heading);
+        top.setAlignment(Pos.CENTER_LEFT);
+        Button shortcut = new Button();
+        shortcut.setGraphic(new VBox(8, top, caption));
+        shortcut.setAccessibleText(title + "：" + desc);
+        shortcut.getStyleClass().add("shortcut-card");
+        shortcut.setOnAction(e -> action.run());
+        return shortcut;
     }
 
     private record Loaded(GenerationResult latest, PathView path,

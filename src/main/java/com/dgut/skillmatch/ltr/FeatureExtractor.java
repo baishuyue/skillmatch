@@ -58,6 +58,11 @@ public final class FeatureExtractor {
         this.now = now == null ? LocalDateTime.now() : now;
     }
 
+    /** 反事实仅替换重算后的图谱亲和度，冻结时间、热度和图谱快照。 */
+    public FeatureExtractor withAffinity(Map<Long, Double> updated) {
+        return new FeatureExtractor(updated, graph, popularity, now);
+    }
+
     /** 提取单岗位特征向量(顺序与 {@link FeatureSchema#NAMES} 一致)。 */
     public FeatureVector extract(StudentProfile profile, JobRequirement requirement) {
         MatchEngine.Components c = MatchEngine.components(profile, requirement);

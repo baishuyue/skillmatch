@@ -1,6 +1,7 @@
 package com.dgut.skillmatch.database;
 
 import com.dgut.skillmatch.config.DbConfig;
+import com.dgut.skillmatch.util.JdbcTimes;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
@@ -24,6 +25,11 @@ public final class ConnectionManager implements AutoCloseable {
         hikari.setMinimumIdle(Math.min(2, Math.max(1, config.poolMaxSize())));
         hikari.setPoolName("skillmatch-pool");
         hikari.setConnectionTimeout(5_000);
+        // DATETIME 不带时区,业务日界固定为 UTC+8。serverTimezone=... 本身不会改变
+        // MySQL 会话 NOW()/CURDATE();使用数值偏移也不依赖服务器加载时区名称表。
+        hikari.setConnectionInitSql("SET SESSION time_zone = '" + JdbcTimes.BUSINESS_OFFSET + "'");
+        // 同步兼容旧调用方以 java.sql.Timestamp 表示墙上刻度,不转换为另一个时区的瞬时值。
+        hikari.addDataSourceProperty("preserveInstants", "false");
         hikari.addDataSourceProperty("cachePrepStmts", "true");
         hikari.addDataSourceProperty("prepStmtCacheSize", "250");
         hikari.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");

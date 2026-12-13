@@ -195,7 +195,7 @@ class GraphGoldenTest {
     // ------------------------------------------------------------ G-01..G-04 四名演示学生金标
 
     @Test
-    @DisplayName("G-01 张三 v3.0:Top-1 仍 J01、实测金标 89.1 HIGH、置信 1.000(v2.0 同式)")
+    @DisplayName("G-01 张三 v3.0:Top-1 仍 J01、词典识别后金标 89.0 HIGH、置信 1.000(v2.0 同式)")
     void g01ZhangsanTop1J01High() {
         StudentProfile profile = loadProfile(demo("student01").studentId());
         MatchResult top = rank(profile).get(0);
@@ -209,10 +209,17 @@ class GraphGoldenTest {
                 + " | exact=" + b.exactCoverage() + " required=" + b.requiredCoverage()
                 + " graph=" + b.graphCoverage() + " graphConf=" + b.graphConfidence());
         assertEquals(J01, top.jobId(), "Top-1 仍 J01(三版本 Top-1 不变口径)");
-        assertEquals(89.1, top.totalScore().doubleValue(), 1e-9,
-                "实测金标 89.1(v2.0 为 91.3):r/max(r) 归一使已掌握技能亲和度也 &lt;1,"
-                        + "图谱覆盖低于精确覆盖 → 0.7×精确+0.3×图谱 混合后略降;"
-                        + "设计文档带宽 ≥90 未达,偏差记入 docs/pipeline/p9-algorithm.md,不擅改公式");
+        assertEquals(89.0, top.totalScore().doubleValue(), 1e-9,
+                "完整识别项目 Spring Boot 后，PPR 重新归一，图谱覆盖约 0.736657，技能分 37.6");
+        assertEquals(0.736656927381857, b.graphCoverage(), 1e-9);
+        assertEquals(37.6, top.skillScore().doubleValue(), 1e-9);
+        // 对照：旧版将 Spring Boot 拆成两个不在图谱中的词，复现原 P9 成绩单。
+        List<Project> split = profile.projects().stream().map(p -> new Project(
+                p.id(), p.studentId(), p.name(), p.role(), p.techStack().replace("Spring Boot", "Spring,Boot"),
+                p.description(), p.startDate(), p.endDate(), p.url())).toList();
+        StudentProfile control = new StudentProfile(profile.student(), profile.major(), profile.skills(),
+                split, profile.experiences(), profile.certificates(), profile.preference());
+        assertEquals(89.1, engine.totalScoreOf(control, requirements.get(J01)), 1e-9);
         assertEquals(MatchLevel.HIGH, top.matchLevel(), "HIGH(≥ 85)");
         assertEquals(1.000, top.confidence().doubleValue(), 1e-9,
                 "置信 1.000(与 v2.0 金标逐位一致,公式同式)");

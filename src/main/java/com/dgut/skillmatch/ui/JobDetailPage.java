@@ -50,6 +50,7 @@ import java.util.Optional;
  */
 public class JobDetailPage extends Page {
     private final long jobId;
+    private final Button trackButton = new Button("记录求职进度");
 
     // ------------------------------------------------------------ 岗位信息页签
     private final Label backButton = new Label("← 返回岗位库");
@@ -161,6 +162,12 @@ public class JobDetailPage extends Page {
         interestCard = new Card("收藏与求职意向", interestBox, privacyHint);
         Card header = new Card(titleLabel, companyLine, tagLine, salaryLine,
                 eduLine, yearLine);
+        if (sessions.role() == Role.STUDENT) {
+            trackButton.setDisable(true);
+            trackButton.getStyleClass().add("btn-primary");
+            trackButton.setId("application-start");
+            header.getChildren().add(trackButton);
+        }
         Card descCard = new Card("岗位描述", descLabel);
         Card respCard = new Card("工作职责", respLabel);
         Card skillCard = new Card("技能要求", skillTable);
@@ -273,6 +280,8 @@ public class JobDetailPage extends Page {
         interestCard.setVisible(student);
         interestCard.setManaged(student);
         if (student) {
+            trackButton.setOnAction(event -> nav.applicationTracker(job));
+            trackButton.setDisable(false);
             InterestState state = loaded.state();
             boolean favorited = state != null && state.favorited();
             boolean intended = state != null && state.intended();
@@ -307,7 +316,7 @@ public class JobDetailPage extends Page {
         long id = jobId;
         if (intended) {
             boolean confirmed = UI.confirm("撤回求职意向",
-                    "撤回后企业端将不再看到你的申请,确定撤回吗?");
+                    "确定撤回校内求职意向吗？不会影响你在其他渠道的实际投递。");
             if (confirmed) {
                 UI.db(() -> {
                     ctx.interestService().withdrawIntention(session, id);
@@ -332,13 +341,16 @@ public class JobDetailPage extends Page {
         TextArea noteArea = new TextArea();
         noteArea.setWrapText(true);
         noteArea.setPrefRowCount(4);
-        noteArea.setPromptText("想对企业说的话(选填,200 字内);"
+        noteArea.setPromptText("意向备注（选填，200 字内）；"
                 + "不要填写手机号、邮箱等联系方式");
         Label noteLabel = new Label("备注");
         noteLabel.getStyleClass().add("form-label");
+        Label notice = new Label("仅登记校内求职意向，不会向用人单位投递简历。");
+        notice.setWrapText(true);
+        notice.getStyleClass().add("muted");
         VBox box = new VBox(8);
         box.setPadding(new javafx.geometry.Insets(16, 16, 8, 16));
-        box.getChildren().addAll(noteLabel, noteArea);
+        box.getChildren().addAll(notice, noteLabel, noteArea);
         pane.setContent(box);
 
         Optional<ButtonType> result = dialog.showAndWait();
@@ -351,7 +363,7 @@ public class JobDetailPage extends Page {
             ctx.interestService().submitIntention(session, id, note);
             return true;
         }, ok -> {
-            UI.info("已提交", "求职意向已提交。");
+            UI.info("已提交", "校内意向已登记。实际投递后可在“求职进度”中记录后续安排。");
             refresh();
         }, e -> UI.error("提交失败", e));
     }

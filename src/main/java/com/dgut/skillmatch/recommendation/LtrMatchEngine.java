@@ -62,6 +62,23 @@ public final class LtrMatchEngine {
         return 100.0 * model.probability(model.score(extractor.extract(profile, requirement)));
     }
 
+    /**
+     * 反事实需要重算技能图信号：原画像的 extractor 只适用于本次运行的基础分。
+     * 图谱关闭时维持原有空亲和度；不重新读取数据、不改变候选集。
+     */
+    public List<CounterfactualAnalyzer.Item> counterfactuals(StudentProfile profile,
+                                                             JobRequirement requirement,
+                                                             GraphMatchEngine graph,
+                                                             int limit) {
+        return CounterfactualAnalyzer.analyze(profile, requirement, changed -> {
+            if (changed == profile || graph == null) {
+                return totalScoreOf(changed, requirement);
+            }
+            FeatureExtractor refreshed = extractor.withAffinity(graph.affinity(changed));
+            return 100.0 * model.probability(model.score(refreshed.extract(changed, requirement)));
+        }, limit);
+    }
+
     /** 原始分与校准概率(enhance.ltr 用)。 */
     public Score scoreOf(StudentProfile profile, JobRequirement requirement) {
         FeatureVector x = extractor.extract(profile, requirement);

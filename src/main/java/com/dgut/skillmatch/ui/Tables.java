@@ -7,6 +7,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
 
 import java.util.function.Function;
 
@@ -22,28 +23,58 @@ public final class Tables {
         column.setCellValueFactory(data ->
                 new SimpleObjectProperty<>(getter.apply(data.getValue())));
         column.setReorderable(false);
+        textCells(column, Pos.CENTER_LEFT);
         return column;
     }
 
     /** 列内容居中(徽标/短文本列)。 */
     public static <S, T> TableColumn<S, T> centered(TableColumn<S, T> column) {
+        textCells(column, Pos.CENTER);
+        return column;
+    }
+
+    private static <S, T> void textCells(TableColumn<S, T> column, Pos position) {
         column.setCellFactory(cell -> new TableCell<>() {
+            private final Tooltip detail = new Tooltip();
+            {
+                detail.setMaxWidth(500);
+                detail.setWrapText(true);
+                setAlignment(position);
+            }
+
             @Override
             protected void updateItem(T item, boolean empty) {
                 super.updateItem(item, empty);
-                setAlignment(Pos.CENTER);
-                setText(empty || item == null ? "" : String.valueOf(item));
+                String value = empty || item == null ? "" : String.valueOf(item);
+                setText(value);
+                detail.setText(value);
+                setTooltip(value.isBlank() ? null : detail);
             }
         });
-        return column;
     }
 
     /** 统一表格外观:9.1 卡片化表格 + 斑马纹(css) + 空数据提示。 */
     public static <S> void setup(TableView<S> table, String emptyText) {
         table.getStyleClass().add("table");
         table.setPlaceholder(new Label(emptyText));
-        table.setColumnResizePolicy(
-                TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        // 窄窗口里不强制均分：保留可读列宽，并使用 TableView 自身的横向滚动条。
+        for (TableColumn<S, ?> column : table.getColumns()) {
+            String text = column.getText();
+            double labelWidth = text == null ? 48 : text.codePoints()
+                    .map(c -> c > 127 ? 15 : 9).sum() + 25;
+            double usefulWidth = Math.min(160, .85 * column.getPrefWidth());
+            column.setMinWidth(Math.max(column.getMinWidth(), Math.max(labelWidth, usefulWidth)));
+        }
+        table.widthProperty().addListener((obs, old, width) -> fitColumns(table));
+        fitColumns(table);
+    }
+
+    private static <S> void fitColumns(TableView<S> table) {
+        double minTotal = table.getColumns().stream().filter(TableColumn::isVisible)
+                .mapToDouble(TableColumn::getMinWidth).sum();
+        table.setColumnResizePolicy(table.getWidth() < minTotal + 24
+                ? TableView.UNCONSTRAINED_RESIZE_POLICY
+                : TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
     }
 
     /** 匹配等级徽标列(彩色小徽标,匹配 9.1 match-badge 样式)。 */

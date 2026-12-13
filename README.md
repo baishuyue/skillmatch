@@ -3,6 +3,13 @@
 《Java 程序设计》期末作业 —— 学生能力画像与人岗智能匹配平台。
 技术栈:Java 21 + JavaFX 21(UI)+ MySQL 8.4(JDBC + HikariCP 连接池)+ Maven(便携版 3.9.9,Wrapper 备用)。
 
+## 内测分支：启动体验、求职进度与匹配改进
+
+- 原创动画风格登录页、带真实连接状态的 3D 纸飞机启动页，以及可滚动的工作区。低兼容环境使用简化动效，不为播放开场而延迟进入。
+- 学生从岗位详情记录投递、面试、录用与跟进日期。这是[个人求职进度台账](docs/application-tracker.md)，不会向企业发送简历。
+- [匹配改进与验收](docs/matching-evidence.md)说明复合技能、技能别名和可解释建议的修正。v3 仍是默认版本，因为 v4 没有通过既定排序门槛。
+- 从 [发布检查单](docs/release-readiness.md)选择本机试用或托管测试库，完成配置后在 Windows 用 `run.bat` 启动。当前架构仍是 JavaFX 桌面客户端直连 MySQL，仅用于隔离内测，不面向公网发布。
+
 ## 文档索引与当前状态
 
 | 文档 | 说明 |
@@ -51,11 +58,15 @@
 
 测试:P8-D 三件套共 98 例(开发 62 + QA 补测 36),当时全量 371 例全绿;P9 收尾全量为 484 例全绿。实现口径与偏差登记见 `docs/implementation-notes.md` §4.7 / GAP-19..23。
 
+## 上线前检查
+
+这是 JavaFX 桌面客户端。演示模式会创建虚构数据和公开演示账号，不能接入真实招聘数据。受管模式只检查数据库结构，不会自动建表或创建演示账号。两种模式的准备方法、验证脚本、升级与回退步骤见 [发布检查单](docs/release-readiness.md)。
+
 ## 环境要求(不安装系统软件)
 
 | 组件 | 要求 | 说明 |
 | --- | --- | --- |
-| JDK | 21(Adoptium 便携版即可) | 优先 `tools/jdk-21`(项目外目录);缺失时 run.sh 依次回退 `JAVA_HOME`、系统 PATH 的 `java`(非 21 打印警告但不阻断) |
+| JDK | 21(Adoptium 便携版即可) | 优先 `tools/jdk-21`(项目外目录);缺失时 run.sh 依次回退 `JAVA_HOME`、系统 PATH 的 `javac`(跳过旧版与不完整的 JDK) |
 | Maven | 便携版 3.9.9(`tools/maven`,项目外目录,run 脚本自动引用) | 无需系统安装 Maven;本地仓库用用户默认 `~/.m2`(本机已预热,走 aliyun 镜像);无 `tools/` 目录时 run 脚本自动回退 `sh ./mvnw`(Maven Wrapper,不要求执行位) |
 | MySQL | 本机已有的 MySQL 8.x 二进制(不装新) | 用 `scripts/setup-db.sh` 起独立实例,只监听 `127.0.0.1:3307`,不碰系统服务(如 MySQL80)与其 3306 端口、不碰它们的数据 |
 | 网络 | 首次构建需要访问 Maven Central | 之后可离线 |
@@ -67,7 +78,7 @@
 cp .env.example .env
 
 # 2) 启动本地独立 MySQL 实例(首次自动建数据目录+建库+建账号,实例保持运行)
-scripts/setup-db.sh init        # 幂等;Windows Git Bash 执行
+bash scripts/setup-db.sh init    # 首次在 Windows Git Bash 执行;已有实例用 start
 
 # 3) 启动应用(首次启动时应用内 SchemaInitializer/DataSeeder 自动建表与种子数据)
 bash run.sh                      # JDK/Maven 自动按回退链查找;帮助:bash run.sh --help
@@ -76,10 +87,10 @@ bash run.sh                      # JDK/Maven 自动按回退链查找;帮助:bas
 # 4) 用演示账号登录(见下表)
 
 # 5) 用完停止数据库
-scripts/setup-db.sh stop         # 下次用 scripts/setup-db.sh start 再启动
+bash scripts/setup-db.sh stop    # 下次用 bash scripts/setup-db.sh start 再启动
 ```
 
-数据库实际数据目录:项目路径为纯 ASCII 时在 `../tools/mysql-data/`;项目路径含中文(如本仓库所在目录含“测试”二字)时自动放在用户主目录 `~/skillmatch-mysql-data/`(MySQL 在 Windows 按 ANSI 代码页解析路径,中文项目路径会截断导致实例无法启动,故移到纯 ASCII 路径)。清理时删除对应目录即可。
+数据库实际数据目录:项目路径为纯 ASCII 时在 `../tools/mysql-data/`;项目路径含中文(如本仓库所在目录含“测试”二字)时自动放在用户主目录 `~/skillmatch-mysql-data/`(MySQL 在 Windows 按 ANSI 代码页解析路径,中文项目路径会截断导致实例无法启动,故移到纯 ASCII 路径)。升级前先用旧版停止该实例并备份整个数据目录，不要直接删除。
 
 ### 演示账号(DataSeeder 生成,口令仅用于本机种子数据)
 
@@ -92,12 +103,13 @@ scripts/setup-db.sh stop         # 下次用 scripts/setup-db.sh start 再启动
 ## 运行测试
 
 ```bash
-mvn test   # 系统 Maven 或 ../tools/maven/bin/mvn;Wrapper 备用:./mvnw test
+sh ./mvnw test                    # 也可使用系统 Maven 3.9+
+bash scripts/check-release.sh     # 独立测试实例：脚本回归、SQL 同步、clean verify 和制品检查
 ```
 
 - 单元测试无需数据库;集成测试连 `127.0.0.1:3307` 的 `skillmatch_test` 测试库(由测试夹具 DbFixture 自建并守卫;`db/init/03-test-db.sql` 仅供手工初始化备用);
 - 集成测试 fail-not-skip:测试库不可达时测试直接失败(不静默跳过、不标记 skipped);
-- 3307 实例在跑时(`scripts/setup-db.sh status` 可查)集成测试全量执行。
+- 3307 实例在跑时(`bash scripts/setup-db.sh status` 可查)集成测试全量执行。
 
 ## 打包与离线运行(fat jar,P8-B)
 
@@ -106,8 +118,11 @@ mvn test   # 系统 Maven 或 ../tools/maven/bin/mvn;Wrapper 备用:./mvnw test
 mvn -B package -DskipTests
 
 # fat jar(Main-Class=com.dgut.skillmatch.Launcher):免 Maven 构建,仅需本机 java 命令即可直接运行
-set -a; . ./.env; set +a        # 先加载 .env(口令走环境变量,不打进 jar)
-java -jar target/skillmatch-1.0.0-shaded.jar
+(
+  source scripts/load-env.sh && sm_load_env .env && sm_check_passwords || exit 1
+  unset SKILLMATCH_DB_ROOT_PASSWORD
+  java -jar target/skillmatch-1.0.0-shaded.jar
+)
 ```
 
 - fat jar 为 JavaFX 21 非模块化 shade(JavaFX 不能 shade 成模块化 jar):`Launcher` 不继承 `Application`,由 `Application.launch` 拉起主类,`META-INF/services` 按 `ServicesResourceTransformer` 合并;
@@ -117,8 +132,8 @@ java -jar target/skillmatch-1.0.0-shaded.jar
 ## Docker Compose 数据库(可选,P8-B)
 
 ```bash
-docker compose up -d      # 首次启动自动执行 db/init/ 下 01/02/03 初始化脚本
-docker compose down      # 停容器(数据保留在 ./.docker/mysql;加 -v 连数据一起删)
+docker compose up -d --wait   # 首次启动自动执行 db/init/ 下 01/02/03 初始化脚本
+docker compose down      # 停容器(数据保留在 ./.docker/mysql；这是宿主机目录，-v 也不会删除)
 ```
 
 - `docker-compose.yml`:mysql:8.4 容器(容器名 `skillmatch-mysql`),端口只绑 `127.0.0.1:3307`,口令全部读 `.env` 的 `SKILLMATCH_DB_*` 变量(compose 自动加载同目录 `.env`,文件内无明文口令);
@@ -149,7 +164,7 @@ skillmatch/
 ## 配置说明
 
 - `src/main/resources/app.properties` 只放非敏感配置;数据库口令、LLM Key 只从环境变量读取(`${ENV:默认值}` 展开由 `AppConfig` 实现);
-- `.env` 由 run 脚本在当前进程读取(`set -a; . ./.env; set +a` / `run.bat` 的 for 循环),不写 shell 配置文件、不进命令行参数;
+- `.env` 由 run 脚本在当前进程读取(Bash 使用 `scripts/load-env.sh` 逐行读取，Windows 用 `run.bat`),不写 shell 配置文件、不进命令行参数;
 - LLM 默认关闭(`SKILLMATCH_LLM_ENABLED=false`),AI 助手自动使用本地降级建议;开启需自行配置 OpenAI 兼容接口的 Key,Key 只放 `.env`。
 
 ## 常见问题
@@ -158,7 +173,7 @@ skillmatch/
 - **首次构建慢**:Maven 第一次下载依赖到用户主目录 `~/.m2/repository`(约几十 MB),之后离线可用(本机已预热则直接离线);
 - **中文路径报错**:MySQL 数据目录已自动放主目录,若仍异常参考上文"数据目录"说明;
 - **克隆/解压后启动**:仓库内脚本文件模式为 100644(无执行位),用 `bash run.sh` 启动(JDK/Maven 按上文回退链自动查找,`mvnw` 由 run.sh 以 `sh ./mvnw` 调用,同样不要求执行位);`run.bat` 不受影响。
-- **忘记 root 口令**:删除数据目录后 `scripts/setup-db.sh init` 重建(数据目录内只有本项目数据)。
+- **忘记 root 口令**:请先确认实例、检查受控配置与备份，再走管理员恢复流程，不要删除数据目录。
 
 ## 安全与合规说明
 

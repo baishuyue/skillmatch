@@ -1,43 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 主布局(E.21):顶栏(品牌/页标题/模式横幅/用户)+ 左侧角色导航(代码构建)+ 内容区。 -->
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.SVGPath?>
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
-            styleClass="main"
+            styleClass="main" minWidth="0" minHeight="0"
             fx:controller="com.dgut.skillmatch.ui.MainLayoutController">
     <top>
-        <HBox styleClass="top-bar" spacing="12">
-            <padding>
-                <Insets top="10" right="20" bottom="10" left="20"/>
-            </padding>
-            <Label text="SkillMatch" styleClass="brand"/>
-            <Label fx:id="pageTitle" text="首页" styleClass="page-title">
-                <HBox.margin>
-                    <Insets left="10" top="3"/>
-                </HBox.margin>
+        <HBox styleClass="top-bar" spacing="12" minWidth="0">
+            <Label text="SkillMatch" styleClass="brand" minWidth="-Infinity">
+                <graphic><SVGPath content="M1 13 L33 2 L21 27 L13 18 L26 8 L10 16 Z M13 20 L17 24 L12 28 Z" fill="#255cda"/></graphic>
             </Label>
+            <Separator orientation="VERTICAL" maxHeight="24"/>
+            <Label fx:id="pageTitle" text="首页" styleClass="page-title" minWidth="-Infinity"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Label fx:id="modeBanner" styleClass="mode-banner" visible="false"
-                   managed="false"/>
+                   managed="false" wrapText="true" minWidth="72"/>
             <Button fx:id="exitStudentButton" text="退出学生数据" styleClass="btn-ghost"
-                    visible="false" managed="false" onAction="#exitStudent"/>
-            <Label fx:id="userLabel" styleClass="user-chip">
-                <HBox.margin>
-                    <Insets top="3" right="8"/>
-                </HBox.margin>
-            </Label>
-            <Button text="退出登录" styleClass="btn-ghost" onAction="#logout"/>
+                    visible="false" managed="false" minWidth="-Infinity" onAction="#exitStudent"/>
+            <Label fx:id="userLabel" styleClass="user-chip" minWidth="40" maxWidth="160"/>
+            <Button text="退出登录" styleClass="btn-ghost" minWidth="-Infinity" onAction="#logout"/>
         </HBox>
     </top>
     <left>
-        <VBox fx:id="navBox" styleClass="nav" spacing="4">
-            <padding>
-                <Insets top="14" right="10" bottom="14" left="10"/>
-            </padding>
-        </VBox>
+        <ScrollPane fx:id="navScroll" styleClass="nav-scroll" fitToWidth="true"
+                    focusTraversable="false" minHeight="0" prefWidth="200" minWidth="200">
+            <VBox fx:id="navBox" styleClass="nav" spacing="3"/>
+        </ScrollPane>
     </left>
     <center>
-        <StackPane fx:id="contentPane" styleClass="content"/>
+        <StackPane fx:id="contentPane" styleClass="content" minWidth="0" minHeight="0"/>
     </center>
 </BorderPane>

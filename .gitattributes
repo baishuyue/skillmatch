@@ -8,6 +8,7 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.sh text eol=lf
+*.sql text eol=lf
 mvnw text eol=lf
 *.png binary
 *.jpg binary

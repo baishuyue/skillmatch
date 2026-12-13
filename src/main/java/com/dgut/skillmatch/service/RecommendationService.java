@@ -17,7 +17,6 @@ import com.dgut.skillmatch.model.Experience;
 import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobMajor;
 import com.dgut.skillmatch.model.JobSkill;
-import com.dgut.skillmatch.model.JobStatus;
 import com.dgut.skillmatch.model.LearningResource;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchResult;
@@ -54,6 +53,7 @@ import com.dgut.skillmatch.repository.ProjectDao;
 import com.dgut.skillmatch.repository.RecommendationRunDao;
 import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
+import com.dgut.skillmatch.util.JdbcTimes;
 import com.dgut.skillmatch.util.JsonUtils;
 
 import java.sql.Connection;
@@ -140,7 +140,7 @@ public class RecommendationService {
 
         StudentProfile profile = loadProfile(studentId);
         requireNonEmptyProfile(profile);
-        List<Job> candidates = publishedJobs();
+        List<Job> candidates = jobDao.listPublishedForMatching();
         if (candidates.isEmpty()) {
             throw new BusinessException("BIZ-006", "暂无可推荐岗位");
         }
@@ -337,16 +337,17 @@ public class RecommendationService {
         GraphMatchEngine engine = new GraphMatchEngine(graph, config.pprDamping(),
                 config.pprMaxIterations(), config.pprTolerance(), config.graphWeight(),
                 resourceBySkill, hoursBySkill);
+        GraphMatchEngine.Prepared prepared = engine.prepare(profile);
         List<MatchResult> all = new ArrayList<>(requirements.size());
         for (JobRequirement requirement : requirements.values()) {
-            all.add(engine.compute(0, studentId, profile, requirement));
+            all.add(prepared.compute(0, studentId, requirement));
         }
         all.sort(MatchComparator.byScore(publishedAt));
         int topN = Math.min(config.topN(), all.size());
         List<MatchResult> display = new ArrayList<>(topN);
         for (MatchResult r : all.subList(0, topN)) {
             JobRequirement requirement = requirements.get(r.jobId());
-            GraphSkillScorer.SkillBreakdown breakdown = engine.breakdown(profile, requirement);
+            GraphSkillScorer.SkillBreakdown breakdown = prepared.breakdown(requirement);
             Map<String, Object> graphInfo = new LinkedHashMap<>();
             graphInfo.put("coverage", breakdown.graphCoverage());
             graphInfo.put("confidence", breakdown.graphConfidence());
@@ -360,9 +361,8 @@ public class RecommendationService {
                 learningPath.add(item);
             }
             List<Map<String, Object>> counterfactual = new ArrayList<>();
-            for (CounterfactualAnalyzer.Item item : CounterfactualAnalyzer.analyze(
-                    profile, requirement,
-                    p -> engine.totalScoreOf(p, requirement), COUNTERFACTUAL_TOP_N)) {
+            for (CounterfactualAnalyzer.Item item : prepared.counterfactuals(
+                    requirement, COUNTERFACTUAL_TOP_N)) {
                 counterfactual.add(item.toMap());
             }
             Map<String, Object> enhance = new LinkedHashMap<>();
@@ -432,14 +432,15 @@ public class RecommendationService {
     private Computed computeV40(LtrModel model, long studentId, StudentProfile profile,
                                 Map<Long, JobRequirement> requirements,
                                 Map<Long, LocalDateTime> publishedAt) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = JdbcTimes.now();
         SkillGraph graph = null;
+        GraphMatchEngine graphEngine = null;
         Map<Long, Double> affinity = Map.of();
         if (config.graphEnabled()) {
             SkillGraph loaded = GraphLoader.load(tx.connectionManager());
             if (loaded.ready()) {
                 graph = loaded;
-                GraphMatchEngine graphEngine = new GraphMatchEngine(loaded,
+                graphEngine = new GraphMatchEngine(loaded,
                         config.pprDamping(), config.pprMaxIterations(), config.pprTolerance(),
                         config.graphWeight(), Map.of(), Map.of());
                 affinity = graphEngine.affinity(profile);
@@ -467,9 +468,8 @@ public class RecommendationService {
             JobRequirement requirement = requirements.get(r.jobId());
             LtrMatchEngine.Score score = engine.scoreOf(profile, requirement);
             List<Map<String, Object>> counterfactual = new ArrayList<>();
-            for (CounterfactualAnalyzer.Item item : CounterfactualAnalyzer.analyze(
-                    profile, requirement,
-                    p -> engine.totalScoreOf(p, requirement), COUNTERFACTUAL_TOP_N)) {
+            for (CounterfactualAnalyzer.Item item : engine.counterfactuals(
+                    profile, requirement, graphEngine, COUNTERFACTUAL_TOP_N)) {
                 counterfactual.add(item.toMap());
             }
             Map<String, Object> ltr = new LinkedHashMap<>();
@@ -603,18 +603,5 @@ public class RecommendationService {
         List<Certificate> certificates = certificateDao.listByStudent(studentId);
         return new StudentProfile(student, major, skills, projects, experiences,
                 certificates, preference);
-    }
-
-    /** 候选岗位 = 全部 PUBLISHED(推荐只用已发布岗位,8.2)。 */
-    private List<Job> publishedJobs() {
-        List<Long> ids = jobDao.listAllForAdmin().stream()
-                .filter(j -> j.status() == JobStatus.PUBLISHED)
-                .map(j -> j.id())
-                .toList();
-        List<Job> published = new ArrayList<>();
-        for (Long id : ids) {
-            jobDao.findById(id).ifPresent(published::add);
-        }
-        return published;
     }
 }

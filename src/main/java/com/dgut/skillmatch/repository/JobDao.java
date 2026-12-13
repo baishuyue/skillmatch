@@ -14,7 +14,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -51,6 +50,25 @@ public class JobDao {
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? Optional.of(mapJob(rs)) : Optional.<Job>empty();
                 }
+            }
+        });
+    }
+
+    /** 一次读取已发布岗位全量快照，保留原先按 id 降序的候选顺序。 */
+    public List<Job> listPublishedForMatching() {
+        return connectionManager.withConn(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT id, title, category_id, company_name, city, salary_min, salary_max, "
+                            + "education_requirement, graduation_year_min, graduation_year_max, "
+                            + "description, responsibilities, employment_type, work_mode, "
+                            + "status, source, published_at FROM jobs "
+                            + "WHERE status = 'PUBLISHED' ORDER BY id DESC");
+                 ResultSet rs = ps.executeQuery()) {
+                List<Job> jobs = new ArrayList<>();
+                while (rs.next()) {
+                    jobs.add(mapJob(rs));
+                }
+                return jobs;
             }
         });
     }
@@ -105,7 +123,7 @@ public class JobDao {
             ps.setString(13, job.workMode().name());
             ps.setString(14, job.status().name());
             ps.setString(15, job.source());
-            ps.setTimestamp(16, job.publishedAt() == null ? null : Timestamp.valueOf(job.publishedAt()));
+            ps.setObject(16, job.publishedAt());
             ps.executeUpdate();
             try (ResultSet rs = ps.getGeneratedKeys()) {
                 rs.next();
@@ -145,7 +163,7 @@ public class JobDao {
         try (PreparedStatement ps = conn.prepareStatement(
                 "UPDATE jobs SET status = ?, published_at = ? WHERE id = ?")) {
             ps.setString(1, status.name());
-            ps.setTimestamp(2, publishedAt == null ? null : Timestamp.valueOf(publishedAt));
+            ps.setObject(2, publishedAt);
             ps.setLong(3, jobId);
             ps.executeUpdate();
         }

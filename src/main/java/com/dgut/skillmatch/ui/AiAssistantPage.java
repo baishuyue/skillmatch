@@ -11,6 +11,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -50,8 +51,8 @@ public class AiAssistantPage extends Page {
     private final VBox planBlock = new VBox(6);
     private final VBox interviewBlock = new VBox(6);
     private final VBox resumeBlock = new VBox(6);
-    private final HBox strengthsTags = new HBox(8);
-    private final HBox gapsTags = new HBox(8);
+    private final FlowPane strengthsTags = new FlowPane(8, 8);
+    private final FlowPane gapsTags = new FlowPane(8, 8);
     private final VBox planList = new VBox(4);
     private final VBox interviewList = new VBox(4);
     private final VBox resumeList = new VBox(4);
@@ -300,7 +301,7 @@ public class AiAssistantPage extends Page {
         }
     }
 
-    private static void fillTags(HBox box, List<String> items) {
+    private static void fillTags(FlowPane box, List<String> items) {
         box.getChildren().clear();
         if (items == null) {
             return;

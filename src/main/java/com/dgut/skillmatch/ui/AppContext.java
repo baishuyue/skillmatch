@@ -9,6 +9,7 @@ import com.dgut.skillmatch.database.TransactionManager;
 import com.dgut.skillmatch.llm.LlmService;
 import com.dgut.skillmatch.llm.LocalFallbackLlmClient;
 import com.dgut.skillmatch.llm.OpenAiCompatibleLlmClient;
+import com.dgut.skillmatch.repository.ApplicationEventDao;
 import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
@@ -33,6 +34,7 @@ import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
 import com.dgut.skillmatch.repository.UserDao;
 import com.dgut.skillmatch.service.AccessService;
+import com.dgut.skillmatch.service.ApplicationTrackerService;
 import com.dgut.skillmatch.service.AuditQueryService;
 import com.dgut.skillmatch.service.AuthService;
 import com.dgut.skillmatch.service.CompetitivenessService;
@@ -98,6 +100,7 @@ public final class AppContext {
     private final JobService jobService;
     private final RecommendationService recommendationService;
     private final JobInterestService interestService;
+    private final ApplicationTrackerService applicationTracker;
     private final LearningPathService learningPathService;
     private final DictionaryService dictionaryService;
     private final UserService userService;
@@ -162,6 +165,8 @@ public final class AppContext {
                 auditLogDao);
         this.interestService = new JobInterestService(accessService, tx, jobDao,
                 interestDao, studentDao);
+        this.applicationTracker = new ApplicationTrackerService(accessService, tx,
+                studentDao, new ApplicationEventDao(connectionManager));
         this.learningPathService = new LearningPathService(accessService, tx,
                 learningPathDao, learningResourceDao, skillDao, studentSkillDao,
                 runDao, matchResultDao);
@@ -353,6 +358,10 @@ public final class AppContext {
 
     public JobInterestService interestService() {
         return interestService;
+    }
+
+    public ApplicationTrackerService applicationTracker() {
+        return applicationTracker;
     }
 
     public LearningPathService learningPathService() {

@@ -12,7 +12,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -83,11 +83,11 @@ public class UserAdminPage extends Page {
         enterButton.setDisable(true);
         enterButton.setOnAction(event -> enterProfile());
 
-        HBox filterBar = new HBox(10);
+        FlowPane filterBar = new FlowPane(10, 10);
         filterBar.getStyleClass().add("toolbar");
         filterBar.getChildren().addAll(keywordField, roleBox, statusBox,
                 searchButton, resetButton);
-        HBox actionsBar = new HBox(10);
+        FlowPane actionsBar = new FlowPane(10, 10);
         actionsBar.getStyleClass().add("toolbar");
         actionsBar.getChildren().addAll(toggleButton, enterButton);
         selfHint = new Label();

@@ -15,6 +15,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.layout.HBox;
+import com.dgut.skillmatch.ui.component.AdaptiveGrid;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
 import java.util.Map;
@@ -82,7 +84,7 @@ public class MatchDetailPage extends Page {
         levelCard.getStyleClass().add("kpi-card");
 
         confidenceValue.getStyleClass().add("kpi-value");
-        Label confidenceLabel = new Label("置信度");
+        Label confidenceLabel = new Label("画像完整度");
         confidenceLabel.getStyleClass().add("kpi-label");
         VBox confidenceCard = new VBox(confidenceValue, confidenceLabel);
         confidenceCard.getStyleClass().add("kpi-card");
@@ -98,7 +100,7 @@ public class MatchDetailPage extends Page {
         pathButton.setOnAction(event -> generatePath());
         favoriteButton.getStyleClass().add("btn-ghost");
         favoriteButton.setOnAction(event -> toggleFavorite());
-        HBox actions = new HBox(10, jobDetailButton, aiAdviceButton,
+        FlowPane actions = new FlowPane(10, 10, jobDetailButton, aiAdviceButton,
                 pathButton, favoriteButton);
         actions.getStyleClass().add("toolbar");
 
@@ -124,9 +126,7 @@ public class MatchDetailPage extends Page {
         VBox.setVgrow(strengthCard, javafx.scene.layout.Priority.ALWAYS);
         Card gapCard = new Card("差距技能(优先补齐)", gapTable);
         VBox.setVgrow(gapCard, javafx.scene.layout.Priority.ALWAYS);
-        HBox tables = new HBox(14, strengthCard, gapCard);
-        HBox.setHgrow(strengthCard, javafx.scene.layout.Priority.ALWAYS);
-        HBox.setHgrow(gapCard, javafx.scene.layout.Priority.ALWAYS);
+        AdaptiveGrid tables = new AdaptiveGrid(490, strengthCard, gapCard);
 
         getChildren().addAll(backButton, headerCard, dimCard, insightCard, tables);
     }

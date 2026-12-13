@@ -30,6 +30,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -119,11 +120,11 @@ public class JobAdminPage extends Page {
         archiveButton.setDisable(true);
         deleteButton.setDisable(true);
 
-        HBox filterBar = new HBox(10);
+        FlowPane filterBar = new FlowPane(10, 10);
         filterBar.getStyleClass().add("toolbar");
         filterBar.getChildren().addAll(keywordField, statusBox, searchButton,
                 resetButton);
-        HBox actionsBar = new HBox(10);
+        FlowPane actionsBar = new FlowPane(10, 10);
         actionsBar.getStyleClass().add("toolbar");
         actionsBar.getChildren().addAll(addButton, editButton, publishButton,
                 archiveButton, deleteButton);

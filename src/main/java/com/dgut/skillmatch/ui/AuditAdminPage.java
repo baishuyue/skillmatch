@@ -25,6 +25,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -131,7 +132,7 @@ public class AuditAdminPage extends Page {
         });
         exportAuditButton.setOnAction(event -> exportAuditCsv());
 
-        HBox filterBar = new HBox(10);
+        FlowPane filterBar = new FlowPane(10, 10);
         filterBar.getStyleClass().add("toolbar");
         filterBar.getChildren().addAll(actionBox, operatorBox, fromDate, toDate,
                 queryButton, resetButton, exportAuditButton);
@@ -208,7 +209,7 @@ public class AuditAdminPage extends Page {
         });
         exportLlmButton.setOnAction(event -> exportLlmCsv());
 
-        HBox filterBar = new HBox(10);
+        FlowPane filterBar = new FlowPane(10, 10);
         filterBar.getStyleClass().add("toolbar");
         filterBar.getChildren().addAll(llmUserBox, llmFromDate, llmToDate,
                 llmQueryButton, llmResetButton, exportLlmButton);

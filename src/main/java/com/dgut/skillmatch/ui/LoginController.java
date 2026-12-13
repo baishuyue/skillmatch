@@ -6,6 +6,7 @@ import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 
@@ -22,6 +23,8 @@ public class LoginController {
     private Label errorLabel;
     @FXML
     private Button loginButton;
+    @FXML
+    private Hyperlink registerLink;
 
     public LoginController(AppContext ctx, SessionManager sessions) {
         this.ctx = ctx;
@@ -30,11 +33,15 @@ public class LoginController {
 
     @FXML
     private void initialize() {
+        registerLink.disableProperty().bind(loginButton.disableProperty());
         Platform.runLater(usernameField::requestFocus);
     }
 
     @FXML
     private void login() {
+        if (loginButton.isDisabled()) {
+            return;
+        }
         String username = usernameField.getText();
         String password = passwordField.getText();
         hideError();
@@ -49,6 +56,7 @@ public class LoginController {
             return;
         }
         loginButton.setDisable(true);
+        loginButton.setText("登录中…");
         AuthService auth = ctx.authService();
         UI.db(() -> auth.login(username.trim(), password),
                 this::onLoginSuccess,
@@ -62,6 +70,7 @@ public class LoginController {
 
     private void onLoginFailure(Throwable e) {
         loginButton.setDisable(false);
+        loginButton.setText("登录");
         showError(UI.text(e));
     }
 

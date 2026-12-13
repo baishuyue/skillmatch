@@ -10,7 +10,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 
 import java.io.File;
@@ -98,7 +98,7 @@ public class HistoryPage extends Page {
         // F-06:导出当前选中运行的 Top-N 结果 CSV(写导出审计 RECOMMENDATION_EXPORT)。
         exportButton.getStyleClass().add("btn-ghost");
         exportButton.setOnAction(event -> exportCsv());
-        HBox resultToolbar = new HBox(10);
+        FlowPane resultToolbar = new FlowPane(10, 10);
         resultToolbar.getStyleClass().add("toolbar");
         resultToolbar.getChildren().add(exportButton);
 

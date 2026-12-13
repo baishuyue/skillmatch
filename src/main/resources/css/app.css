@@ -1,28 +1,28 @@
 /*
  * SkillMatch 全局样式 —— 设计系统 token 版(docs/DESIGN.md)
- * 风格:专业深蓝 + 青绿点缀 + 数据仪表盘(§11 final-optimization-plan)。
+ * 风格:启航主题 · 海蓝与暮金 + 原创海岸插画。
  * - JavaFX 无 CSS 变量,用 looked-up-colors 在 .root 定义、全场景引用;
  * - 所有旧 style class 名保留:未重排页面自动吃到全局新样式;
- * - 对比度数字见 docs/DESIGN.md §9.1(WCAG 公式实算,≥ 4.5:1)。
+ * - 航线插画和聚焦标记均为本地资源。
  */
 
 /* ------------------------------------------------------------ 基础与 token */
 .root {
-    -fx-font-family: "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "SansSerif";
+    -fx-font-family: "System";
     -fx-font-size: 15px;
-    -fx-text-fill: #1F2D3D;
-    -fx-background-color: #F6F8FB;
+    -fx-text-fill: #152C50;
+    -fx-background-color: #F2F6FC;
 
-    -color-bg: #F6F8FB;
+    -color-bg: #F2F6FC;
     -color-surface: #FFFFFF;
-    -color-primary: #1F4E79;
-    -color-primary-strong: #185BBB;
-    -color-primary-soft: #E8F1FD;
-    -color-accent: #0E7C86;
+    -color-primary: #2159C9;
+    -color-primary-strong: #1746AC;
+    -color-primary-soft: #E8F1FF;
+    -color-accent: #096D82;
     -color-accent-soft: #E0F2F3;
-    -color-text: #1F2D3D;
-    -color-muted: #5B6B7C;
-    -color-border: #E2E8F0;
+    -color-text: #152C50;
+    -color-muted: #536781;
+    -color-border: #DCE5F1;
     -color-success: #16A34A;
     -color-success-strong: #15803D;
     -color-success-soft: #E6F7EE;
@@ -31,37 +31,43 @@
     -color-warning-soft: #FFF6E0;
     -color-danger: #DC2626;
     -color-danger-soft: #FDEBEB;
-    -color-table-head: #EEF2F8;
-    -color-table-zebra: #FAFBFD;
-    -color-table-hover: #F1F5F9;
+    -color-table-head: #EEF4FC;
+    -color-table-zebra: #F8FBFF;
+    -color-table-hover: #EFF5FF;
 }
 
 /* ------------------------------------------------------------ 主布局 */
 .main {
-    -fx-background-color: #F6F8FB;
+    -fx-background-color: #F2F6FC;
 }
 
 .top-bar {
+    -fx-padding: 12 20;
     -fx-background-color: #FFFFFF;
-    -fx-border-color: transparent transparent #E2E8F0 transparent;
+    -fx-border-color: transparent transparent #DCE5F1 transparent;
     -fx-border-width: 0 0 1 0;
     -fx-alignment: center-left;
 }
 
 .brand {
+    -fx-graphic-text-gap: 7;
+    -fx-pref-width: 164;
     -fx-font-size: 20px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F4E79;
+    -fx-text-fill: #2159C9;
 }
 
 .page-title {
     -fx-font-size: 17px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F2D3D;
+    -fx-text-fill: #152C50;
 }
 
 .user-chip {
-    -fx-text-fill: #5B6B7C;
+    -fx-padding: 6 12;
+    -fx-background-color: #EFF5FD;
+    -fx-background-radius: 20;
+    -fx-text-fill: #536781;
 }
 
 .mode-banner {
@@ -73,13 +79,13 @@
 
 .nav {
     -fx-background-color: #FFFFFF;
-    -fx-border-color: transparent #E2E8F0 transparent transparent;
+    -fx-border-color: transparent #DCE5F1 transparent transparent;
     -fx-border-width: 0 1 0 0;
-    -fx-pref-width: 200;
+    -fx-padding: 12 8;
 }
 
 .nav-group {
-    -fx-text-fill: #8A96A5;
+    -fx-text-fill: #5A6D86;
     -fx-font-size: 12px;
     -fx-padding: 12 10 4 12;
 }
@@ -87,32 +93,31 @@
 .nav-item {
     -fx-background-color: transparent;
     -fx-background-radius: 8;
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
     -fx-alignment: CENTER-LEFT;
-    -fx-padding: 8 14 8 14;
+    -fx-padding: 7 10;
+    -fx-graphic-text-gap: 10;
+    -fx-font-size: 14px;
     -fx-max-width: Infinity;
     -fx-cursor: hand;
 }
 
 .nav-item:hover {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #EFF5FF;
 }
 
 .nav-item:selected {
-    -fx-background-color: #1F4E79;
+    -fx-background-color: #2159C9;
     -fx-text-fill: #FFFFFF;
     -fx-background-insets: 0;
 }
 
 .nav-item:selected:hover {
-    -fx-background-color: #26466B;
+    -fx-background-color: #163F98;
 }
 
 .nav-item:focused {
-    -fx-border-color: #94A9C7;
-    -fx-border-width: 2;
-    -fx-border-radius: 10;
-    -fx-border-insets: -2;
+    -fx-effect: dropshadow(gaussian, rgba(42, 117, 245, .48), 4, .56, 0, 0);
 }
 
 .content {
@@ -128,7 +133,7 @@
 
 .page {
     -fx-background-color: transparent;
-    -fx-padding: 16 24 24 24;
+    -fx-padding: 20 22 26 22;
     -fx-spacing: 14;
 }
 
@@ -137,7 +142,7 @@
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 12;
     -fx-padding: 18;
-    -fx-border-color: #E2E8F0;
+    -fx-border-color: #DEE7F3;
     -fx-border-radius: 12;
     -fx-spacing: 10;
     -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.06), 12, 0.04, 0, 4);
@@ -146,17 +151,18 @@
 .card-title {
     -fx-font-size: 16px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F2D3D;
+    -fx-text-fill: #152C50;
+    -fx-wrap-text: true;
 }
 
 .h1 {
     -fx-font-size: 22px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F2D3D;
+    -fx-text-fill: #152C50;
 }
 
 .muted {
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
 }
 
 .small {
@@ -169,8 +175,8 @@
 }
 
 .banner-info {
-    -fx-background-color: #E8F1FD;
-    -fx-text-fill: #1F4E79;
+    -fx-background-color: #E8F1FF;
+    -fx-text-fill: #2159C9;
     -fx-background-radius: 10;
     -fx-padding: 9 14 9 14;
     -fx-wrap-text: true;
@@ -221,17 +227,18 @@
 .empty-state .glyph-mark {
     -fx-font-size: 20px;
     -fx-font-weight: bold;
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
 }
 
 .empty-state .empty-title {
     -fx-font-size: 16px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F2D3D;
+    -fx-text-fill: #152C50;
+    -fx-wrap-text: true;
 }
 
 .empty-state .empty-desc {
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
     -fx-wrap-text: true;
     -fx-alignment: center;
 }
@@ -245,17 +252,18 @@
 .section-header .section-title {
     -fx-font-size: 16px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F2D3D;
+    -fx-text-fill: #152C50;
+    -fx-wrap-text: true;
 }
 
 .section-header .section-subtitle {
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
     -fx-wrap-text: true;
 }
 
 /* ------------------------------------------------------------ 按钮 */
 .btn-primary {
-    -fx-background-color: #1F4E79;
+    -fx-background-color: #2159C9;
     -fx-text-fill: #FFFFFF;
     -fx-background-radius: 8;
     -fx-padding: 8 20 8 20;
@@ -264,11 +272,11 @@
 }
 
 .btn-primary:hover {
-    -fx-background-color: #26466B;
+    -fx-background-color: #163F98;
 }
 
 .btn-primary:pressed {
-    -fx-background-color: #185BBB;
+    -fx-background-color: #1746AC;
 }
 
 .btn-primary:disabled {
@@ -280,22 +288,22 @@
     -fx-background-color: transparent;
     -fx-border-color: #C4CFDB;
     -fx-border-radius: 8;
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
     -fx-padding: 7 16 7 16;
     -fx-cursor: hand;
 }
 
 .btn-ghost:hover {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #EFF5FF;
     -fx-border-color: #94A9C7;
 }
 
 .btn-ghost:pressed {
-    -fx-background-color: #E8F1FD;
+    -fx-background-color: #E8F1FF;
 }
 
 .btn-ghost:disabled {
-    -fx-text-fill: #9AA5B1;
+    -fx-text-fill: #637590;
 }
 
 .btn-danger {
@@ -341,7 +349,7 @@
 
 .link-button {
     -fx-background-color: transparent;
-    -fx-text-fill: #1F4E79;
+    -fx-text-fill: #2159C9;
     -fx-padding: 2 4 2 0;
     -fx-cursor: hand;
 }
@@ -361,7 +369,7 @@
     -fx-border-color: transparent;
     -fx-border-width: 0 0 3 0;
     -fx-border-radius: 0;
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
     -fx-font-size: 15px;
     -fx-font-weight: bold;
     -fx-padding: 8 18 9 18;
@@ -369,12 +377,12 @@
 }
 
 .tab-toggle:hover {
-    -fx-text-fill: #1F4E79;
+    -fx-text-fill: #2159C9;
 }
 
 .tab-toggle.active {
-    -fx-text-fill: #1F4E79;
-    -fx-border-color: transparent transparent #1F4E79 transparent;
+    -fx-text-fill: #2159C9;
+    -fx-border-color: transparent transparent #2159C9 transparent;
 }
 
 .tab-toggle:focused {
@@ -389,7 +397,7 @@
 }
 
 .form-label {
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
 }
 
 .field {
@@ -401,7 +409,7 @@
 }
 
 .field:focused {
-    -fx-border-color: #FFFFFF, #1F4E79;
+    -fx-border-color: #FFFFFF, #2159C9;
     -fx-border-width: 2, 1;
     -fx-border-insets: -3, 0;
     -fx-border-radius: 10, 8;
@@ -420,28 +428,28 @@
 
 /* ------------------------------------------------------------ 表格 */
 .table {
-    -fx-border-color: #E2E8F0;
+    -fx-border-color: #DCE5F1;
     -fx-border-radius: 12;
     -fx-background-radius: 12;
     -fx-background-color: #FFFFFF;
 }
 
 .table .column-header-background {
-    -fx-background-color: #EEF2F8;
+    -fx-background-color: #EEF4FC;
     -fx-background-radius: 12 12 0 0;
-    -fx-border-color: transparent transparent #E2E8F0 transparent;
+    -fx-border-color: transparent transparent #DCE5F1 transparent;
 }
 
 /* Modena 按列头格逐格绘制背景,只写 .column-header-background 时设计底色
    被默认灰阶覆盖不生效;为每个列头格与 filler 补同一底色(2026-12-11 实证修复)。 */
 .table .column-header,
 .table .filler {
-    -fx-background-color: #EEF2F8;
+    -fx-background-color: #EEF4FC;
 }
 
 .table .column-header .label {
     -fx-font-weight: bold;
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
 }
 
 .table .table-row-cell {
@@ -450,19 +458,19 @@
 }
 
 .table .table-row-cell:odd {
-    -fx-background-color: #FAFBFD;
+    -fx-background-color: #F8FBFF;
 }
 
 .table .table-row-cell:hover {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #EFF5FF;
 }
 
 .table .table-row-cell:selected {
-    -fx-background-color: #E8F1FD;
+    -fx-background-color: #E8F1FF;
 }
 
 .table .table-row-cell:selected .text {
-    -fx-fill: #1F2D3D;
+    -fx-fill: #152C50;
 }
 
 .table .table-view {
@@ -470,7 +478,7 @@
 }
 
 .table .placeholder .label {
-    -fx-text-fill: #9AA5B1;
+    -fx-text-fill: #637590;
 }
 
 /* ------------------------------------------------------------ 徽标与标签 */
@@ -488,7 +496,7 @@
 }
 
 .match-good {
-    -fx-background-color: #E8F1FD;
+    -fx-background-color: #E8F1FF;
     -fx-text-fill: #154FBE;
 }
 
@@ -527,13 +535,13 @@
 }
 
 .badge-neutral {
-    -fx-background-color: #EEF2F8;
-    -fx-text-fill: #43505E;
+    -fx-background-color: #EEF4FC;
+    -fx-text-fill: #334A6C;
 }
 
 .tag {
-    -fx-background-color: #E8F1FD;
-    -fx-text-fill: #1F4E79;
+    -fx-background-color: #E8F1FF;
+    -fx-text-fill: #2159C9;
     -fx-background-radius: 999;
     -fx-padding: 3 12 3 12;
     -fx-font-size: 12px;
@@ -563,11 +571,11 @@
 }
 
 .icon-primary {
-    -fx-background-color: #E8F1FD;
+    -fx-background-color: #E8F1FF;
 }
 
 .icon-primary .icon-glyph {
-    -fx-text-fill: #1F4E79;
+    -fx-text-fill: #2159C9;
 }
 
 .icon-accent {
@@ -575,7 +583,7 @@
 }
 
 .icon-accent .icon-glyph {
-    -fx-text-fill: #0E7C86;
+    -fx-text-fill: #096D82;
 }
 
 .icon-success {
@@ -611,7 +619,7 @@
 .kpi-card {
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 12;
-    -fx-border-color: #E2E8F0;
+    -fx-border-color: #DCE5F1;
     -fx-border-radius: 12;
     -fx-padding: 16;
     -fx-spacing: 4;
@@ -623,18 +631,18 @@
 .kpi-value {
     -fx-font-size: 28px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F4E79;
+    -fx-text-fill: #2159C9;
 }
 
 .kpi-label {
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
 }
 
 /* StatCard 组件(阶段 2 新增) */
 .stat-card {
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 12;
-    -fx-border-color: #E2E8F0;
+    -fx-border-color: #DCE5F1;
     -fx-border-radius: 12;
     -fx-padding: 16 18 14 18;
     -fx-spacing: 8;
@@ -647,18 +655,18 @@
 }
 
 .stat-card .stat-label {
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
     -fx-font-weight: bold;
 }
 
 .stat-card .stat-value {
     -fx-font-size: 30px;
     -fx-font-weight: bold;
-    -fx-text-fill: #1F4E79;
+    -fx-text-fill: #2159C9;
 }
 
 .stat-card .stat-value-accent {
-    -fx-text-fill: #0E7C86;
+    -fx-text-fill: #096D82;
 }
 
 .stat-card .stat-value-danger {
@@ -667,13 +675,13 @@
 
 .stat-card .stat-desc {
     -fx-font-size: 12px;
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
     -fx-wrap-text: true;
 }
 
 /* ------------------------------------------------------------ 数据条(DataBar 组件与旧 bar 系列) */
 .bar-track {
-    -fx-background-color: #EEF2F8;
+    -fx-background-color: #EEF4FC;
     -fx-background-radius: 6;
     -fx-pref-height: 10;
     -fx-max-height: 10;
@@ -681,20 +689,20 @@
 }
 
 .bar-track .track {
-    -fx-background-color: #EEF2F8;
+    -fx-background-color: #EEF4FC;
     -fx-background-radius: 6;
     -fx-background-insets: 0;
 }
 
 .bar-track .bar {
-    -fx-background-color: #1F4E79;
+    -fx-background-color: #2159C9;
     -fx-background-radius: 6;
     -fx-background-insets: 0;
     -fx-pref-width: 8;
 }
 
 .bar-fill-blue {
-    -fx-background-color: #1F4E79;
+    -fx-background-color: #2159C9;
 }
 
 .bar-fill-green {
@@ -710,7 +718,7 @@
 }
 
 .bar-fill-teal {
-    -fx-background-color: #0E7C86;
+    -fx-background-color: #096D82;
 }
 
 /* DataBar 组件:标签 + 轨道 + 数值文本一行 */
@@ -720,19 +728,19 @@
 }
 
 .data-bar .data-label {
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
     -fx-min-width: 112;
 }
 
 .data-bar .data-value {
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
     -fx-font-weight: bold;
     -fx-min-width: 96;
     -fx-alignment: center-right;
 }
 
 .data-bar .data-track {
-    -fx-background-color: #EEF2F8;
+    -fx-background-color: #EEF4FC;
     -fx-background-radius: 999;
     -fx-min-height: 8;
     -fx-pref-height: 8;
@@ -755,7 +763,7 @@
 }
 
 .score-row .label {
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
 }
 
 /* ------------------------------------------------------------ 图表 */
@@ -768,25 +776,25 @@
 }
 
 .axis {
-    -fx-tick-label-fill: #43505E;
+    -fx-tick-label-fill: #334A6C;
 }
 
 .axis-label {
-    -fx-text-fill: #5B6B7C;
+    -fx-text-fill: #536781;
 }
 
 /* 技能采纳榜:青绿柱;岗位需求榜:主蓝柱 */
 .default-color0.chart-bar {
-    -fx-bar-fill: #0E7C86;
+    -fx-bar-fill: #096D82;
 }
 
 .demand-chart .default-color0.chart-bar {
-    -fx-bar-fill: #1F4E79;
+    -fx-bar-fill: #2159C9;
 }
 
 /* 柱顶数值标签 */
 .chart-value-label {
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
     -fx-font-size: 11px;
     -fx-font-weight: bold;
     -fx-background-color: rgba(255, 255, 255, 0.92);
@@ -794,132 +802,139 @@
     -fx-padding: 1 4 1 4;
 }
 
-/* ------------------------------------------------------------ 登录/注册(左右分栏) */
-.auth-root {
-    -fx-background-color: #F6F8FB;
+/* 航线主题：程序所有插画随包分发，离线不依赖外部字体、网络与 CDN。 */
+.auth-root, .auth-scroll, .auth-form-area, .auth-scroll > .viewport {
+    -fx-background-color: white;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
 }
-
-.auth-split {
-    -fx-spacing: 0;
-    -fx-alignment: center;
+.departure {
+    -fx-background-color: #184D93;
+    -fx-background-image: url("../art/departure.jpg");
+    -fx-background-position: center center;
+    -fx-background-size: cover;
+    -fx-background-repeat: no-repeat;
 }
-
-/* 左侧品牌区:深蓝渐变 + 几何图形(CSS 绘制,不用图片) */
-.auth-brand {
-    -fx-background-color: linear-gradient(from 0% 0% to 100% 100%,
-        #16324E 0%, #1F4E79 45%, #24608E 100%);
-    -fx-min-width: 420;
-    -fx-pref-width: 520;
-    -fx-max-width: 700;
-    -fx-pref-height: 780;
-    -fx-padding: 56 60 48 60;
-    -fx-spacing: 26;
+.auth-sky-overlay {
+    -fx-background-color: linear-gradient(to bottom, rgba(5,28,78,0.42), transparent 31%, transparent 53%, rgba(5,27,71,0.86));
+    -fx-padding: 34 34 48 38;
+    -fx-spacing: 9;
 }
-
-.auth-brand-glow {
-    -fx-background-color: radial-gradient(center 50% 50%, radius 160,
-        #35A8C4 0%, #24608E 45%, rgba(22, 50, 78, 0) 100%);
-    -fx-min-width: 320;
-    -fx-min-height: 320;
-    -fx-pref-width: 320;
-    -fx-pref-height: 320;
-    -fx-max-width: 320;
-    -fx-max-height: 320;
-    -fx-background-radius: 999;
-    -fx-opacity: 0.55;
-}
-
-.auth-brand-ring {
-    -fx-border-color: rgba(255, 255, 255, 0.22);
-    -fx-border-width: 2;
-    -fx-border-radius: 999;
-    -fx-min-width: 168;
-    -fx-min-height: 168;
-    -fx-pref-width: 168;
-    -fx-pref-height: 168;
-}
-
-.auth-brand-glyph {
-    -fx-font-size: 64px;
+.sky-brand, .sky-tagline, .splash-title, .flight-title {
+    -fx-text-fill: white;
     -fx-font-weight: bold;
-    -fx-text-fill: rgba(255, 255, 255, 0.9);
+    -fx-font-size: 28px;
+    -fx-graphic-text-gap: 10;
 }
-
-.auth-brand-title {
-    -fx-font-size: 30px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #FFFFFF;
+.sky-tagline { -fx-font-size: 32px; }
+.sky-caption, .splash-status, .flight-caption {
+    -fx-text-fill: #f6fbff;
+    -fx-font-size: 16px;
 }
-
-.auth-brand-subtitle {
-    -fx-font-size: 15px;
-    -fx-text-fill: #D7E4F2;
-    -fx-wrap-text: true;
-}
-
-.auth-brand-point {
-    -fx-text-fill: #CFE0F1;
-    -fx-font-size: 13px;
-    -fx-wrap-text: true;
-    -fx-graphic-text-gap: 8;
-}
-
-/* 右侧表单区 */
 .auth-form-area {
-    -fx-background-color: #F6F8FB;
-    -fx-padding: 24;
+    -fx-padding: 30 30 32 30;
     -fx-alignment: center;
 }
-
 .auth-card {
-    -fx-background-color: #FFFFFF;
-    -fx-background-radius: 14;
-    -fx-padding: 28 32 26 32;
-    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.10), 18, 0.08, 0, 6);
     -fx-alignment: center-left;
     -fx-spacing: 10;
-    -fx-max-width: 420;
 }
-
-.auth-logo {
-    -fx-font-size: 24px;
-    -fx-font-weight: bold;
-    -fx-text-fill: #1F4E79;
-}
-
-.auth-subtitle {
-    -fx-text-fill: #5B6B7C;
-    -fx-wrap-text: true;
-}
-
 .auth-title {
-    -fx-font-size: 17px;
+    -fx-text-fill: #11254a;
+    -fx-font-size: 28px;
     -fx-font-weight: bold;
 }
-
-.auth-link {
-    -fx-text-fill: #1F4E79;
+.auth-subtitle {
+    -fx-text-fill: #536885;
+    -fx-wrap-text: true;
+    -fx-font-size: 14px;
+}
+.auth-label {
+    -fx-text-fill: #223859;
+    -fx-padding: 14 0 0 0;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+.auth-link, .auth-link:visited {
+    -fx-text-fill: #1e57cb;
+    -fx-font-weight: bold;
+    -fx-font-size: 14px;
     -fx-cursor: hand;
 }
-
-.auth-link:visited {
-    -fx-text-fill: #1F4E79;
+.auth-link:hover { -fx-underline: true; }
+.auth-card .field {
+    -fx-background-color: #F6F9FE;
+    -fx-prompt-text-fill: #687e98;
+    -fx-border-color: #d4dfed;
+    -fx-padding: 8 12;
 }
-
-.auth-link:hover {
-    -fx-underline: true;
+.auth-card .field:focused {
+    -fx-background-color: white;
+    -fx-border-color: #3872eb;
+    -fx-border-insets: 0;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(44, 98, 225, .18), 8, .12, 0, 1);
 }
-
-.auth-demo {
-    -fx-text-fill: #8A96A5;
-    -fx-font-size: 12px;
-    -fx-wrap-text: true;
+.auth-card .btn-primary {
+    -fx-background-color: linear-gradient(to right, #2456d0, #2170db);
+    -fx-background-radius: 10;
+    -fx-font-size: 16px;
+    -fx-effect: dropshadow(gaussian, rgba(36, 87, 199, .2), 10, .05, 0, 4);
 }
-
-/* ------------------------------------------------------------ 启动画面 */
-.splash {
-    -fx-alignment: center;
-    -fx-spacing: 14;
+.auth-card .btn-primary:hover { -fx-background-color: #184ab8; }
+.auth-card .btn-primary:pressed { -fx-background-color: #143d92; }
+.auth-card .register-grid { -fx-padding: 12 0 2 0; }
+.auth-card .register-grid .field { -fx-padding: 6 9; }
+.auth-card .register-grid .combo-box { -fx-padding: 2 4; }
+.auth-card .register-grid .text-area .content { -fx-background-color: transparent; }
+.auth-card .error-text {
+    -fx-background-color: #fff0eb;
+    -fx-background-radius: 8;
+    -fx-padding: 8 12;
+    -fx-text-fill: #a5331d;
+    -fx-max-width: Infinity;
+}
+.departure-scroll, .departure-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+.departure-panel {
+    -fx-padding: 44 60 56 60;
+    -fx-background-color: linear-gradient(to bottom, transparent 42%, rgba(5,29,77,.48) 70%, rgba(4,20,54,.92));
+}
+.splash-title { -fx-font-size: 42px; }
+.splash-status { -fx-font-size: 16px; }
+.flight-progress { -fx-pref-height: 5; -fx-padding: 0; }
+.flight-progress .track {
+    -fx-background-color: rgba(218, 241, 255, .35);
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+.flight-progress .bar {
+    -fx-background-color: #fdd397;
+    -fx-background-insets: 0;
+    -fx-padding: 2;
+}
+.flight-action, .flight-quit {
+    -fx-padding: 9 20;
+    -fx-cursor: hand;
+    -fx-background-color: white;
+    -fx-text-fill: #174687;
+    -fx-background-radius: 9;
+    -fx-font-weight: bold;
+}
+.flight-action:hover { -fx-background-color: #d9ebff; }
+.flight-quit {
+    -fx-background-color: rgba(8,31,74,.6);
+    -fx-text-fill: white;
+}
+.flight-quit:hover { -fx-background-color: #173b76; }
+.flight-action:focused, .flight-quit:focused {
+    -fx-border-color: #ffdc94;
+    -fx-border-insets: -3;
+    -fx-border-radius: 11;
+    -fx-border-width: 2;
 }
 
 /* ------------------------------------------------------------ AI 助手 */
@@ -943,7 +958,7 @@
 }
 
 .advice-row .advice-no {
-    -fx-background-color: #1F4E79;
+    -fx-background-color: #2159C9;
     -fx-text-fill: #FFFFFF;
     -fx-background-radius: 999;
     -fx-min-width: 22;
@@ -957,7 +972,7 @@
 
 .advice-row .advice-text {
     -fx-wrap-text: true;
-    -fx-text-fill: #1F2D3D;
+    -fx-text-fill: #152C50;
 }
 
 .disclaimer {
@@ -978,6 +993,21 @@
     -fx-alignment: center-left;
 }
 
+.toolbar .combo-box, .toolbar .text-field {
+    -fx-background-color: #f9fbff;
+    -fx-border-color: #ccd9ee;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-text-fill: #193259;
+    -fx-prompt-text-fill: #687d9e;
+    -fx-min-height: 39;
+}
+.toolbar .combo-box > .list-cell { -fx-padding: 5 0 5 9; -fx-text-fill: #193259; }
+.toolbar .combo-box > .arrow-button { -fx-padding: 0 10; }
+.toolbar .combo-box:focused, .toolbar .text-field:focused {
+    -fx-background-color: white;
+    -fx-border-color: #336ada;
+}
 .toolbar .field {
     -fx-padding: 4 10 4 10;
 }
@@ -1003,7 +1033,7 @@
 }
 
 .timeline-dot {
-    -fx-background-color: #1F4E79;
+    -fx-background-color: #2159C9;
     -fx-background-radius: 999;
     -fx-min-width: 12;
     -fx-min-height: 12;
@@ -1028,7 +1058,7 @@
 .step-card {
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 10;
-    -fx-border-color: #E2E8F0;
+    -fx-border-color: #DCE5F1;
     -fx-border-radius: 10;
     -fx-padding: 12 16 12 16;
     -fx-spacing: 6;
@@ -1043,22 +1073,22 @@
 /* ------------------------------------------------------------ Tab 页签(岗位详情) */
 .tabs > .tab-header-area > .headers-region > .tab .tab-label {
     -fx-font-size: 15px;
-    -fx-text-fill: #43505E;
+    -fx-text-fill: #334A6C;
     -fx-padding: 4 6 4 6;
 }
 
 .tabs > .tab-header-area > .headers-region > .tab:hover {
-    -fx-background-color: #F1F5F9;
+    -fx-background-color: #EFF5FF;
     -fx-background-radius: 8 8 0 0;
 }
 
 .tabs > .tab-header-area > .headers-region > .tab:selected {
-    -fx-background-color: #E8F1FD;
+    -fx-background-color: #E8F1FF;
     -fx-background-radius: 8 8 0 0;
 }
 
 .tabs > .tab-header-area > .headers-region > .tab:selected .tab-label {
-    -fx-text-fill: #1F4E79;
+    -fx-text-fill: #2159C9;
     -fx-font-weight: bold;
 }
 
@@ -1072,7 +1102,7 @@
 
 /* ------------------------------------------------------------ Toast 轻提示 */
 .toast {
-    -fx-background-color: #1F2D3D;
+    -fx-background-color: #152C50;
     -fx-background-radius: 999;
     -fx-padding: 8 18 8 18;
     -fx-spacing: 8;
@@ -1114,7 +1144,7 @@
     -fx-alignment: center-left;
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 8;
-    -fx-border-color: #E2E8F0;
+    -fx-border-color: #DCE5F1;
     -fx-border-radius: 8;
     -fx-padding: 10 14 10 14;
 }
@@ -1124,3 +1154,88 @@
     -fx-border-radius: 4;
     -fx-background-radius: 4;
 }
+/* 工作区 / 标准菜单与图标 */
+.nav-scroll, .nav-scroll > .viewport {
+    -fx-background-color: white;
+    -fx-padding: 0;
+    -fx-border-color: transparent;
+}
+.nav-scroll > .scroll-bar:vertical {
+    -fx-pref-width: 11;
+    -fx-background-color: white;
+}
+.nav-item .route-icon {
+    -fx-stroke: #496589;
+    -fx-stroke-width: 1.55;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+    -fx-fill: transparent;
+}
+.nav-item:selected .route-icon { -fx-stroke: white; }
+.nav-item:selected {
+    -fx-background-color: linear-gradient(to right, #2159C9, #266ad3);
+}
+.nav-group {
+    -fx-text-fill: #536985;
+    -fx-font-weight: bold;
+    -fx-padding: 10 10 3 12;
+}
+.flight-hero {
+    -fx-background-color: #1b5bc5;
+    -fx-background-radius: 16;
+}
+.flight-overlay {
+    -fx-background-color: linear-gradient(to right, rgba(10,48,128,.9), rgba(10,48,128,.62) 30%, transparent 70%);
+    -fx-padding: 22 28;
+    -fx-background-radius: 16;
+    -fx-spacing: 8;
+}
+.flight-title { -fx-font-size: 24px; }
+.flight-caption { -fx-font-size: 14px; }
+.flight-action { -fx-font-size: 14px; }
+.shortcut-card {
+    -fx-min-height: 102;
+    -fx-pref-height: 102;
+    -fx-max-height: 102;
+    -fx-padding: 14 16;
+    -fx-background-radius: 14;
+    -fx-border-radius: 14;
+    -fx-alignment: center-left;
+    -fx-text-fill: #192e50;
+    -fx-background-color: white;
+    -fx-border-color: #dce6f3;
+    -fx-cursor: hand;
+}
+.shortcut-card:hover, .shortcut-card:focused {
+    -fx-background-color: #fafdff;
+    -fx-border-color: #6799ef;
+    -fx-effect: dropshadow(gaussian, rgba(33,80,171,.12), 12, .12, 0, 3);
+}
+.shortcut-icon {
+    -fx-background-color: #e6efff;
+    -fx-background-radius: 10;
+    -fx-min-width: 34;
+    -fx-min-height: 34;
+    -fx-max-height: 34;
+    -fx-max-width: 34;
+}
+.shortcut-icon .route-icon {
+    -fx-stroke: #225bd1;
+    -fx-stroke-width: 1.7;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+    -fx-fill: transparent;
+}
+.shortcut-jobs { -fx-background-color: #ddf6f7; }
+.shortcut-jobs .route-icon { -fx-stroke: #048092; }
+.shortcut-recommendation { -fx-background-color: #fff0dc; }
+.shortcut-recommendation .route-icon { -fx-stroke: #ad5d09; }
+.shortcut-path { -fx-background-color: #edeaff; }
+.shortcut-path .route-icon { -fx-stroke: #6450bf; }
+.shortcut-sub { -fx-font-size: 13px; -fx-text-fill: #536985; }
+.card .muted, .table .placeholder .label, .kpi-value {
+    -fx-wrap-text: true;
+}
+.table .column-header { -fx-padding: 7 2; }
+.table .column-header .label { -fx-font-size: 14px; }
+.table .table-cell { -fx-alignment: center-left; -fx-padding: 0 8; }

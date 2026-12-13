@@ -11,7 +11,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
@@ -150,7 +149,7 @@ public class JobAlertDao {
                 " WHERE j.status = 'PUBLISHED' AND j.published_at IS NOT NULL"
                         + " AND j.published_at >= ?");
         List<Object> params = new ArrayList<>();
-        params.add(Timestamp.valueOf(alert.createdAt()));
+        params.add(alert.createdAt());
         if (alert.categoryId() != null) {
             where.append(" AND j.category_id = ?");
             params.add(alert.categoryId());

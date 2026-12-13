@@ -81,9 +81,9 @@ public class LlmLogDao {
         return connectionManager.withConn(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT COUNT(*) FROM llm_logs WHERE user_id = ? "
-                            + "AND created_at >= ?")) {
+                            + "AND created_at >= CURDATE() "
+                            + "AND created_at < CURDATE() + INTERVAL 1 DAY")) {
                 ps.setLong(1, userId);
-                ps.setObject(2, LocalDate.now().atStartOfDay());
                 try (ResultSet rs = ps.executeQuery()) {
                     rs.next();
                     return rs.getInt(1);
@@ -184,7 +184,7 @@ public class LlmLogDao {
                 try (ResultSet rs = ps.executeQuery()) {
                     List<LlmDailyUsage> list = new ArrayList<>();
                     while (rs.next()) {
-                        list.add(new LlmDailyUsage(rs.getDate("day").toLocalDate(),
+                        list.add(new LlmDailyUsage(JdbcTimes.getDate(rs, "day"),
                                 rs.getLong("total"), rs.getLong("success"),
                                 rs.getLong("fallback"), rs.getLong("failed")));
                     }

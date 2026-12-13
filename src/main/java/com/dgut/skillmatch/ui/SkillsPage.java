@@ -17,7 +17,7 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
+import com.dgut.skillmatch.ui.component.AdaptiveGrid;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -95,10 +95,9 @@ public class SkillsPage extends Page {
 
         Card tableCard = new Card("技能列表", toolbar, table);
         Card chartCard = new Card("技能雷达图", chartBox, chartHint);
-        HBox.setHgrow(tableCard, Priority.ALWAYS);
-        chartCard.setPrefWidth(360);
-        HBox content = new HBox(14);
-        content.getChildren().addAll(tableCard, chartCard);
+        chartBox.setAlignment(javafx.geometry.Pos.CENTER);
+        chartHint.setWrapText(true);
+        AdaptiveGrid content = new AdaptiveGrid(516, tableCard, chartCard);
         getChildren().add(content);
     }
 

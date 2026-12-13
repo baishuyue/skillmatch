@@ -3,11 +3,11 @@ package com.dgut.skillmatch.repository;
 import com.dgut.skillmatch.database.ConnectionManager;
 import com.dgut.skillmatch.model.InterestStatus;
 import com.dgut.skillmatch.model.InterestType;
+import com.dgut.skillmatch.util.JdbcTimes;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -118,7 +118,7 @@ public class JobInterestDao {
                                 rs.getString(4), rs.getString(5),
                                 InterestType.valueOf(rs.getString(6)),
                                 InterestStatus.valueOf(rs.getString(7)),
-                                rs.getString(8), JdbcTimesLocal(rs)));
+                                rs.getString(8), JdbcTimes.getDateTime(rs, "created_at")));
                     }
                     return list;
                 }
@@ -141,16 +141,11 @@ public class JobInterestDao {
                                 rs.getString(6),
                                 InterestType.valueOf(rs.getString(7)),
                                 InterestStatus.valueOf(rs.getString(8)),
-                                JdbcTimesLocal(rs)));
+                                JdbcTimes.getDateTime(rs, "created_at")));
                     }
                     return list;
                 }
             }
         });
-    }
-
-    private static LocalDateTime JdbcTimesLocal(ResultSet rs) throws java.sql.SQLException {
-        Timestamp ts = rs.getTimestamp("created_at");
-        return ts == null ? null : ts.toLocalDateTime();
     }
 }

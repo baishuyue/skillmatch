@@ -10,7 +10,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
@@ -62,7 +62,7 @@ public class JobAlertPage extends Page {
         Label hint = new Label("双击订阅行按该订阅条件打开岗位库;停用后不参与首页提醒。");
         hint.getStyleClass().add("muted");
 
-        HBox toolbar = new HBox(10);
+        FlowPane toolbar = new FlowPane(10, 10);
         toolbar.getStyleClass().add("toolbar");
         toolbar.getChildren().addAll(toggleButton, cancelButton, hint);
 

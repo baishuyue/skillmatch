@@ -1,0 +1,112 @@
+package com.dgut.skillmatch.database;
+
+import com.dgut.skillmatch.EnvLoader;
+import com.dgut.skillmatch.config.DbConfig;
+import com.dgut.skillmatch.exception.DataAccessException;
+import com.dgut.skillmatch.util.SqlScriptRunner;
+import org.junit.jupiter.api.Test;
+
+import java.sql.DriverManager;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** 仅使用本机新建的独立随机测试库;不会重置应用库或复用既有测试表。 */
+class SchemaBootstrapIntegrationTest {
+    private static final String HOST = "jdbc:mysql://127.0.0.1:3307/";
+    private static final String OPTIONS = "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+
+    @Test
+    void managedAndIncompleteDatabasesNeverTriggerReset() throws Exception {
+        inNewTestDatabase(m -> {
+            assertThrows(DataAccessException.class, () -> new SchemaInitializer(m, "managed").initialize());
+            assertThrows(DataAccessException.class, () -> new SchemaInitializer(m, "unknown").initialize());
+            assertEquals(0, scalar(m, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"));
+            m.withConn(conn -> {
+                SqlScriptRunner.run(conn, "CREATE TABLE majors (id INT PRIMARY KEY);INSERT INTO majors VALUES(58)");
+            });
+            assertThrows(DataAccessException.class, () -> new SchemaInitializer(m, "demo").initialize());
+            assertEquals(58, scalar(m, "SELECT id FROM majors"));
+            assertEquals(1, scalar(m, "SELECT IS_FREE_LOCK(CONCAT('skillmatch:init:',MD5(DATABASE())))"));
+        });
+    }
+
+    @Test
+    void managedModeDoesNotCreateDemoAccountsAndConcurrentLaunchSeedsOnce() throws Exception {
+        inNewTestDatabase(m -> {
+            m.withConn(conn -> {
+                for (String sql : SqlScriptRunner.readStatements("/sql/schema.sql")) {
+                    if (sql.startsWith("CREATE TABLE ")) SqlScriptRunner.run(conn, sql);
+                }
+            });
+            new SchemaInitializer(m, "managed").initialize();
+            assertEquals(0, scalar(m, "SELECT COUNT(*) FROM users"));
+            assertEquals(0, scalar(m, "SELECT COUNT(*) FROM jobs"));
+            var gate = new CountDownLatch(1);
+            try (var workers = Executors.newFixedThreadPool(2)) {
+                Callable<Void> boot = () -> {
+                    gate.await();
+                    new SchemaInitializer(m, "demo").initialize();
+                    return null;
+                };
+                var first = workers.submit(boot);
+                var second = workers.submit(boot);
+                gate.countDown();
+                first.get(30, TimeUnit.SECONDS);
+                second.get(30, TimeUnit.SECONDS);
+            }
+            assertEquals(6, scalar(m, "SELECT COUNT(*) FROM users"));
+            assertEquals(4, scalar(m, "SELECT COUNT(*) FROM students"));
+            assertEquals(1, scalar(m, "SELECT IS_FREE_LOCK(CONCAT('skillmatch:init:',MD5(DATABASE())))"));
+        });
+    }
+
+    @Test
+    void failureAfterWriteRollsBackEvenForErrors() throws Exception {
+        inNewTestDatabase(m -> {
+            m.withConn(conn -> {
+                SqlScriptRunner.run(conn, "CREATE TABLE probe(id INT) ENGINE=InnoDB");
+            });
+            var problem = new AssertionError("模拟写入中断");
+            var seen = assertThrows(AssertionError.class, () -> new TransactionManager(m).inTransaction(conn -> {
+                SqlScriptRunner.run(conn, "INSERT INTO probe VALUES (1)");
+                throw problem;
+            }));
+            assertSame(problem, seen);
+            assertEquals(0, scalar(m, "SELECT COUNT(*) FROM probe"));
+        });
+    }
+
+    private static int scalar(ConnectionManager m, String sql) {
+        return m.withConn(conn -> {
+            try (var st = conn.createStatement(); var rs = st.executeQuery(sql)) {
+                assertTrue(rs.next());
+                return rs.getInt(1);
+            }
+        });
+    }
+
+    private static void inNewTestDatabase(Check check) throws Exception {
+        String name = "skillmatch_test_" + UUID.randomUUID().toString().substring(0, 8);
+        String password = EnvLoader.rootPassword();
+        try (var admin = DriverManager.getConnection(HOST + OPTIONS, "root", password);
+             var st = admin.createStatement()) {
+            // 不用 IF NOT EXISTS:若重名必须立即退出,不能清理不是本用例创建的库。
+            st.execute("CREATE DATABASE " + name + " DEFAULT CHARACTER SET utf8mb4");
+            try (var pool = new ConnectionManager(new DbConfig(HOST + name + OPTIONS, "root", password, 3))) {
+                check.run(pool);
+            } finally {
+                assertTrue(name.matches("skillmatch_test_[0-9a-f]{8}"));
+                st.execute("DROP DATABASE " + name);
+            }
+        }
+    }
+
+    private interface Check {
+        void run(ConnectionManager manager) throws Exception;
+    }
+}

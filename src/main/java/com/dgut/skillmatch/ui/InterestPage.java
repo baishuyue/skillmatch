@@ -11,7 +11,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -75,7 +75,7 @@ public class InterestPage extends Page {
             loadAll();
         });
 
-        HBox filterBar = new HBox(10);
+        FlowPane filterBar = new FlowPane(10, 10);
         filterBar.getStyleClass().add("toolbar");
         filterBar.getChildren().addAll(keywordField, typeBox, statusBox,
                 searchButton, resetButton);

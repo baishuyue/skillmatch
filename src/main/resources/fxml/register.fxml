@@ -1,51 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- 注册页(E.2 / 设计系统 §13.1):与登录页同风格左右分栏;仅开放学生注册,
-     专业/学历下拉来自字典服务。 -->
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<StackPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
-           styleClass="auth-root"
-           fx:controller="com.dgut.skillmatch.ui.RegisterController">
-    <HBox styleClass="auth-split" maxWidth="Infinity" maxHeight="Infinity">
-        <!-- 左:品牌区(与登录页同款) -->
-        <VBox styleClass="auth-brand" spacing="22" minWidth="380" prefWidth="420">
-            <StackPane prefWidth="320" prefHeight="320" minWidth="320" minHeight="320">
-                <Region styleClass="auth-brand-glow"/>
-                <Region styleClass="auth-brand-ring"/>
-                <Label text="◆" styleClass="auth-brand-glyph"/>
-            </StackPane>
-            <Label text="SkillMatch" styleClass="auth-brand-title"/>
-            <Label text="学生能力画像与人岗智能匹配平台" styleClass="auth-brand-subtitle">
-                <VBox.margin>
-                    <Insets top="-12"/>
-                </VBox.margin>
-            </Label>
-            <VBox spacing="10">
-                <VBox.margin>
-                    <Insets top="10"/>
-                </VBox.margin>
-                <Label text="● 能力画像:技能等级雷达与六维竞争力评估" styleClass="auth-brand-point"/>
-                <Label text="● 智能匹配:必需技能加权覆盖率 + 五维打分排序" styleClass="auth-brand-point"/>
-                <Label text="● 学习闭环:差距生成学习路径,AI 助手陪跑求职" styleClass="auth-brand-point"/>
-            </VBox>
-            <Region VBox.vgrow="ALWAYS"/>
-            <Label text="课程演示平台:人物与统计数据均为虚构种子数据" styleClass="auth-brand-point"/>
-        </VBox>
-        <!-- 右:表单区 -->
-        <StackPane styleClass="auth-form-area" HBox.hgrow="ALWAYS">
-            <VBox styleClass="auth-card" spacing="12" prefWidth="520">
-                <Label text="注册学生账号" styleClass="auth-title"/>
-                <Label text="创建账号后即可完善能力画像并使用智能匹配" styleClass="auth-subtitle">
-                    <VBox.margin>
-                        <Insets top="-4"/>
-                    </VBox.margin>
-                </Label>
+<HBox xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
+      styleClass="auth-root" minWidth="0" minHeight="0"
+      fx:controller="com.dgut.skillmatch.ui.RegisterController">
+    <fx:include source="auth-sky.fxml"/>
+    <ScrollPane fx:id="formScroll" styleClass="auth-scroll" fitToWidth="true" fitToHeight="true"
+                focusTraversable="false" minWidth="466" prefWidth="592" minHeight="0">
+        <StackPane styleClass="auth-form-area" minHeight="-Infinity">
+            <VBox styleClass="auth-card" maxWidth="436" maxHeight="-Infinity">
+                <HBox alignment="CENTER_LEFT">
+                    <Label text="注册学生账号" styleClass="auth-title"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Hyperlink fx:id="loginLink" text="返回登录" styleClass="auth-link" onAction="#goLogin"/>
+                </HBox>
+                <Label text="标有 * 的项目为必填项。" styleClass="auth-subtitle"/>
                 <Label fx:id="errorLabel" styleClass="error-text" wrapText="true"
                        visible="false" managed="false"/>
-                <GridPane hgap="14" vgap="10">
+                <GridPane hgap="14" vgap="12" styleClass="register-grid">
+                    <columnConstraints>
+                        <ColumnConstraints minWidth="88"/>
+                        <ColumnConstraints hgrow="ALWAYS" minWidth="0" fillWidth="true"/>
+                    </columnConstraints>
                     <Label text="用户名 *" styleClass="form-label"/>
-                    <TextField fx:id="usernameField" promptText="3-20 位字母数字下划线"
+                    <TextField fx:id="usernameField" promptText="3–20 位字母、数字或下划线"
                                styleClass="field" prefHeight="36"
                                GridPane.columnIndex="1"/>
                     <Label text="密码 *" styleClass="form-label" GridPane.rowIndex="1"/>
@@ -72,7 +50,7 @@
                     <ComboBox fx:id="educationBox" styleClass="field" maxWidth="Infinity"
                               GridPane.columnIndex="1" GridPane.rowIndex="7"/>
                     <Label text="毕业年份" styleClass="form-label" GridPane.rowIndex="8"/>
-                    <TextField fx:id="graduationYearField" promptText="如 2028,可留空"
+                    <TextField fx:id="graduationYearField" promptText="如 2028，可留空"
                                styleClass="field" prefHeight="36"
                                GridPane.columnIndex="1" GridPane.rowIndex="8"/>
                     <Label text="个人简介" styleClass="form-label"
@@ -82,15 +60,8 @@
                               GridPane.columnIndex="1" GridPane.rowIndex="9"/>
                 </GridPane>
                 <Button fx:id="registerButton" text="创建账号" styleClass="btn-primary"
-                        onAction="#register" maxWidth="Infinity" defaultButton="true"
-                        prefHeight="40">
-                    <VBox.margin>
-                        <Insets top="10"/>
-                    </VBox.margin>
-                </Button>
-                <Hyperlink text="已有账号?返回登录" styleClass="auth-link"
-                           onAction="#goLogin"/>
+                        onAction="#register" maxWidth="Infinity" defaultButton="true" minHeight="46"/>
             </VBox>
         </StackPane>
-    </HBox>
-</StackPane>
+    </ScrollPane>
+</HBox>

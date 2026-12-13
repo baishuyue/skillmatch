@@ -118,6 +118,11 @@ public final class SkillGraph {
         return id == null ? -1L : id;
     }
 
+    /** 字典的只读视图，含规范名和数据库别名；供多词技能扫描器一次性构建索引。 */
+    public Map<String, Long> skillDictionary() {
+        return idsByName;
+    }
+
     /** 出边视图(含无向边双向展开;未登记技能 → 空列表)。 */
     public List<GraphEdge> outgoing(long skillId) {
         List<GraphEdge> edges = outgoing.get(skillId);

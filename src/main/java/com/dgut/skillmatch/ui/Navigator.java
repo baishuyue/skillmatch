@@ -30,9 +30,15 @@ public final class Navigator {
     public Navigator(AppContext ctx, SessionManager sessions, Stage stage) {
         this.ctx = ctx;
         this.sessions = sessions;
-        Scene scene = new Scene(root, 1200, 780);
-        scene.getStylesheets().add(SkillMatchApp.cssUrl());
-        stage.setScene(scene);
+        Scene scene = stage.getScene();
+        if (scene == null) {
+            scene = new Scene(root, 1200, 780);
+            stage.setScene(scene);
+        } else {
+            // 沿用启动页的窗口尺寸与位置（包括用户手动调整的大小）。
+            scene.setRoot(root);
+        }
+        SkillMatchApp.applyTheme(scene);
     }
 
     public AppContext context() {
@@ -133,6 +139,13 @@ public final class Navigator {
     /** 我的岗位订阅(F-04,仅学生导航;服务层 AUTH-004 兜底)。 */
     public void jobAlerts() {
         swap("我的订阅", "job-alerts", new JobAlertPage(ctx, sessions));
+    }
+
+    /** 私人记录入口；岗位详情带入岗位，侧栏直接打开列表。 */
+    public void applicationTracker(com.dgut.skillmatch.model.Job job) {
+        if (sessions.role() == Role.STUDENT) {
+            swap("求职进度", "applications", new ApplicationTrackerPage(ctx, sessions, job));
+        }
     }
 
     public void jobDetail(long jobId) {
@@ -249,7 +262,8 @@ public final class Navigator {
     static ScrollPane scrollable(Node content) {
         ScrollPane pane = new ScrollPane(content);
         pane.setFitToWidth(true);
-        pane.setFitToHeight(true);
+        pane.setFitToHeight(false);
+        pane.setMinSize(0, 0);
         pane.getStyleClass().add("page-scroll");
         return pane;
     }

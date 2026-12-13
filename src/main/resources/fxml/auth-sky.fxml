@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.SVGPath?>
+<?import com.dgut.skillmatch.ui.component.DepartureArt?>
+<DepartureArt xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
+           styleClass="auth-sky" minWidth="0" minHeight="0" HBox.hgrow="ALWAYS">
+    <VBox styleClass="auth-sky-overlay" minWidth="0" minHeight="0">
+        <Label text="SkillMatch" styleClass="sky-brand">
+            <graphic><SVGPath content="M1 13 L33 2 L21 27 L13 18 L26 8 L10 16 Z M13 20 L17 24 L12 28 Z" fill="white"/></graphic>
+        </Label>
+        <Region VBox.vgrow="ALWAYS"/>
+        <Label text="向着热爱，出发。" styleClass="sky-tagline" wrapText="true"/>
+        <Label text="从你的技能出发，发现更合适的岗位。" styleClass="sky-caption" wrapText="true"/>
+    </VBox>
+</DepartureArt>

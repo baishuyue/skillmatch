@@ -5,22 +5,18 @@ import com.dgut.skillmatch.graph.PersonalizedPageRank;
 import com.dgut.skillmatch.graph.SkillGraph;
 import com.dgut.skillmatch.model.EducationLevel;
 import com.dgut.skillmatch.model.EducationRequirement;
-import com.dgut.skillmatch.model.Experience;
 import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobSkill;
 import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.MatchResult;
-import com.dgut.skillmatch.model.Project;
 import com.dgut.skillmatch.model.StudentSkill;
 import com.dgut.skillmatch.util.JsonUtils;
-import com.dgut.skillmatch.util.ValidationUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -29,8 +25,8 @@ import java.util.Set;
  * 「精确覆盖 + 图谱亲和度」混合(45×(0.7×exact + 0.3×graph) − 5×(1−必需覆盖),下限 0),
  * 再叠加硬约束软扣分(核心必需技能未掌握 −2 / 学历未达 −5 / 毕业年份区间外 −3,设计 §5.6)。
  *
- * <p>其余四维(意向 20 / 背景 15 / 经历 10 / 潜力 10)、置信度、优势/差距与文本解释
- * 直接复用 {@link MatchEngine} 的 v2.0 实现(实现只有一份,P9 共用口径);
+ * <p>其余四维、画像完整度沿用 v2.0 分值口径。v3 将图谱词典识别的履历证据
+ * 同时用于 PPR、经历分与文本解释（只提及不计入技能等级）。
  * 反事实与排序共用 {@link CounterfactualAnalyzer} / {@link MatchComparator}(v2.1 同款)。
  * 图谱不可用时的整体回退在服务层(RecommendationService,设计 §10.2):
  * 图谱未就绪 / 加载失败 / 开关关闭 → 直接走 v2.0 引擎,分数逐位一致。
@@ -54,6 +50,7 @@ public final class GraphMatchEngine {
     static final double GRADUATION_PENALTY = 3.0;
 
     private final SkillGraph graph;
+    private final SkillMentionIndex mentions;
     private final double damping;
     private final int maxIterations;
     private final double tolerance;
@@ -75,6 +72,7 @@ public final class GraphMatchEngine {
                             Map<Long, String> resourceBySkill,
                             Map<Long, Integer> hoursBySkill) {
         this.graph = graph;
+        this.mentions = new SkillMentionIndex(graph);
         this.damping = damping;
         this.maxIterations = maxIterations;
         this.tolerance = tolerance;
@@ -83,38 +81,77 @@ public final class GraphMatchEngine {
         this.hoursBySkill = Map.copyOf(hoursBySkill);
     }
 
-    /** 单岗位完整计算:五维 + 硬约束 + 置信度 + 优势/差距 + 文本解释(v2.0 键集)。 */
+    /** 对同一画像批量推荐时，只识别一次履历、求一次基础 PPR；不跨请求缓存个人数据。 */
+    public Prepared prepare(StudentProfile profile) {
+        return new Prepared(profile);
+    }
+
+    public final class Prepared {
+        private final StudentProfile profile;
+        private final ProfileEvidence evidence;
+        private final Map<Long, Double> affinity;
+
+        private Prepared(StudentProfile profile) {
+            this.profile = profile;
+            this.evidence = ProfileEvidence.extract(profile, mentions);
+            this.affinity = affinityFor(profile, evidence);
+        }
+
+        public GraphSkillScorer.SkillBreakdown breakdown(JobRequirement requirement) {
+            return GraphSkillScorer.breakdown(profile, requirement, affinity, graphWeight);
+        }
+
+        public MatchResult compute(long runId, long studentId, JobRequirement requirement) {
+            MatchEngine.ExperienceEvidence related = evidence.forJob(requirement);
+            Dimensions dims = dimensions(profile, requirement, related, affinity);
+            double conf = MatchEngine.round3(MatchEngine.confidence(profile, false));
+            MatchLevel level = MatchLevel.fromScore(dims.total());
+            List<Map<String, Object>> gaps = MatchEngine.gapItems(profile, requirement, true);
+            Map<String, Object> explanation = MatchEngine.explanationFields(profile, requirement,
+                    dims.skill(), dims.pref(), dims.bg(), dims.exp(), dims.pot(),
+                    dims.total(), conf, level, related, gaps);
+            if (dims.penalty() > 0) {
+                explanation.put("summary", explanation.get("summary") + "；岗位条件扣 "
+                        + MatchLevel.formatScore(dims.penalty()) + " 分（总分最低 0 分）");
+            }
+            explanation.put("confidence", explanation.get("confidence") + "，不代表录用概率。");
+            explanation.put("experience", explanation.get("experience")
+                    + evidence.describe(requirement));
+            explanation.put("evidenceRevision", "dictionary-1");
+            return new MatchResult(runId, studentId, requirement.job().id(),
+                    MatchEngine.dec1(dims.total()), MatchEngine.dec1(dims.skill()),
+                    MatchEngine.dec1(dims.pref()), MatchEngine.dec1(dims.bg()),
+                    MatchEngine.dec1(dims.exp()), MatchEngine.dec1(dims.pot()),
+                    MatchEngine.dec3(conf), level,
+                    JsonUtils.toJson(MatchEngine.strengthItems(profile, requirement)),
+                    JsonUtils.toJson(gaps), JsonUtils.toJson(explanation));
+        }
+
+        /** 只模拟技能等级变化；涉及个人化向量的反事实仍然重算 PPR。 */
+        public List<CounterfactualAnalyzer.Item> counterfactuals(JobRequirement requirement, int limit) {
+            MatchEngine.ExperienceEvidence related = evidence.forJob(requirement);
+            return CounterfactualAnalyzer.analyze(profile, requirement,
+                    changed -> dimensions(changed, requirement, related,
+                            changed == profile ? affinity : affinityFor(changed, evidence)).total(),
+                    limit);
+        }
+    }
+
+    /** 保留单岗位 API；服务批量打分使用 prepare。 */
     public MatchResult compute(long runId, long studentId,
                                StudentProfile profile, JobRequirement requirement) {
-        Dimensions dims = dimensions(profile, requirement);
-        double conf = MatchEngine.round3(MatchEngine.confidence(profile, false));
-        MatchLevel level = MatchLevel.fromScore(dims.total());
-        String explanation = MatchEngine.explanation(profile, requirement,
-                dims.skill(), dims.pref(), dims.bg(), dims.exp(), dims.pot(),
-                dims.total(), conf, level, false);
-        return new MatchResult(runId, studentId, requirement.job().id(),
-                MatchEngine.dec1(dims.total()), MatchEngine.dec1(dims.skill()),
-                MatchEngine.dec1(dims.pref()), MatchEngine.dec1(dims.bg()),
-                MatchEngine.dec1(dims.exp()), MatchEngine.dec1(dims.pot()),
-                MatchEngine.dec3(conf), level,
-                JsonUtils.toJson(MatchEngine.strengthItems(profile, requirement)),
-                JsonUtils.toJson(MatchEngine.gapItems(profile, requirement)),
-                explanation);
+        return prepare(profile).compute(runId, studentId, requirement);
     }
 
-    /** 技能分拆解(exact/graph 覆盖率与 graphConfidence;enhance.graph 数据源)。 */
     public GraphSkillScorer.SkillBreakdown breakdown(StudentProfile profile,
                                                      JobRequirement requirement) {
-        return GraphSkillScorer.breakdown(profile, requirement,
-                affinityOf(profile), graphWeight);
+        return prepare(profile).breakdown(requirement);
     }
 
-    /**
-     * 总分函数(反事实注入点:提升差距技能等级后整体重算,而非线性近似)。
-     * 与 {@link #compute} 同一实现(dimensions),口径逐位一致。
-     */
     public double totalScoreOf(StudentProfile profile, JobRequirement requirement) {
-        return dimensions(profile, requirement).total();
+        Prepared prepared = prepare(profile);
+        return dimensions(profile, requirement, prepared.evidence.forJob(requirement),
+                prepared.affinity).total();
     }
 
     /** 图谱路径证据(enhance.graph.paths):每个差距技能一条 ≤3 跳最短路径(无路径/超跳数不列)。 */
@@ -167,8 +204,12 @@ public final class GraphMatchEngine {
 
     /** 亲和度 = PPR 结果按 max 归一(图内技能全量为键;空个人化 → 全零)。 */
     Map<Long, Double> affinityOf(StudentProfile profile) {
+        return affinityFor(profile, ProfileEvidence.extract(profile, mentions));
+    }
+
+    private Map<Long, Double> affinityFor(StudentProfile profile, ProfileEvidence evidence) {
         Map<Long, Double> rank = PersonalizedPageRank.run(
-                graph, personalization(profile), damping, maxIterations, tolerance);
+                graph, personalization(profile, evidence), damping, maxIterations, tolerance);
         return PersonalizedPageRank.affinity(rank);
     }
 
@@ -178,49 +219,23 @@ public final class GraphMatchEngine {
      * 全零(无技能/项目/实习)→ 空个人化 → PPR 全零。
      */
     Map<Long, Double> personalization(StudentProfile profile) {
+        return personalization(profile, ProfileEvidence.extract(profile, mentions));
+    }
+
+    private Map<Long, Double> personalization(StudentProfile profile, ProfileEvidence evidence) {
         Map<Long, Double> raw = new LinkedHashMap<>();
         for (StudentSkill skill : profile.skills()) {
             if (graph.skillName(skill.skillId()) != null) {
                 raw.merge(skill.skillId(), ALPHA * skill.level() / 5.0, Double::sum);
             }
         }
-        Set<Long> projectUsed = new LinkedHashSet<>();
-        for (Project project : profile.projects()) {
-            for (String token : ValidationUtils.splitTechStack(project.techStack())) {
-                long id = resolveSkill(token);
-                if (id != -1) {
-                    projectUsed.add(id);
-                }
-            }
-        }
-        for (long id : projectUsed) {
+        for (long id : evidence.projectSkills()) {
             raw.merge(id, BETA, Double::sum);
         }
-        Set<Long> internshipUsed = new LinkedHashSet<>();
-        for (long id : graph.skillIds()) {
-            String name = graph.skillName(id);
-            if (name == null || name.isBlank()) {
-                continue;
-            }
-            String lowered = name.toLowerCase(Locale.ROOT);
-            for (Experience experience : profile.experiences()) {
-                if (experience.description() != null
-                        && experience.description().toLowerCase(Locale.ROOT).contains(lowered)) {
-                    internshipUsed.add(id);
-                    break;
-                }
-            }
-        }
-        for (long id : internshipUsed) {
+        for (long id : evidence.internshipSkills()) {
             raw.merge(id, GAMMA, Double::sum);
         }
         return raw;
-    }
-
-    /** 技术栈 token → 图内技能 id:先归一化(别名表)再原词回退;图外 → −1。 */
-    private long resolveSkill(String token) {
-        long id = graph.skillIdByName(SkillNormalizer.normalizeSkill(token));
-        return id != -1 ? id : graph.skillIdByName(token);
     }
 
     // ------------------------------------------------------------------
@@ -272,11 +287,11 @@ public final class GraphMatchEngine {
         return sources;
     }
 
-    /** 差距技能(coverage &lt; 0.8)按 weight×(1−coverage) 降序取前 3(与展示差距同口径)。 */
+    /** 差距技能(当前等级低于要求)按 weight×(1−coverage) 降序取前 3(与展示差距同口径)。 */
     private static List<Long> gapIdsByPriority(StudentProfile profile,
                                                 JobRequirement requirement) {
         return requirement.skills().stream()
-                .filter(js -> MatchEngine.coverageOf(profile, js) < 0.8)
+                .filter(js -> profile.levelOf(js.skillId()) < js.minLevel())
                 .sorted(Comparator.comparingDouble((JobSkill js) -> -js.weight().doubleValue()
                         * (1.0 - MatchEngine.coverageOf(profile, js))))
                 .limit(3)
@@ -302,18 +317,21 @@ public final class GraphMatchEngine {
     // ------------------------------------------------------------------
 
     /** 五维(各 round1)+ 总分(round1(五维和 − 硬约束));compute 与反事实共用。 */
-    private Dimensions dimensions(StudentProfile profile, JobRequirement requirement) {
-        double skill = MatchEngine.round1(breakdown(profile, requirement).skillScore());
+    private Dimensions dimensions(StudentProfile profile, JobRequirement requirement,
+                                  MatchEngine.ExperienceEvidence related,
+                                  Map<Long, Double> affinity) {
+        double skill = MatchEngine.round1(GraphSkillScorer.breakdown(
+                profile, requirement, affinity, graphWeight).skillScore());
         double pref = MatchEngine.round1(MatchEngine.preferenceScore(profile, requirement));
         double bg = MatchEngine.round1(MatchEngine.backgroundScore(profile, requirement));
-        double exp = MatchEngine.round1(MatchEngine.experienceScore(profile, requirement, false));
+        double exp = MatchEngine.round1(related.score(profile));
         double pot = MatchEngine.round1(MatchEngine.potentialScore(profile));
-        double total = MatchEngine.round1(skill + pref + bg + exp + pot
-                - hardPenalty(profile, requirement));
-        return new Dimensions(skill, pref, bg, exp, pot, total);
+        double penalty = hardPenalty(profile, requirement);
+        double total = MatchEngine.round1(Math.max(0, skill + pref + bg + exp + pot - penalty));
+        return new Dimensions(skill, pref, bg, exp, pot, penalty, total);
     }
 
     private record Dimensions(double skill, double pref, double bg,
-                             double exp, double pot, double total) {
+                             double exp, double pot, double penalty, double total) {
     }
 }

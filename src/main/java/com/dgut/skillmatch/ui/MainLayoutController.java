@@ -2,7 +2,10 @@ package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.ui.component.RouteIcon;
 import javafx.fxml.FXML;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
@@ -38,6 +41,8 @@ public class MainLayoutController {
     @FXML
     private VBox navBox;
     @FXML
+    private ScrollPane navScroll;
+    @FXML
     private StackPane contentPane;
 
     private Navigator nav;
@@ -50,7 +55,12 @@ public class MainLayoutController {
 
     @FXML
     private void initialize() {
-        // 导航在 bind() 中构建(需要 Navigator 与已登录会话)。
+        Tooltip fullName = new Tooltip();
+        fullName.textProperty().bind(userLabel.textProperty());
+        userLabel.setTooltip(fullName);
+        Tooltip fullMode = new Tooltip();
+        fullMode.textProperty().bind(modeBanner.textProperty());
+        modeBanner.setTooltip(fullMode);
     }
 
     /** 登录成功或切换学生工作区后调用:重建导航、用户信息与横幅。 */
@@ -67,7 +77,7 @@ public class MainLayoutController {
     /** 标题 + 内容 + 导航高亮(由 Navigator 调用)。 */
     public void setPage(String title, String route, Page page) {
         pageTitle.setText(title);
-        page.prefWidthProperty().bind(contentPane.widthProperty().subtract(48));
+        pageTitle.setTooltip(new Tooltip(title));
         contentPane.getChildren().setAll(Navigator.scrollable(page));
         highlight(route);
     }
@@ -80,6 +90,7 @@ public class MainLayoutController {
     }
 
     private void buildNav() {
+        navScroll.setVvalue(0);
         navBox.getChildren().clear();
         navButtons.clear();
         Role role = sessions.role();
@@ -113,11 +124,14 @@ public class MainLayoutController {
         addNav("certificates", "证书荣誉", nav::certificates);
         addNav("preference", "求职偏好", nav::preference);
         if (role == Role.STUDENT) {
+            addGroup("探索岗位");
             addNav("jobs", "岗位库", nav::jobs);
             // F-04:我的岗位订阅(岗位库「保存为订阅」的配套页 + 首页提醒)。
             addNav("job-alerts", "我的订阅", nav::jobAlerts);
+            addNav("applications", "求职进度", () -> nav.applicationTracker(null));
             addNav("recommendation", "智能推荐", nav::recommendation);
             addNav("competitiveness", "竞争力分析", nav::competitiveness);
+            addGroup("求职工具");
             addNav("resume-analysis", "简历诊断", nav::resumeAnalysis);
             // F-03:简历导出(画像 → Markdown/HTML,下载到本地文件)。
             addNav("resume-export", "简历导出", nav::resumeExport);
@@ -141,7 +155,8 @@ public class MainLayoutController {
     }
 
     private void addNav(String route, String text, Runnable action) {
-        ToggleButton button = new ToggleButton(text);
+        ToggleButton button = new ToggleButton(text, new RouteIcon(route));
+        button.setId("route-" + route);
         button.getStyleClass().add("nav-item");
         button.setMaxWidth(Double.MAX_VALUE);
         button.setOnAction(event -> action.run());

@@ -18,6 +18,20 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOG="$ROOT/../tools/mysqld-3307.log"
 PORT=3307
+source "$ROOT/scripts/load-env.sh"
+case "${1:-}" in
+  init) sm_load_env "$ROOT/.env"; sm_check_passwords init ;;
+  stop) sm_load_env "$ROOT/.env" ;;
+  status|start) ;;
+  *) echo "用法:bash scripts/setup-db.sh {init|start|stop|status}" >&2; exit 2 ;;
+esac
+# 管理员、业务及模型配置均不传给后台 MySQL 服务。
+export -n SKILLMATCH_DB_ROOT_PASSWORD SKILLMATCH_DB_PASSWORD SKILLMATCH_LLM_API_KEY
+if ! command -v cygpath >/dev/null 2>&1; then
+  echo '本地独立 MySQL 脚本仅支持 Windows Git Bash。其他平台可用 docker compose up -d --wait。' >&2
+  exit 1
+fi
+mkdir -p "$(dirname "$LOG")"
 
 # 数据目录:项目路径纯 ASCII 时放 ../tools/mysql-data(随项目走);
 # 项目路径含中文时,MySQL 在 Windows 按 ANSI 代码页解析文件路径会截断(实测:
@@ -66,53 +80,44 @@ MYSQL="$(find_mysql_bin mysql)"
 MYSQLADMIN="$(find_mysql_bin mysqladmin)"
 echo "使用 MySQL 二进制:$MYSQLD"
 
-load_env() {
-  if [ ! -f "$ROOT/.env" ]; then
-    echo "缺少 .env:先执行 cp .env.example .env 并填写两个口令" >&2
-    exit 1
-  fi
-  set -a
-  # shellcheck disable=SC1091
-  . "$ROOT/.env"
-  set +a
+# 仅操作由本脚本显式写 PID 文件且确实占用本项目端口的进程。
+# 拒绝接管同端口的其他 MySQL、Docker 或其他服务(旧实例须先在旧版停止)。
+listener_pid() {
+  netstat -ano -p tcp | awk -v port="$PORT" '$2 ~ (":" port "$") && $4 ~ /^LISTEN/ && !found {gsub(/[^0-9]/, "", $5); print $5; found=1}'
 }
 
-port_listening() {
-  netstat -an | grep ":$PORT " | grep -q LISTEN
+own_instance() {
+  local pid
+  [[ -s "$DATA/skillmatch.pid" ]] || return 1
+  pid="$(tr -d '[:space:]' < "$DATA/skillmatch.pid")"
+  [[ "$pid" =~ ^[0-9]+$ && "$pid" == "$1" ]]
 }
 
 wait_port() {
-  local i
-  for i in $(seq 1 60); do
-    if port_listening; then
+  local i pid
+  for i in {1..60}; do
+    pid="$(listener_pid)"
+    if [[ -n "$pid" ]] && own_instance "$pid"; then
       return 0
     fi
     sleep 1
   done
-  echo "等待端口 $PORT 就绪超时;请查看 $LOG" >&2
+  echo "等待本项目实例 $PORT 就绪超时;请查看 $LOG" >&2
   return 1
 }
 
-# root 连接参数:优先无口令(刚 initialize-insecure),失败再用 .env 的 root 口令
-root_args() {
-  if "$MYSQL" --no-defaults -h 127.0.0.1 -P "$PORT" -u root -e "SELECT 1" >/dev/null 2>&1; then
-    ROOT_ARGS=(-u root)
-  else
-    load_env
-    if "$MYSQL" --no-defaults -h 127.0.0.1 -P "$PORT" -u root \
-        -p"${SKILLMATCH_DB_ROOT_PASSWORD:?}" -e "SELECT 1" >/dev/null 2>&1; then
-      ROOT_ARGS=(-u root -p"$SKILLMATCH_DB_ROOT_PASSWORD")
-    else
-      echo "root 无法登录:检查 .env 的 SKILLMATCH_DB_ROOT_PASSWORD 是否与实例一致" >&2
-      exit 1
-    fi
-  fi
-}
-
 cmd_init() {
+  local root_pw app_pw initial_password="$SKILLMATCH_DB_ROOT_PASSWORD"
+  local pid
+  pid="$(listener_pid)"
+  if [[ -n "$pid" ]] && ! own_instance "$pid"; then
+    echo "端口 $PORT 已被其他实例占用，拒绝初始化。" >&2
+    exit 1
+  fi
   if [ -d "$DATA/mysql" ]; then
     echo "数据目录已存在,跳过初始化($(cygpath -w "$DATA" 2>/dev/null || echo "$DATA"))"
   else
+    initial_password=""
     echo "初始化独立数据目录(不使用系统服务的目录)…"
     mkdir -p "$DATA"
     "$MYSQLD" --no-defaults --initialize-insecure \
@@ -121,20 +126,20 @@ cmd_init() {
   fi
   cmd_start
   echo "配置 root 口令、建库、建应用账号…"
-  load_env
-  ROOT_PW="${SKILLMATCH_DB_ROOT_PASSWORD:?请在 .env 设置 SKILLMATCH_DB_ROOT_PASSWORD}"
-  APP_PW="${SKILLMATCH_DB_PASSWORD:?请在 .env 设置 SKILLMATCH_DB_PASSWORD}"
-  root_args
-  "$MYSQL" --no-defaults -h 127.0.0.1 -P "$PORT" "${ROOT_ARGS[@]}" <<SQL
-ALTER USER 'root'@'localhost' IDENTIFIED BY '$ROOT_PW';
+  # 仅将初始口令提供给本次 mysql 子进程。禁用反斜杠转义并加倍单引号。
+  root_pw="$(printf '%s' "$SKILLMATCH_DB_ROOT_PASSWORD" | sed "s/'/''/g")"
+  app_pw="$(printf '%s' "$SKILLMATCH_DB_PASSWORD" | sed "s/'/''/g")"
+  MYSQL_PWD="$initial_password" "$MYSQL" --no-defaults -h 127.0.0.1 -P "$PORT" -u root <<SQL
+SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';
+ALTER USER 'root'@'localhost' IDENTIFIED BY '$root_pw';
 CREATE DATABASE IF NOT EXISTS skillmatch
   DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_0900_ai_ci;
 CREATE DATABASE IF NOT EXISTS skillmatch_test
   DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_0900_ai_ci;
-CREATE USER IF NOT EXISTS 'skillmatch'@'localhost' IDENTIFIED BY '$APP_PW';
-ALTER USER 'skillmatch'@'localhost' IDENTIFIED BY '$APP_PW';
-CREATE USER IF NOT EXISTS 'skillmatch'@'%' IDENTIFIED BY '$APP_PW';
-ALTER USER 'skillmatch'@'%' IDENTIFIED BY '$APP_PW';
+CREATE USER IF NOT EXISTS 'skillmatch'@'localhost' IDENTIFIED BY '$app_pw';
+ALTER USER 'skillmatch'@'localhost' IDENTIFIED BY '$app_pw';
+CREATE USER IF NOT EXISTS 'skillmatch'@'%' IDENTIFIED BY '$app_pw';
+ALTER USER 'skillmatch'@'%' IDENTIFIED BY '$app_pw';
 GRANT ALL PRIVILEGES ON skillmatch.* TO 'skillmatch'@'localhost';
 GRANT ALL PRIVILEGES ON skillmatch.* TO 'skillmatch'@'%';
 GRANT ALL PRIVILEGES ON skillmatch_test.* TO 'skillmatch'@'localhost';
@@ -145,16 +150,26 @@ SQL
 }
 
 cmd_start() {
-  if port_listening; then
-    echo "实例已在运行(127.0.0.1:$PORT)"
-    return 0
+  local pid
+  pid="$(listener_pid)"
+  if [[ -n "$pid" ]]; then
+    if own_instance "$pid"; then
+      echo "实例已在运行(127.0.0.1:$PORT)"
+      return 0
+    fi
+    echo "端口 $PORT 非本项目实例，拒绝接管。" >&2
+    exit 1
+  fi
+  if [[ ! -d "$DATA/mysql" ]]; then
+    echo "尚未初始化，请先执行 bash scripts/setup-db.sh init。" >&2
+    exit 1
   fi
   echo "启动独立实例(127.0.0.1:$PORT,数据目录 $(cygpath -w "$DATA" 2>/dev/null || echo "$DATA"))…"
   mkdir -p "$DATA"
-  # --mysqlx-bind-address:X 协议(33060)同样只听回环,满足"一切监听 127.0.0.1"红线
+  # 本项目只用传统协议，禁用 X 协议，避免与系统 MySQL 的 33060 冲突。
   nohup "$MYSQLD" --no-defaults \
     --datadir="$DATA_DOS" \
-    --port="$PORT" --bind-address=127.0.0.1 --mysqlx-bind-address=127.0.0.1 \
+    --port="$PORT" --bind-address=127.0.0.1 --mysqlx=OFF --pid-file="$DATA_DOS\skillmatch.pid" \
     --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci \
     --console >"$LOG" 2>&1 &
   wait_port
@@ -162,27 +177,32 @@ cmd_start() {
 }
 
 cmd_stop() {
-  load_env
-  ROOT_PW="${SKILLMATCH_DB_ROOT_PASSWORD:?}"
-  "$MYSQLADMIN" --no-defaults -h 127.0.0.1 -P "$PORT" -u root -p"$ROOT_PW" shutdown
-  # Windows 下 shutdown 返回后文件锁可能尚未释放(实测 <1s),
-  # 立即重启会因 ibdata1 不可写而中止 → 等待 mysqld 进程完全退出
-  local i
-  for i in $(seq 1 15); do
-    if ! tasklist //FI "IMAGENAME eq mysqld.exe" 2>/dev/null | grep -qi mysqld; then
-      break
-    fi
+  local pid i
+  pid="$(listener_pid)"
+  if [[ -z "$pid" ]]; then echo "未运行"; return 0; fi
+  if ! own_instance "$pid"; then
+    echo "端口 $PORT 非本项目实例，拒绝关闭。" >&2
+    exit 1
+  fi
+  MYSQL_PWD="${SKILLMATCH_DB_ROOT_PASSWORD:?}" "$MYSQLADMIN" --no-defaults -h 127.0.0.1 -P "$PORT" -u root shutdown
+  for i in {1..20}; do
+    if [[ ! -e "$DATA/skillmatch.pid" ]]; then echo "已停止"; return 0; fi
     sleep 1
   done
-  echo "已停止"
+  echo "进程仍在清理，请等待后重试。" >&2
+  return 1
 }
 
 cmd_status() {
-  if port_listening; then
-    echo "运行中:127.0.0.1:$PORT"
-    netstat -an | grep ":$PORT " || true
-  else
+  local pid
+  pid="$(listener_pid)"
+  if [[ -z "$pid" ]]; then
     echo "未运行"
+  elif own_instance "$pid"; then
+    echo "运行中:127.0.0.1:$PORT"
+  else
+    echo "端口 $PORT 已被其他实例占用。"
+    return 1
   fi
 }
 
@@ -191,5 +211,4 @@ case "${1:-}" in
   start) cmd_start ;;
   stop) cmd_stop ;;
   status) cmd_status ;;
-  *) echo "用法:scripts/setup-db.sh {init|start|stop|status}" >&2; exit 2 ;;
 esac
