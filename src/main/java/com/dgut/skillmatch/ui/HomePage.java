@@ -17,13 +17,13 @@ import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import com.dgut.skillmatch.ui.component.AdaptiveGrid;
-import com.dgut.skillmatch.ui.component.DepartureArt;
+import com.dgut.skillmatch.ui.component.Skyrail;
 import com.dgut.skillmatch.ui.component.RouteIcon;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
-import javafx.scene.shape.Rectangle;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.VBox;
 
 import java.util.ArrayList;
@@ -58,25 +58,10 @@ public class HomePage extends Page {
     @Override
     protected void build() {
         welcomeTitle.setText("你好，" + displayName() + "！");
-        welcomeTitle.getStyleClass().add("flight-title");
-        welcomeTitle.setWrapText(true);
-        subtitle.getStyleClass().add("flight-caption");
-        subtitle.setWrapText(true);
-        Button explore = new Button("探索岗位   →");
-        explore.getStyleClass().add("flight-action");
+        welcomeTitle.setTooltip(new Tooltip(welcomeTitle.getText()));
+        Button explore = new Button("探索岗位    →");
         explore.setOnAction(event -> nav.jobs());
-        VBox overlay = new VBox(welcomeTitle, subtitle, explore);
-        overlay.getStyleClass().add("flight-overlay");
-        StackPane cover = DepartureArt.horizon();
-        cover.getChildren().add(overlay);
-        cover.getStyleClass().add("flight-hero");
-        Rectangle clip = new Rectangle();
-        clip.widthProperty().bind(cover.widthProperty());
-        clip.heightProperty().bind(cover.heightProperty());
-        clip.setArcWidth(32);
-        clip.setArcHeight(32);
-        cover.setClip(clip);
-        getChildren().add(cover);
+        getChildren().add(Skyrail.cover(welcomeTitle, subtitle, explore));
         getChildren().add(new AdaptiveGrid(185,
                 shortcut("profile", "完善画像", "更新技能与项目经历", nav::profile),
                 shortcut("jobs", "岗位库", "浏览、收藏心仪岗位", nav::jobs),

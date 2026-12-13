@@ -17,6 +17,10 @@ public final class DepartureArt extends StackPane {
     }
     private final ImageView art;
 
+    static Image illustration(boolean character) {
+        return character ? ART : Horizon.IMAGE;
+    }
+
     public static DepartureArt horizon() {
         return new DepartureArt(Horizon.IMAGE);
     }

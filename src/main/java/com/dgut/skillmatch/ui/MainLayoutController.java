@@ -3,6 +3,9 @@ package com.dgut.skillmatch.ui;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.ui.component.RouteIcon;
+import com.dgut.skillmatch.ui.component.Skyrail;
+import javafx.geometry.Pos;
+import javafx.scene.layout.HBox;
 import javafx.fxml.FXML;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
@@ -78,6 +81,14 @@ public class MainLayoutController {
     public void setPage(String title, String route, Page page) {
         pageTitle.setText(title);
         pageTitle.setTooltip(new Tooltip(title));
+        if (!"home".equals(route)) {
+            int station = 1;
+            for (String key : navButtons.keySet()) {
+                if (key.equals(route)) break;
+                station++;
+            }
+            page.getChildren().add(0, Skyrail.chapter(title, route, station));
+        }
         contentPane.getChildren().setAll(Navigator.scrollable(page));
         highlight(route);
     }
@@ -93,6 +104,7 @@ public class MainLayoutController {
         navScroll.setVvalue(0);
         navBox.getChildren().clear();
         navButtons.clear();
+        navBox.getChildren().add(Skyrail.pass());
         Role role = sessions.role();
         boolean workspace = role != Role.STUDENT && sessions.targetStudentId() != null;
         if (workspace) {
@@ -155,7 +167,12 @@ public class MainLayoutController {
     }
 
     private void addNav(String route, String text, Runnable action) {
-        ToggleButton button = new ToggleButton(text, new RouteIcon(route));
+        Label number = new Label(Skyrail.number(navButtons.size() + 1));
+        number.getStyleClass().add("station-number");
+        HBox stop = new HBox(9, number, new RouteIcon(route));
+        stop.setAlignment(Pos.CENTER_LEFT);
+        stop.setMouseTransparent(true);
+        ToggleButton button = new ToggleButton(text, stop);
         button.setId("route-" + route);
         button.getStyleClass().add("nav-item");
         button.setMaxWidth(Double.MAX_VALUE);

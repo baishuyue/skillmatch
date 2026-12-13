@@ -1,0 +1,52 @@
+/* 青空求职线：广告画、站牌与纸票。仅应用在登录后的工作区。 */
+.main { -fx-background-color: #f6f3e9; }
+.main .top-bar {
+    -fx-background-color: #fffdf5;
+    -fx-border-color: transparent transparent #152e57 transparent;
+    -fx-border-width: 0 0 2 0;
+    -fx-padding: 8 18;
+}
+.main .brand { -fx-text-fill: #112c5d; -fx-font-style: italic; -fx-font-size: 22px; }
+.main .user-chip { -fx-background-color: #ece9df; -fx-text-fill: #17335a; -fx-background-radius: 3; }
+.main .nav-scroll, .main .nav-scroll > .viewport, .main .nav-scroll > .scroll-bar:vertical,
+.main .nav { -fx-background-color: #10234b; -fx-border-width: 0; }
+.main .nav { -fx-padding: 10 7; }
+.main .nav-scroll > .scroll-bar:vertical .thumb { -fx-background-color: #476595; }
+.main .nav-group { -fx-text-fill: #9ec9f9; -fx-padding: 10 0 3 8; -fx-font-size: 12px; }
+.main .nav-item {
+    -fx-padding: 5 5 5 7; -fx-graphic-text-gap: 9; -fx-text-fill: #e7f0ff;
+    -fx-background-radius: 2; -fx-background-color: transparent;
+}
+.main .nav-item:hover, .main .nav-item:focused { -fx-background-color: #214982; -fx-effect: null; }
+.main .nav-item:selected, .main .nav-item:selected:hover {
+    -fx-background-color: #ff6b44, #ffce57; -fx-background-insets: 0, 0 0 0 4;
+    -fx-text-fill: #10234b; -fx-font-weight: bold;
+}
+.main .nav-item .route-icon { -fx-stroke: #c9e3ff; }
+.main .nav-item:selected .route-icon { -fx-stroke: #10234b; }
+.station-number {
+    -fx-border-color: #5376a5; -fx-border-radius: 20; -fx-border-width: 1;
+    -fx-text-fill: #bedcff; -fx-font-size: 11px; -fx-alignment: center;
+    -fx-min-width: 23; -fx-min-height: 23; -fx-font-weight: bold;
+}
+.nav-item:selected .station-number { -fx-background-color: #10234b; -fx-background-radius: 20; -fx-border-color: #10234b; -fx-text-fill: white; }
+.line-name { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: white; }
+.line-code { -fx-font-size: 10px; -fx-text-fill: #fff3d0; -fx-font-weight: bold; }
+.pass-words { -fx-alignment: center-left; -fx-padding: 0 0 0 12; }
+.main .page { -fx-spacing: 13; -fx-padding: 16 18 22 18; }
+.cover-words { -fx-alignment: center-left; -fx-padding: 0 20 0 30; }
+.cover-kicker { -fx-text-fill: #ffd468; -fx-font-size: 12px; -fx-font-weight: bold; }
+.cover-greeting { -fx-font-size: 29px; -fx-font-weight: bold; -fx-text-fill: white; }
+.cover-caption { -fx-text-fill: #d5e8ff; -fx-font-size: 14px; }
+.cover-action {
+    -fx-padding: 8 18; -fx-background-color: #ffc84a; -fx-text-fill: #10234b;
+    -fx-font-weight: bold; -fx-font-size: 15px; -fx-background-radius: 2; -fx-cursor: hand;
+}
+.cover-action:hover, .cover-action:focused { -fx-background-color: #fff2af; }
+.cover-seal {
+    -fx-text-fill: #fff7e7; -fx-font-size: 17px; -fx-font-weight: bold;
+    -fx-background-color: #dc492e; -fx-rotate: 8; -fx-border-color: #fff9e2;
+    -fx-border-insets: 3; -fx-border-width: 1.5; -fx-padding: 6 9;
+}
+.chapter-words { -fx-padding: 0 0 0 22; -fx-alignment: center-left; }
+.chapter-title { -fx-font-size: 23px; -fx-text-fill: white; -fx-font-weight: bold; }

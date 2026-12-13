@@ -3,12 +3,12 @@
 <?import javafx.scene.layout.*?>
 <?import javafx.scene.shape.SVGPath?>
 <BorderPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml/1"
-            styleClass="main" minWidth="0" minHeight="0"
+            stylesheets="@../css/skyrail.css" styleClass="main" minWidth="0" minHeight="0"
             fx:controller="com.dgut.skillmatch.ui.MainLayoutController">
     <top>
         <HBox styleClass="top-bar" spacing="12" minWidth="0">
             <Label text="SkillMatch" styleClass="brand" minWidth="-Infinity">
-                <graphic><SVGPath content="M1 13 L33 2 L21 27 L13 18 L26 8 L10 16 Z M13 20 L17 24 L12 28 Z" fill="#255cda"/></graphic>
+                <graphic><SVGPath content="M1 13 L33 2 L21 27 L13 18 L26 8 L10 16 Z M13 20 L17 24 L12 28 Z" fill="#ef522f"/></graphic>
             </Label>
             <Separator orientation="VERTICAL" maxHeight="24"/>
             <Label fx:id="pageTitle" text="首页" styleClass="page-title" minWidth="-Infinity"/>
@@ -24,7 +24,7 @@
     <left>
         <ScrollPane fx:id="navScroll" styleClass="nav-scroll" fitToWidth="true"
                     focusTraversable="false" minHeight="0" prefWidth="200" minWidth="200">
-            <VBox fx:id="navBox" styleClass="nav" spacing="3"/>
+            <VBox fx:id="navBox" styleClass="nav" spacing="1"/>
         </ScrollPane>
     </left>
     <center>
