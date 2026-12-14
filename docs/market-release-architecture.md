@@ -27,4 +27,4 @@
 - 空白库起步，不导入演示账号。用 [Flyway 版本迁移](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/versioned-migrations) 单独执行；不把含 DROP 的 db/schema.sql 当更新脚本。先加后删，回填对数、对归属、对时间。[MySQL DDL 可隐式提交](https://dev.mysql.com/doc/refman/8.4/en/implicit-commit.html)，不要假设整批能回滚。
 - 应用回退保持上一版兼容 API 和签名客户端，不回退到直连数据库的旧制品。备份在隔离环境恢复验证，[时间点恢复](https://dev.mysql.com/doc/refman/8.4/en/point-in-time-recovery.html)试点目标 RPO≤15 分钟、RTO≤2 小时；必须以实际恢复记录为准。
 
-本文件是设计方案；未搭建服务端、托管数据库或生产网络。
+本文件是目标架构。当前另有[本机只读岗位目录试点](catalog-pilot.md)，只验证独立进程从隔离 MySQL 读取已发布岗位；桌面端仍直连数据库，尚未搭建完整服务端、托管数据库或生产网络。

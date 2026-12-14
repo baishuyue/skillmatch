@@ -39,6 +39,7 @@ import com.dgut.skillmatch.service.AuditQueryService;
 import com.dgut.skillmatch.service.AuthService;
 import com.dgut.skillmatch.service.CompetitivenessService;
 import com.dgut.skillmatch.service.DashboardService;
+import com.dgut.skillmatch.service.DatabaseMonitorService;
 import com.dgut.skillmatch.service.DictionaryService;
 import com.dgut.skillmatch.service.ExportAuditService;
 import com.dgut.skillmatch.service.JobAlertService;
@@ -107,6 +108,7 @@ public final class AppContext {
     private final DictionaryService dictionaryService;
     private final UserService userService;
     private final DashboardService dashboardService;
+    private final DatabaseMonitorService databaseMonitorService;
     private final LlmService llmService;
     private final ResumeAnalysisService resumeAnalysisService;
     private final CompetitivenessService competitivenessService;
@@ -154,6 +156,7 @@ public final class AppContext {
 
         // ---- 服务(依赖 DAO + 事务管理器)
         this.accessService = new AccessService(userDao, studentDao);
+        this.databaseMonitorService = new DatabaseMonitorService(connectionManager);
         this.authService = new AuthService(userDao, studentDao, tx);
         this.studentService = new StudentService(accessService, tx, studentDao,
                 majorDao, studentSkillDao, skillDao, projectDao, experienceDao,
@@ -381,6 +384,10 @@ public final class AppContext {
 
     public UserService userService() {
         return userService;
+    }
+
+    public DatabaseMonitorService databaseMonitorService() {
+        return databaseMonitorService;
     }
 
     public DashboardService dashboardService() {

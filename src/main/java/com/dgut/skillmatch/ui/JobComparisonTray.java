@@ -37,6 +37,7 @@ final class JobComparisonTray extends VBox {
         setSpacing(6);
         Label title = new Label("岗位对比");
         title.getStyleClass().add("compare-heading");
+        title.setMinWidth(USE_PREF_SIZE);
         hint.getStyleClass().add("compare-note");
         hint.setMaxWidth(Double.MAX_VALUE);
         hint.setWrapText(true);
@@ -81,10 +82,10 @@ final class JobComparisonTray extends VBox {
         open.setDisable(n < 2);
         clear.setDisable(n == 0);
         hint.setText(switch (n) {
-            case 0 -> "单击选中，加入 2–3 个在招岗位";
+            case 0 -> "可选 2–3 个在招岗位";
             case 1 -> "再选一个，可跨页添加";
             case 2 -> "可再选一个，或查看共性补缺";
-            default -> "已选满，点击下方岗位可移除";
+            default -> "已选满，点票签移除";
         });
     }
 

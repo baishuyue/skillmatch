@@ -10,6 +10,7 @@ public final class RouteIcon extends StackPane {
         path.getStyleClass().add("route-icon");
         path.setContent(switch (route) {
             case "home" -> "M2 9 L10 2 L18 9 V18 H13 V12 H7 V18 H2 Z";
+            case "admin-db" -> "M2 5 A8 3 0 1 0 18 5 A8 3 0 1 0 2 5 M2 5 V15 A8 3 0 0 0 18 15 V5 M2 10 A8 3 0 0 0 18 10";
             case "dashboard" -> "M2 18 H18 M4 14 V9 M10 14 V2 M16 14 V6";
             case "profile", "user-admin" -> "M6 6 A4 4 0 1 0 14 6 A4 4 0 1 0 6 6 M2 18 C2 10 18 10 18 18";
             case "skills" -> "M10 1 L18 7 L15 17 H5 L2 7 Z M10 1 V10 L15 17 M10 10 L2 7";

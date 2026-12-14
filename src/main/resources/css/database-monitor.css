@@ -1,0 +1,66 @@
+/* 青空求职线 · 数据站。此样式只加载在独立 Stage。 */
+.db-monitor, .db-monitor .scroll-pane, .db-monitor .scroll-pane > .viewport {
+    -fx-background-color: #f5f2e9;
+}
+.db-monitor .scroll-pane { -fx-padding: 0; }
+.db-monitor .scroll-pane:focused { -fx-background-insets: 0; }
+.db-monitor .db-toolbar {
+    -fx-background-color: #102753;
+    -fx-padding: 10 22;
+    -fx-border-color: transparent transparent #ffbf4b transparent;
+    -fx-border-width: 0 0 3 0;
+}
+.db-monitor .route-icon {
+    -fx-stroke: #ffcf63; -fx-stroke-width: 1.8; -fx-fill: transparent;
+}
+.db-monitor .db-brand { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: white; }
+.db-monitor .db-tag { -fx-font-size: 13px; -fx-text-fill: #c4d7ef; }
+.db-monitor .button, .db-monitor .toggle-button {
+    -fx-cursor: hand; -fx-font-weight: bold; -fx-font-size: 14px;
+    -fx-padding: 6 15; -fx-background-radius: 3; -fx-background-insets: 0;
+    -fx-text-fill: #102753; -fx-background-color: #e7f0ff;
+}
+.db-monitor .button.db-primary { -fx-background-color: #ffcf63; }
+.db-monitor .button:hover, .db-monitor .toggle-button:hover { -fx-background-color: #ffeba9; }
+.db-monitor .button:focused, .db-monitor .toggle-button:focused {
+    -fx-background-color: #ed6737, #fff5cb; -fx-background-insets: -2, 0;
+}
+.db-monitor .db-page { -fx-padding: 18 22 24; }
+.db-monitor .db-banner {
+    -fx-border-width: 2; -fx-border-color: #102753;
+    -fx-background-color: #102753;
+    -fx-min-height: 140; -fx-max-height: 140; -fx-pref-height: 140;
+}
+.db-monitor .db-tint {
+    -fx-background-color: linear-gradient(to right, rgba(9,35,76,1) 0%, rgba(9,35,76,.97) 31%, rgba(9,35,76,0) 66%);
+}
+.db-monitor .db-caption { -fx-alignment: center-left; -fx-padding: 0 22; }
+.db-monitor .db-kicker { -fx-text-fill: #ffd36f; -fx-font-weight: bold; -fx-font-size: 12px; }
+.db-monitor .db-title { -fx-text-fill: white; -fx-font-size: 30px; -fx-font-weight: bold; }
+.db-monitor .db-time { -fx-text-fill: #e8f4ff; -fx-font-size: 13px; }
+.db-monitor .db-online, .db-monitor .db-good {
+    -fx-background-color: #c5f6e1; -fx-text-fill: #09523f; -fx-font-weight: bold;
+    -fx-background-radius: 3; -fx-font-size: 13px; -fx-padding: 3 9;
+}
+.db-monitor .db-warning { -fx-text-fill: #98361e; -fx-font-weight: bold; -fx-font-size: 14px; }
+.db-monitor .db-status { -fx-padding: 0 20; }
+.db-monitor .db-status-value { -fx-text-fill: #1b3b68; -fx-font-size: 17px; -fx-font-weight: bold; }
+.db-monitor .db-hint { -fx-text-fill: #47617b; -fx-font-size: 13px; }
+.db-monitor .db-board {
+    -fx-background-color: #fffefa; -fx-border-color: #334f71; -fx-border-width: 1.2;
+    -fx-padding: 13 18 16; -fx-effect: dropshadow(gaussian, #bec2bf, 0, 1, 2, 2);
+}
+.db-monitor .db-heading {
+    -fx-text-fill: #132e5d; -fx-font-size: 18px; -fx-font-weight: bold;
+    -fx-border-color: #ee6841; -fx-border-width: 0 0 0 4; -fx-padding: 0 0 0 10;
+}
+.db-monitor .db-metrics, .db-monitor .db-baseline, .db-monitor .db-list {
+    -fx-border-color: #b6bbc1; -fx-border-width: 1 0 0 0;
+    -fx-border-style: segments(4, 4); -fx-padding: 8 0 0;
+}
+.db-monitor .db-number { -fx-font-size: 29px; -fx-text-fill: #173e7e; -fx-font-weight: bold; }
+.db-monitor .db-field { -fx-font-size: 14px; -fx-text-fill: #314b6b; }
+.db-monitor .db-baseline-value { -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #143d73; }
+.db-monitor .db-list { -fx-vgap: 7; -fx-hgap: 12; }
+.db-monitor .db-table { -fx-font-size: 13px; -fx-text-fill: #173f64; }
+.db-monitor .db-message { -fx-text-fill: #173553; -fx-font-size: 17px; -fx-padding: 34; }

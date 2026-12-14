@@ -10,6 +10,7 @@ import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.UserStatus;
 import com.dgut.skillmatch.recommendation.AlgorithmVersion;
 import com.dgut.skillmatch.recommendation.EvidenceRanker.State;
+import com.dgut.skillmatch.recommendation.EvidenceTrial;
 import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
@@ -94,6 +95,24 @@ class EvidencePreviewIntegrationTest {
         assertEquals(before, counts());
         DbFixture.insertTestStudent(student.userId(), "E1NEW", "测试", false);
         assertEquals(empty, service.previewEvidence(student));
+    }
+
+    @Test
+    void guidedPreviewForEmptyProfileIsTemporaryAndKeepsEveryOpening() {
+        var student = user("t-e1-trial", Role.STUDENT);
+        long id = DbFixture.insertTestStudent(student.userId(), "E1TRIAL", "试算", false);
+        var before = counts();
+        var initial = service.previewEvidence(student);
+        var trial = EvidenceTrial.from(initial);
+        assertEquals(List.of(1L, 24L), trial.prompts().stream().map(EvidenceTrial.Prompt::id).toList());
+        assertEquals(List.of(1L, 2L), trial.targets());
+        var simulated = trial.preview(Map.of(1L, 1, 24L, 1));
+        assertEquals(10, simulated.size());
+        assertEquals(2, simulated.stream().filter(r -> r.range().isPresent()).count());
+        assertTrue(simulated.stream().allMatch(r -> r.met() == 0));
+        assertEquals(initial, service.previewEvidence(student));
+        assertEquals(before, counts());
+        assertTrue(new StudentSkillDao(DbFixture.manager()).listByStudent(id).isEmpty());
     }
 
     @Test

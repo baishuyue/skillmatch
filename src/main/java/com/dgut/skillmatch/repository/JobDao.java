@@ -33,10 +33,28 @@ public class JobDao {
         this.connectionManager = connectionManager;
     }
 
+    /** 旧调用方遵循原文案检索契约，岗位库显式加入职责和技能词典。 */
+    public enum KeywordScope { TEXT, TEXT_AND_REQUIREMENTS }
+
     /** 岗位搜索条件(值见字段说明)。 */
     public record JobSearch(String keyword, Long categoryId, String city,
                             String employmentType, String workMode,
-                            String sortField, String sortDir, int page, int pageSize) {
+                            String sortField, String sortDir, int page, int pageSize,
+                            Integer salaryMin, Integer salaryMax, KeywordScope keywordScope) {
+        public JobSearch {
+            ValidationUtils.requireSalaryRange(salaryMin, salaryMax);
+        }
+
+        public JobSearch(String keyword, Long categoryId, String city, String employmentType,
+                         String workMode, String sortField, String sortDir, int page, int pageSize) {
+            this(keyword, categoryId, city, employmentType, workMode, sortField, sortDir,
+                    page, pageSize, null, null, KeywordScope.TEXT);
+        }
+
+        public JobSearch atPage(int number, int size) {
+            return new JobSearch(keyword, categoryId, city, employmentType, workMode,
+                    sortField, sortDir, number, size, salaryMin, salaryMax, keywordScope);
+        }
     }
 
     public Optional<Job> findById(long id) {
@@ -218,11 +236,13 @@ public class JobDao {
         WhereClause where = buildWhere(search, publishedOnly);
         String sortColumn = ValidationUtils.safeSortField(search.sortField());
         String sortDirection = ValidationUtils.safeSortDirection(search.sortDir());
+        // 按起薪排序时，无明确起薪（包括面议）统一放在末尾，不按 0 元参与比较。
+        String missingLast = "salary_min".equals(sortColumn) ? "j.salary_min IS NULL, " : "";
         int offset = Math.max(0, (search.page() - 1) * search.pageSize());
         String sql = "SELECT j.id, j.title, c.name AS category_name, j.company_name, j.city, "
                 + "j.salary_min, j.salary_max, j.employment_type, j.work_mode, j.status, "
                 + "j.published_at FROM jobs j JOIN job_categories c ON j.category_id = c.id "
-                + where.sql() + " ORDER BY " + sortColumn + " " + sortDirection
+                + where.sql() + " ORDER BY " + missingLast + "j." + sortColumn + " " + sortDirection
                 + ", j.id DESC LIMIT ? OFFSET ?";
         List<Object> params = new ArrayList<>(where.params());
         params.add(Math.max(1, search.pageSize()));
@@ -275,6 +295,15 @@ public class JobDao {
             where.append(" AND j.city = ?");
             params.add(search.city().trim());
         }
+        // 与 JobAlertDao.countNewMatches 同口径：闭区间相交，未知边界不排除。
+        if (search.salaryMin() != null) {
+            where.append(" AND (j.salary_max IS NULL OR j.salary_max >= ?)");
+            params.add(search.salaryMin());
+        }
+        if (search.salaryMax() != null) {
+            where.append(" AND (j.salary_min IS NULL OR j.salary_min <= ?)");
+            params.add(search.salaryMax());
+        }
         if (search.employmentType() != null && !search.employmentType().isBlank()) {
             where.append(" AND (j.employment_type = ? OR j.employment_type = 'BOTH')");
             params.add(search.employmentType().trim().toUpperCase());
@@ -284,12 +313,22 @@ public class JobDao {
             params.add(search.workMode().trim().toUpperCase());
         }
         if (search.keyword() != null && !search.keyword().isBlank()) {
+            String keyword = search.keyword().trim();
+            String like = "%" + ValidationUtils.escapeLike(keyword) + "%";
             where.append(" AND (j.title LIKE ? ESCAPE '\\\\' OR j.company_name LIKE ? ESCAPE '\\\\' "
-                    + "OR j.description LIKE ? ESCAPE '\\\\')");
-            String like = "%" + ValidationUtils.escapeLike(search.keyword().trim()) + "%";
+                    + "OR j.description LIKE ? ESCAPE '\\\\'");
             params.add(like);
             params.add(like);
             params.add(like);
+            if (search.keywordScope() == KeywordScope.TEXT_AND_REQUIREMENTS) {
+                // 技能按名称精确匹配。EXISTS 避免一岗多技能重复分页。
+                where.append(" OR j.responsibilities LIKE ? ESCAPE '\\\\' "
+                        + "OR EXISTS (SELECT 1 FROM job_skills js JOIN skills k ON k.id = js.skill_id "
+                        + "WHERE js.job_id = j.id AND k.name = ?)");
+                params.add(like);
+                params.add(keyword);
+            }
+            where.append(")");
         }
         return new WhereClause(where.toString(), params);
     }

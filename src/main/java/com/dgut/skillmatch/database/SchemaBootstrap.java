@@ -65,6 +65,11 @@ final class SchemaBootstrap {
         }
     }
 
+    /** 与管理员监控共用同一份基线，只读取随包脚本，不执行初始化或迁移。 */
+    static Set<String> requiredTables() throws SQLException {
+        return definitions().keySet();
+    }
+
     /** 只允许静态建表语句,永不执行手工重置脚本中的 DROP。 */
     private static Map<String, String> definitions() throws SQLException {
         var result = new LinkedHashMap<String, String>();

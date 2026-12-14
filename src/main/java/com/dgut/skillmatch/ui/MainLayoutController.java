@@ -126,6 +126,18 @@ public class MainLayoutController {
             addNav("interest", "收藏与意向", nav::interests);
             // F-01:审计与 AI 用量(管理员专用,页面 Tabs:审计日志/AI 用量)。
             addNav("audit-usage", "审计与 AI 用量", nav::auditUsage);
+            if (role == Role.ADMIN) {
+                Button monitor = new Button("数据库监控", station("admin-db"));
+                monitor.setId("route-admin-db");
+                monitor.getStyleClass().add("nav-item");
+                monitor.setMaxWidth(Double.MAX_VALUE);
+                monitor.setTooltip(new Tooltip("在独立窗口中只读查看数据库状态"));
+                monitor.setOnAction(event -> nav.databaseMonitor());
+                monitor.disableProperty().bind(nav.databaseBusy());
+                monitor.textProperty().bind(javafx.beans.binding.Bindings.when(nav.databaseBusy())
+                        .then("正在检查…").otherwise("数据库监控"));
+                navBox.getChildren().add(monitor);
+            }
             return;
         }
         // 学生数据页组(本人或工作区目标学生共用;老师只读、横幅提示)
@@ -166,13 +178,17 @@ public class MainLayoutController {
         navBox.getChildren().add(label);
     }
 
-    private void addNav(String route, String text, Runnable action) {
+    private HBox station(String route) {
         Label number = new Label(Skyrail.number(navButtons.size() + 1));
         number.getStyleClass().add("station-number");
         HBox stop = new HBox(9, number, new RouteIcon(route));
         stop.setAlignment(Pos.CENTER_LEFT);
         stop.setMouseTransparent(true);
-        ToggleButton button = new ToggleButton(text, stop);
+        return stop;
+    }
+
+    private void addNav(String route, String text, Runnable action) {
+        ToggleButton button = new ToggleButton(text, station(route));
         button.setId("route-" + route);
         button.getStyleClass().add("nav-item");
         button.setMaxWidth(Double.MAX_VALUE);

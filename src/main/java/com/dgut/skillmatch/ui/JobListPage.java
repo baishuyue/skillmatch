@@ -1,401 +1,396 @@
 package com.dgut.skillmatch.ui;
 
-import com.dgut.skillmatch.model.EmploymentType;
-import com.dgut.skillmatch.model.JobCategory;
+import com.dgut.skillmatch.exception.ValidationException;
+import com.dgut.skillmatch.model.JobStatus;
 import com.dgut.skillmatch.model.JobSummary;
-import com.dgut.skillmatch.model.RemotePreference;
-import com.dgut.skillmatch.model.Role;
-import com.dgut.skillmatch.model.WorkMode;
 import com.dgut.skillmatch.repository.JobDao.JobSearch;
 import com.dgut.skillmatch.service.AuditQueryService;
 import com.dgut.skillmatch.service.JobAlertService.AlertConditions;
 import com.dgut.skillmatch.service.JobService.JobPage;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.util.CsvExporter;
+import javafx.animation.PauseTransition;
 import javafx.collections.FXCollections;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
-import javafx.scene.layout.FlowPane;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
+import javafx.util.Duration;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
-/**
- * 岗位库页(E.10):搜索栏(关键词/类别/城市/用工/办公/排序)+ 岗位表格 + 分页。
- * 双击岗位行进入详情;已发布岗位对全部登录角色可见。
- */
+import static com.dgut.skillmatch.ui.JobFilters.PAGE_SIZE;
+import static com.dgut.skillmatch.ui.JobFilters.button;
+
+/** 在招岗位库。浏览、翻页、订阅与导出共用一份已提交查询；选中行不代表收藏或投递。 */
 public class JobListPage extends Page {
-    private static final int PAGE_SIZE = 10;
-    /** F-06:CSV 导出上限(与审计/AI 用量导出同口径)。 */
     private static final int EXPORT_MAX_ROWS = AuditQueryService.EXPORT_MAX_ROWS;
-    /** F-06:岗位 CSV 列头(用人单位口径)。 */
     private static final List<String> JOB_CSV_HEADERS = List.of(
             "岗位名称", "类别", "用人单位", "城市", "月薪", "用工", "办公", "发布时间");
 
-    private final TextField keywordField = new TextField();
-    private final ComboBox<JobCategory> categoryBox = new ComboBox<>();
-    private final TextField cityField = new TextField();
-    private final ComboBox<EmploymentType> employmentBox = new ComboBox<>();
-    private final ComboBox<WorkMode> workModeBox = new ComboBox<>();
-    private final ComboBox<SortOption> sortBox = new ComboBox<>();
-    private final Button searchButton = new Button("搜索");
-    private final Button resetButton = new Button("重置");
-    private final Button subscribeButton = new Button("保存为订阅");
-    private final Button exportButton = new Button("导出 CSV");
-    private final TableView<JobSummary> table = new TableView<>();
-    private final Button prevButton = new Button("上一页");
-    private final Button nextButton = new Button("下一页");
+    private final Session owner;
+    private final JobComparisonSelection student;
+    private final JobFilters filters;
+    private final JobResultsTable table = new JobResultsTable(this::openSelected);
+    private final JobPreview preview = new JobPreview();
+    private final PauseTransition rowDelay = new PauseTransition(Duration.millis(110));
+    private final Button subscribe = button("subscribe", "保存为订阅", "btn-ghost");
+    private final Button export = button("export", "导出 CSV", "btn-ghost");
+    private final Button open = button("open", "查看详情", "btn-primary");
+    private final Button favorite = button("favorite", "☆ 收藏", "btn-ghost");
+    private final Button prev = button("prev", "上一页", "register-link");
+    private final Button next = button("next", "下一页", "register-link");
+    private final Label count = new Label();
     private final Label pageLabel = new Label();
-
-    private int page = 1;
-    private int totalPages = 1;
-    /** F-04 初始订阅条件(首页提醒/我的订阅跳转带入;refresh 时套用一次)。 */
-    private AlertConditions initialFilter;
+    private final Label status = new Label();
+    private final AlertConditions initialFilter;
+    private JobSearch applied;
+    private int pages;
+    private long request;
+    private long rowRequest;
+    private boolean loading;
+    private boolean favorited;
+    private boolean saving;
+    private boolean savingSubscription;
 
     public JobListPage(AppContext ctx, SessionManager sessions) {
-        super(ctx, sessions);
+        this(ctx, sessions, null);
     }
 
-    /** F-04:带订阅条件预填进入岗位库。 */
     public JobListPage(AppContext ctx, SessionManager sessions, AlertConditions initialFilter) {
         super(ctx, sessions);
         this.initialFilter = initialFilter;
+        owner = sessions.session();
+        student = sessions.comparison();
+        filters = new JobFilters(this::search, this::edited, student == null ? null : subscribe, export);
     }
 
     @Override
     protected void build() {
-        keywordField.setPromptText("岗位、单位或关键词");
-        keywordField.setPrefWidth(206);
-        cityField.setPromptText("城市，如广州");
-        cityField.setPrefWidth(110);
-        categoryBox.setPrefWidth(140);
-        categoryBox.setConverter(converter(JobCategory::name, "全部分类"));
-        employmentBox.setPrefWidth(116);
-        employmentBox.getItems().add(null);
-        employmentBox.getItems().addAll(EmploymentType.values());
-        employmentBox.setConverter(converter(EmploymentType::label, "用工不限"));
-        workModeBox.setPrefWidth(116);
-        workModeBox.getItems().add(null);
-        workModeBox.getItems().addAll(WorkMode.values());
-        workModeBox.setConverter(converter(WorkMode::label, "办公不限"));
-        sortBox.setPrefWidth(144);
-        sortBox.getItems().addAll(
-                new SortOption("最新发布", "published_at", "DESC"),
-                new SortOption("薪资从高到低", "salary_min", "DESC"),
-                new SortOption("薪资从低到高", "salary_min", "ASC"),
-                new SortOption("用人单位名称", "company_name", "ASC"),
-                new SortOption("岗位名称", "title", "ASC"));
-        sortBox.getSelectionModel().selectFirst();
-
-        searchButton.getStyleClass().add("btn-primary");
-        resetButton.getStyleClass().add("btn-ghost");
-        searchButton.setOnAction(event -> {
-            page = 1;
-            load();
+        getStylesheets().add(getClass().getResource("/css/job-board.css").toExternalForm());
+        getStyleClass().add("job-board");
+        status.setId("jobs-status");
+        status.setWrapText(true);
+        status.managedProperty().bind(status.visibleProperty());
+        subscribe.setOnAction(e -> saveSubscription());
+        export.setOnAction(e -> exportCsv());
+        prev.setOnAction(e -> load(applied.atPage(applied.page() - 1, PAGE_SIZE), null));
+        next.setOnAction(e -> load(applied.atPage(applied.page() + 1, PAGE_SIZE), null));
+        favorite.setTooltip(new Tooltip("收藏仅本人和管理员可见。收藏不会投递简历或提交意向。"));
+        favorite.setOnAction(e -> toggleFavorite());
+        open.setOnAction(e -> openSelected());
+        open.setTooltip(new Tooltip("双击岗位或按回车打开"));
+        table.getSelectionModel().selectedItemProperty().addListener((obs, old, job) -> selected(job));
+        count.setId("jobs-count");
+        pageLabel.setId("jobs-page");
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        HBox info = new HBox(8, count, prev, pageLabel, next, space);
+        info.setAlignment(Pos.CENTER_LEFT);
+        if (student != null) info.getChildren().add(favorite);
+        info.getChildren().add(open);
+        HBox board = new HBox(14, table, preview);
+        board.setAlignment(Pos.TOP_LEFT);
+        board.setFillHeight(false);
+        // 按完整行确定可视高度，切换岗位时预览内容的长短不影响表格滚动位置。
+        table.prefHeightProperty().bind(javafx.beans.binding.Bindings
+                .when(board.widthProperty().greaterThanOrEqualTo(960)).then(456).otherwise(336));
+        HBox.setHgrow(table, Priority.ALWAYS);
+        preview.visibleProperty().bind(board.widthProperty().greaterThanOrEqualTo(960)
+                .and(table.getSelectionModel().selectedItemProperty().isNotNull()));
+        preview.managedProperty().bind(preview.visibleProperty());
+        preview.visibleProperty().addListener((obs, old, showing) -> {
+            if (showing) readSelection();
         });
-        resetButton.setOnAction(event -> {
-            keywordField.clear();
-            cityField.clear();
-            categoryBox.getSelectionModel().selectFirst();
-            employmentBox.getSelectionModel().selectFirst();
-            workModeBox.getSelectionModel().selectFirst();
-            sortBox.getSelectionModel().selectFirst();
-            page = 1;
-            load();
-        });
-
-        keywordField.setOnAction(event -> searchButton.fire());
-        cityField.setOnAction(event -> searchButton.fire());
-        FlowPane searchBar = new FlowPane(10, 10);
-        searchBar.setMinHeight(FlowPane.USE_PREF_SIZE);
-        searchBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        searchBar.getStyleClass().add("toolbar");
-        searchBar.getChildren().addAll(keywordField, categoryBox, cityField,
-                employmentBox, workModeBox, sortBox, searchButton, resetButton);
-        if (sessions.role() == Role.STUDENT) {
-            // F-04:学生把当前筛选条件保存为岗位订阅(仅本人;老师/管理员不可代存)。
-            subscribeButton.getStyleClass().add("btn-ghost");
-            subscribeButton.setOnAction(event -> saveSubscription());
-            searchBar.getChildren().add(subscribeButton);
-        }
-        // F-06:当前筛选结果导出 CSV(全部登录角色;写导出审计 JOB_LIST_EXPORT)。
-        exportButton.getStyleClass().add("btn-ghost");
-        exportButton.setOnAction(event -> exportCsv());
-        searchBar.getChildren().add(exportButton);
-
-        TableColumn<JobSummary, String> titleCol =
-                Tables.column("岗位名称", 190, JobSummary::title);
-        TableColumn<JobSummary, String> categoryCol =
-                Tables.column("类别", 110, JobSummary::categoryName);
-        TableColumn<JobSummary, String> companyCol =
-                Tables.column("用人单位", 140, JobSummary::companyName);
-        TableColumn<JobSummary, String> cityCol =
-                Tables.column("城市", 80, JobSummary::city);
-        TableColumn<JobSummary, String> salaryCol =
-                Tables.column("月薪", 130, this::salaryText);
-        TableColumn<JobSummary, String> employmentCol =
-                Tables.column("用工", 90, s -> s.employmentType().label());
-        TableColumn<JobSummary, String> modeCol =
-                Tables.column("办公", 80, s -> s.workMode().label());
-        TableColumn<JobSummary, String> publishedCol =
-                Tables.column("发布时间", 140, s -> UI.dateTime(s.publishedAt()));
-        table.getColumns().addAll(titleCol, categoryCol, companyCol, cityCol,
-                salaryCol, employmentCol, modeCol, publishedCol);
-        Tables.setup(table, "没有符合条件的岗位,试试放宽筛选条件");
-        table.setOnMouseClicked(event -> {
-            if (event.getClickCount() == 2) {
-                JobSummary selected = table.getSelectionModel().getSelectedItem();
-                if (selected != null) {
-                    nav.jobDetail(selected.id());
-                }
-            }
-        });
-
-        Label hint = new Label(sessions.role() == Role.STUDENT
-                ? "双击岗位查看详情，记录求职进度或收藏岗位。"
-                : "双击岗位查看详情和技能要求。");
-        hint.setWrapText(true);
-        hint.getStyleClass().add("muted");
-
-        HBox pager = new HBox(10);
-        pager.getStyleClass().add("pager");
-        prevButton.getStyleClass().add("btn-ghost");
-        nextButton.getStyleClass().add("btn-ghost");
-        prevButton.setOnAction(event -> {
-            if (page > 1) {
-                page--;
-                load();
-            }
-        });
-        nextButton.setOnAction(event -> {
-            if (page < totalPages) {
-                page++;
-                load();
-            }
-        });
-        pager.getChildren().addAll(prevButton, pageLabel, nextButton);
-
-        Card card = new Card("岗位筛选", searchBar);
-        if (sessions.comparison() != null) {
+        Card card = new Card(filters, status);
+        if (student != null) {
             card.getChildren().add(new JobComparisonTray(ctx, sessions, table, JobSummary::id));
         }
-        card.getChildren().addAll(table, pager);
-        VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
+        card.getChildren().addAll(info, board);
         getChildren().add(card);
-        getChildren().add(hint);
+        addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.isShortcutDown() && e.getCode() == KeyCode.F) {
+                filters.focusSearch();
+                e.consume();
+            }
+        });
+        loading = true;
+        selected(null);
+        updateControls();
+        message("正在读取岗位分类…");
     }
 
     @Override
     public void refresh() {
-        if (categoryBox.getItems().isEmpty()) {
-            UI.db(() -> ctx.dictionaryService().listJobCategories(), categories -> {
-                List<JobCategory> items = new ArrayList<>();
-                items.add(null);
-                items.addAll(categories);
-                categoryBox.setItems(FXCollections.observableArrayList(items));
-                categoryBox.getSelectionModel().selectFirst();
-                applyInitialFilter();
-                load();
-            }, e -> UI.error("加载失败", e));
-        } else {
-            applyInitialFilter();
-            load();
+        var bookmark = initialFilter == null ? sessions.jobBookmark() : null;
+        JobSearch saved = initialFilter != null ? JobFilters.fromAlert(initialFilter)
+                : bookmark == null ? null : bookmark.search();
+        UI.db(() -> ctx.dictionaryService().listJobCategories(), categories -> {
+            if (!active()) return;
+            filters.populate(categories, saved);
+            load(filters.query(saved == null ? 1 : saved.page()), bookmark == null ? null : bookmark.selectedId());
+        }, error -> {
+            if (active()) message("无法读取岗位分类，请重新打开岗位库。" + UI.text(error));
+        });
+    }
+
+    private boolean active() {
+        return nav.isCurrent(this) && sessions.session() == owner && sessions.comparison() == student;
+    }
+
+    private void message(String text) {
+        status.setText(text);
+        status.setVisible(!text.isEmpty());
+    }
+
+    private void search() {
+        try {
+            load(filters.query(1), null);
+        } catch (ValidationException error) {
+            updateControls();
+            message(UI.text(error));
         }
     }
 
-    private void load() {
-        String keyword = trimOrNull(keywordField);
-        Long categoryId = categoryBox.getValue() == null ? null
-                : categoryBox.getValue().id();
-        String city = trimOrNull(cityField);
-        String employment = employmentBox.getValue() == null ? null
-                : employmentBox.getValue().name();
-        String workMode = workModeBox.getValue() == null ? null
-                : workModeBox.getValue().name();
-        SortOption sort = sortBox.getValue();
-        String sortField = sort == null ? "published_at" : sort.field();
-        String sortDir = sort == null ? "DESC" : sort.dir();
-        int current = page;
-        Session session = sessions.session();
-        UI.db(() -> ctx.jobService().searchPublishedJobs(session,
-                new JobSearch(keyword, categoryId, city, employment, workMode,
-                        sortField, sortDir, current, PAGE_SIZE)),
-                this::fill, e -> UI.error("加载失败", e));
+    /** 草稿有改动时保留上次结果供查看，但禁止用未应用的条件翻页、订阅或导出。 */
+    private boolean inSync() {
+        if (loading || applied == null) return false;
+        try {
+            return applied.equals(filters.query(applied.page()));
+        } catch (ValidationException error) {
+            return false;
+        }
     }
 
-    private void fill(JobPage result) {
-        totalPages = result.totalPages();
+    private void edited() {
+        updateControls();
+        if (!inSync()) {
+            message("筛选有改动，按回车或点击搜索后更新结果。");
+        } else if (applied.salaryMin() != null || applied.salaryMax() != null) {
+            message("月薪区间有交集即显示，包含面议岗位。");
+        } else {
+            message("");
+        }
+    }
+
+    private void updateControls() {
+        boolean ready = inSync();
+        prev.setDisable(!ready || applied.page() <= 1);
+        next.setDisable(!ready || applied.page() >= pages);
+        subscribe.setDisable(!ready || savingSubscription);
+        export.setDisable(!ready || table.getItems().isEmpty());
+    }
+
+    private void load(JobSearch query, Long selectedId) {
+        long token = ++request;
+        loading = true;
+        table.getSelectionModel().clearSelection();
+        table.getItems().clear();
+        table.setPlaceholder(new Label("正在查询在招岗位…"));
+        count.setText("查询中");
+        pageLabel.setText("");
+        message("");
+        updateControls();
+        UI.db(() -> ctx.jobService().searchPublishedJobs(owner, query), result -> {
+            if (token != request || !active()) return;
+            if (result.page() > result.totalPages()) {
+                // 离开列表后岗位可能下架，回到最后一个有效页。
+                load(query.atPage(result.totalPages(), PAGE_SIZE), null);
+                return;
+            }
+            fill(query, result, selectedId);
+        }, error -> {
+            if (token != request || !active()) return;
+            loading = false;
+            applied = null;
+            count.setText("查询失败");
+            table.setPlaceholder(new Label("请再次点击搜索"));
+            updateControls();
+            message(UI.text(error));
+        });
+    }
+
+    private void fill(JobSearch query, JobPage result, Long selectedId) {
+        applied = query;
+        pages = result.totalPages();
+        loading = false;
+        count.setText("在招 " + result.total() + " 个");
+        pageLabel.setText(query.page() + " / " + pages);
         table.setItems(FXCollections.observableArrayList(result.jobs()));
-        prevButton.setDisable(page <= 1);
-        nextButton.setDisable(page >= totalPages);
-        pageLabel.setText("第 " + page + " / " + totalPages + " 页 · 共 "
-                + result.total() + " 条");
+        if (result.jobs().isEmpty()) {
+            Button resetAll = button("clear-empty", "清空筛选", "btn-ghost");
+            resetAll.setOnAction(e -> filters.reset());
+            VBox empty = new VBox(10, new Label("没有符合条件的岗位，试试放宽月薪或城市限制。"), resetAll);
+            empty.setAlignment(Pos.CENTER);
+            table.setPlaceholder(empty);
+            sessions.rememberJobs(student, applied, null);
+        } else {
+            int index = 0;
+            if (selectedId != null) {
+                for (int i = 0; i < result.jobs().size(); i++) {
+                    if (result.jobs().get(i).id() == selectedId) index = i;
+                }
+            }
+            table.getSelectionModel().select(index);
+            table.scrollTo(index);
+        }
+        edited();
     }
 
-    /** F-04:套用带入的订阅条件(只套一次;类别下拉须先装载)。 */
-    private void applyInitialFilter() {
-        if (initialFilter == null) {
-            return;
-        }
-        cityField.setText(initialFilter.city() == null ? "" : initialFilter.city());
-        if (initialFilter.employmentType() != null) {
-            employmentBox.getSelectionModel().select(initialFilter.employmentType());
-        } else {
-            employmentBox.getSelectionModel().selectFirst();
-        }
-        WorkMode mode = initialFilter.remotePreference() == null
-                ? null : initialFilter.remotePreference().toWorkMode();
-        if (mode != null) {
-            workModeBox.getSelectionModel().select(mode);
-        } else {
-            workModeBox.getSelectionModel().selectFirst();
-        }
-        if (initialFilter.categoryId() != null) {
-            categoryBox.getItems().stream()
-                    .filter(c -> c != null && c.id() == initialFilter.categoryId())
-                    .findFirst()
-                    .ifPresent(c -> categoryBox.getSelectionModel().select(c));
-        }
-        initialFilter = null;
+    private void openSelected() {
+        var job = table.getSelectionModel().getSelectedItem();
+        if (active() && job != null) nav.jobDetail(job.id());
     }
 
-    /** F-06:当前筛选结果导出 CSV(最多前 {@link #EXPORT_MAX_ROWS} 条;写导出审计)。 */
-    private void exportCsv() {
-        File file = FileSaver.pickSaveFile(this, "岗位库.csv", "CSV 文件");
-        if (file == null) {
-            return;
+    private void selected(JobSummary job) {
+        open.setDisable(job == null);
+        favorite.setDisable(true);
+        favorite.setText("☆ 收藏");
+        if (job != null) {
+            sessions.rememberJobs(student, applied, job.id());
+            int position = (applied.page() - 1) * PAGE_SIZE + table.getItems().indexOf(job) + 1;
+            preview.select(job, position);
         }
-        String keyword = trimOrNull(keywordField);
-        Long categoryId = categoryBox.getValue() == null ? null : categoryBox.getValue().id();
-        String city = trimOrNull(cityField);
-        String employment = employmentBox.getValue() == null ? null
-                : employmentBox.getValue().name();
-        String workMode = workModeBox.getValue() == null ? null
-                : workModeBox.getValue().name();
-        SortOption sort = sortBox.getValue();
-        String sortField = sort == null ? "published_at" : sort.field();
-        String sortDir = sort == null ? "DESC" : sort.dir();
-        Session session = sessions.session();
+        readSelection();
+    }
+
+    /** 连续方向键移动只读取停留的岗位，旧请求不得覆盖新行或新账号。 */
+    private void readSelection() {
+        long token = ++rowRequest;
+        rowDelay.stop();
+        var job = table.getSelectionModel().getSelectedItem();
+        if (job == null) return;
+        rowDelay.setOnFinished(e -> {
+            if (!active() || token != rowRequest) return;
+            if (student != null && !saving) {
+                UI.db(() -> ctx.interestService().getInterestState(owner, job.id()), state -> {
+                    if (active() && token == rowRequest && !saving) showFavorite(state.favorited());
+                }, error -> {
+                    if (active() && token == rowRequest) favorite.setText("收藏不可用");
+                });
+            }
+            if (preview.isVisible()) {
+                UI.db(() -> ctx.jobService().getJobDetail(owner, job.id()), detail -> {
+                    if (!active() || token != rowRequest) return;
+                    if (detail.job().status() == JobStatus.PUBLISHED) preview.display(detail);
+                    else preview.message("岗位已下架，请刷新。");
+                }, error -> {
+                    if (active() && token == rowRequest) preview.message(UI.text(error));
+                });
+            }
+        });
+        rowDelay.playFromStart();
+    }
+
+    private void showFavorite(boolean value) {
+        favorited = value;
+        favorite.setText(value ? "★ 取消收藏" : "☆ 收藏");
+        favorite.setDisable(false);
+    }
+
+    private void toggleFavorite() {
+        var job = table.getSelectionModel().getSelectedItem();
+        if (!active() || student == null || job == null || saving || favorite.isDisabled()) return;
+        boolean remove = favorited;
+        saving = true;
+        favorite.setDisable(true);
         UI.db(() -> {
-            JobPage page = ctx.jobService().searchPublishedJobs(session,
-                    new JobSearch(keyword, categoryId, city, employment, workMode,
-                            sortField, sortDir, 1, EXPORT_MAX_ROWS));
+            if (remove) ctx.interestService().removeFavorite(owner, job.id());
+            else ctx.interestService().addFavorite(owner, job.id());
+            return !remove;
+        }, value -> {
+            if (!active()) return;
+            saving = false;
+            if (table.getSelectionModel().getSelectedItem() == job) showFavorite(value);
+            else readSelection();
+        }, error -> {
+            if (!active()) return;
+            saving = false;
+            readSelection();
+            UI.error("收藏未更新", error);
+        });
+    }
+
+    private void saveSubscription() {
+        if (!active() || student == null || !inSync() || savingSubscription) return;
+        var query = applied;
+        if (query.keyword() != null && !UI.confirm("订阅不包含关键词",
+                "只跟踪分类、城市、月薪、用工和办公方式，可能收到其他关键词的岗位。仍要保存吗？")) return;
+        savingSubscription = true;
+        updateControls();
+        UI.db(() -> ctx.jobAlertService().save(owner, JobFilters.asAlert(query)), result -> {
+            if (!active()) return;
+            savingSubscription = false;
+            updateControls();
+            UI.info("岗位订阅", result.created() ? "已保存订阅，首页会提醒你新发布的匹配岗位。"
+                    : "已有相同条件的订阅，未重复保存。");
+        }, error -> {
+            if (!active()) return;
+            savingSubscription = false;
+            updateControls();
+            UI.error("保存失败", error);
+        });
+    }
+
+    private void exportCsv() {
+        if (!active() || !inSync()) return;
+        var query = applied.atPage(1, EXPORT_MAX_ROWS);
+        File file = FileSaver.pickSaveFile(this, "岗位库.csv", "CSV 文件");
+        if (file == null) return;
+        UI.db(() -> {
+            JobPage result = ctx.jobService().searchPublishedJobs(owner, query);
             Map<String, Object> detail = new LinkedHashMap<>();
-            detail.put("keyword", keyword);
-            detail.put("categoryId", categoryId);
-            detail.put("city", city);
-            detail.put("employmentType", employment);
-            detail.put("workMode", workMode);
-            detail.put("resultCount", page.jobs().size());
+            detail.put("keyword", query.keyword());
+            detail.put("categoryId", query.categoryId());
+            detail.put("city", query.city());
+            detail.put("employmentType", query.employmentType());
+            detail.put("workMode", query.workMode());
+            detail.put("salaryMin", query.salaryMin());
+            detail.put("salaryMax", query.salaryMax());
+            detail.put("resultCount", result.jobs().size());
             detail.put("maxRows", EXPORT_MAX_ROWS);
-            // 取数已过 requireLogin;导出统一经 ExportAuditService 留痕。
-            ctx.exportAuditService().logExport(session, "JOB_LIST_EXPORT",
-                    "jobs", null, detail);
-            return page;
+            ctx.exportAuditService().logExport(owner, "JOB_LIST_EXPORT", "jobs", null, detail);
+            return result;
         }, result -> {
-            List<List<String>> rows = result.jobs().stream()
-                    .map(this::jobCsvRow)
-                    .toList();
-            String csv = CsvExporter.export(JOB_CSV_HEADERS, rows);
+            if (sessions.session() != owner) return;
+            List<List<String>> rows = result.jobs().stream().map(this::jobCsvRow).toList();
             try {
-                FileSaver.writeText(file, csv);
+                FileSaver.writeText(file, CsvExporter.export(JOB_CSV_HEADERS, rows));
             } catch (IOException e) {
                 UI.error("导出失败", e);
                 return;
             }
-            String message = "已导出 " + rows.size() + " 条岗位到:" + file.getName();
+            String message = "已导出 " + rows.size() + " 条岗位到：" + file.getName();
             if (result.total() > rows.size()) {
-                message += "(筛选命中 " + result.total()
-                        + " 条,仅导出前 " + rows.size() + " 条)";
+                message += "（筛选命中 " + result.total() + " 条，仅导出前 " + rows.size() + " 条）";
             }
             UI.info("导出成功", message);
-        }, e -> UI.error("导出失败", e));
+        }, e -> {
+            if (sessions.session() == owner) UI.error("导出失败", e);
+        });
     }
 
-    /** 岗位行 → CSV 单元格(月薪与表格同口径文本)。 */
     private List<String> jobCsvRow(JobSummary job) {
-        return List.of(
-                job.title(),
-                job.categoryName(),
-                job.companyName(),
-                job.city(),
-                salaryText(job),
-                job.employmentType() == null ? "" : job.employmentType().label(),
-                job.workMode() == null ? "" : job.workMode().label(),
-                UI.dateTime(job.publishedAt()));
+        return List.of(job.title(), job.categoryName(), job.companyName(), job.city(),
+                salaryText(job), job.employmentType() == null ? "" : job.employmentType().label(),
+                job.workMode() == null ? "" : job.workMode().label(), UI.dateTime(job.publishedAt()));
     }
 
-    /** F-04:把当前筛选条件保存为订阅(同条件已有订阅则不重复保存)。 */
-    private void saveSubscription() {
-        AlertConditions conditions = currentConditions();
-        Session session = sessions.session();
-        UI.db(() -> ctx.jobAlertService().save(session, conditions),
-                result -> UI.info("岗位订阅", result.created()
-                        ? "已保存订阅;发布匹配的新岗位时,首页会提醒你。"
-                        : "已有相同条件的订阅,未重复保存。"),
-                e -> UI.error("保存失败", e));
-    }
-
-    /** 当前筛选值 → 订阅条件(关键词不可转存、薪资界面无输入位,均为不限)。 */
-    private AlertConditions currentConditions() {
-        Long categoryId = categoryBox.getValue() == null ? null : categoryBox.getValue().id();
-        String city = trimOrNull(cityField);
-        EmploymentType employment = employmentBox.getValue();
-        RemotePreference remote = RemotePreference.fromWorkMode(workModeBox.getValue());
-        return new AlertConditions(categoryId, city, null, null, employment, remote);
-    }
-
-    private String salaryText(JobSummary summary) {
-        Integer min = summary.salaryMin();
-        Integer max = summary.salaryMax();
-        if (min == null && max == null) {
-            return "面议";
-        }
-        if (max == null) {
-            return min + " 元/月起";
-        }
-        if (min == null) {
-            return "≤ " + max + " 元/月";
-        }
+    private String salaryText(JobSummary job) {
+        Integer min = job.salaryMin(), max = job.salaryMax();
+        if (min == null && max == null) return "面议";
+        if (max == null) return min + " 元/月起";
+        if (min == null) return "≤ " + max + " 元/月";
         return min + "-" + max + " 元/月";
-    }
-
-    private static String trimOrNull(TextField field) {
-        String text = field.getText();
-        return text == null || text.isBlank() ? null : text.trim();
-    }
-
-    private static <T> StringConverter<T> converter(
-            Function<T, String> label, String nullText) {
-        return new StringConverter<>() {
-            @Override
-            public String toString(T value) {
-                return value == null ? nullText : label.apply(value);
-            }
-
-            @Override
-            public T fromString(String string) {
-                return null;
-            }
-        };
-    }
-
-    private record SortOption(String text, String field, String dir) {
-        @Override
-        public String toString() {
-            return text;
-        }
     }
 }

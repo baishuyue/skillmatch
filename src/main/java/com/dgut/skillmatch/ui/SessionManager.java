@@ -1,6 +1,7 @@
 package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.repository.JobDao.JobSearch;
 import com.dgut.skillmatch.service.Session;
 
 /**
@@ -12,17 +13,26 @@ import com.dgut.skillmatch.service.Session;
 public final class SessionManager {
     private Session session;
     private JobComparisonSelection comparison;
+    private JobBookmark jobBookmark;
     private Long targetStudentId;
     private String targetStudentNo;
     private String targetStudentName;
+    private Runnable clearIndependentViews = () -> {};
+
+    /** 独立窗口不在主场景树内，切换账号或工作区时必须主动清空。 */
+    void onContextChange(Runnable clearViews) {
+        clearIndependentViews = clearViews;
+    }
 
     public void login(Session session) {
+        this.jobBookmark = null;
         this.session = session;
         this.comparison = role() == Role.STUDENT ? new JobComparisonSelection() : null;
         clearTarget();
     }
 
     public void logout() {
+        this.jobBookmark = null;
         this.session = null;
         this.comparison = null;
         clearTarget();
@@ -31,6 +41,19 @@ public final class SessionManager {
     /** 每次登录均换一个新对比栏，避免跨账号保留选择，旧异步任务也不会修改新会话。 */
     JobComparisonSelection comparison() {
         return targetStudentId == null ? comparison : null;
+    }
+
+    /** 仅学生本次登录的最后一次成功查询及定位行。不留存岗位内容、收藏或未提交的输入。 */
+    record JobBookmark(JobSearch search, Long selectedId) {}
+
+    JobBookmark jobBookmark() {
+        return comparison() == null ? null : jobBookmark;
+    }
+
+    void rememberJobs(JobComparisonSelection owner, JobSearch search, Long selectedId) {
+        if (owner != null && owner == comparison()) {
+            jobBookmark = new JobBookmark(search, selectedId);
+        }
     }
 
     public Session session() {
@@ -47,12 +70,14 @@ public final class SessionManager {
 
     /** 打开学生工作区(老师辅导 / 管理员测试)。 */
     public void openStudent(long studentId, String studentNo, String name) {
+        clearIndependentViews.run();
         this.targetStudentId = studentId;
         this.targetStudentNo = studentNo;
         this.targetStudentName = name;
     }
 
     public void clearTarget() {
+        clearIndependentViews.run();
         this.targetStudentId = null;
         this.targetStudentNo = null;
         this.targetStudentName = null;

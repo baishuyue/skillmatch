@@ -1,0 +1,75 @@
+/* 青空求职线 · 站内发车牌。仅岗位库加载。 */
+.main .job-board .btn-primary, .main .job-board .btn-ghost, .main .job-board .register-link {
+    -fx-font-size: 14px; -fx-min-height: 34; -fx-padding: 4 12;
+}
+.main .job-board .register-link:focused, .main .job-board .btn-ghost:focused,
+.main .job-board .btn-primary:focused {
+    -fx-border-color: #e77822; -fx-border-insets: -2; -fx-border-width: 2;
+}
+.main .job-board .toolbar .combo-box, .main .job-board .toolbar .text-field {
+    -fx-font-size: 14px; -fx-min-height: 35; -fx-pref-height: 35; -fx-padding: 2 7;
+}
+.main .job-board .toolbar .combo-box { -fx-padding: 0; }
+.main .job-board .toolbar .combo-box > .arrow-button { -fx-padding: 0 7; }
+.main .job-board .toolbar .combo-box > .list-cell { -fx-padding: 3 0 3 7; }
+.main .job-board .toolbar .text-field:focused,
+.main .job-board .toolbar .combo-box:focused {
+    -fx-border-color: #15498f; -fx-border-width: 2;
+}
+#jobs-status { -fx-font-size: 13px; -fx-text-fill: #8e371d; }
+#jobs-count {
+    -fx-font-size: 16px; -fx-text-fill: #143460; -fx-font-weight: bold;
+    -fx-padding: 0 6 0 9; -fx-border-color: #e9502e; -fx-border-width: 0 0 0 4;
+}
+#jobs-page { -fx-text-fill: #183761; -fx-font-weight: bold; -fx-font-size: 14px; }
+.main .job-board .jobs-table .column-header .label { -fx-alignment: center-left; -fx-padding: 0 6; }
+.main .job-board .jobs-table .table-cell {
+    -fx-border-color: transparent; -fx-padding: 0 8; -fx-graphic-text-gap: 0;
+}
+.main .job-board .jobs-table .table-row-cell {
+    -fx-border-width: 0 0 1 0; -fx-border-color: #dce3ee; -fx-cursor: hand;
+}
+.main .job-board .jobs-table .table-row-cell:empty {
+    -fx-background-color: #fffefa; -fx-border-color: transparent; -fx-cursor: default;
+}
+.main .job-board .jobs-table .table-row-cell:filled:selected {
+    -fx-background-color: #f45d32, #ffedbb; -fx-background-insets: 0, 0 0 0 4;
+}
+.main .job-board .jobs-table:focused .table-row-cell:filled:selected {
+    -fx-background-color: #173965, #ffdc81; -fx-background-insets: 0, 1 1 1 5;
+}
+.listing-name { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #132f5c; }
+.listing-city { -fx-font-size: 15px; -fx-text-fill: #14345c; }
+.listing-pay { -fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #a54320; }
+.listing-time { -fx-font-size: 14px; -fx-text-fill: #193754; }
+.listing-meta { -fx-font-size: 13px; -fx-text-fill: #475f78; }
+.jobs-preview {
+    -fx-background-color: #fff8e2; -fx-border-color: #254263; -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(23,44,75,.18), 0, 1, 2, 2);
+}
+.preview-stamp {
+    -fx-background-color: #143360; -fx-padding: 4 13; -fx-text-fill: #ffdf88;
+    -fx-font-weight: bold; -fx-font-size: 13px;
+}
+.preview-body { -fx-padding: 12 16 16; -fx-border-color: #ffbb4c; -fx-border-width: 4 0 0 0; }
+.preview-name { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #102e5e; }
+.preview-company { -fx-text-fill: #263e5c; -fx-font-size: 14px; }
+.preview-education { -fx-text-fill: #475b73; -fx-font-size: 13px; }
+.preview-caption { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #19355e; }
+.preview-required, .preview-preferred { -fx-font-size: 13px; -fx-padding: 4 7; -fx-background-radius: 2; }
+.preview-required { -fx-text-fill: #14376a; -fx-background-color: #dde9ff; }
+.preview-preferred { -fx-text-fill: #125953; -fx-background-color: #d7f3e8; }
+.preview-copy {
+    -fx-font-size: 14px; -fx-text-fill: #2f4667; -fx-padding: 9 0 0 0;
+    -fx-border-color: #9e9478; -fx-border-width: 1 0 0 0; -fx-border-style: dashed;
+}
+
+.main .job-board .toolbar { -fx-spacing: 6; }
+.main .job-board .toolbar .label { -fx-font-size: 14px; -fx-text-fill: #243e64; }
+
+/* TableView 取消选中后，仍使用岗位栏的配色（而非 Modena 的默认黑字）。 */
+.main .job-board .jobs-table .table-row-cell .listing-name .text { -fx-fill: #132f5c; }
+.main .job-board .jobs-table .table-row-cell .listing-city .text { -fx-fill: #14345c; }
+.main .job-board .jobs-table .table-row-cell .listing-pay .text { -fx-fill: #a54320; }
+.main .job-board .jobs-table .table-row-cell .listing-time .text { -fx-fill: #193754; }
+.main .job-board .jobs-table .table-row-cell .listing-meta .text { -fx-fill: #475f78; }

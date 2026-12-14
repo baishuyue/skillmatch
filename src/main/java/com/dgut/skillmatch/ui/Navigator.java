@@ -23,6 +23,7 @@ import javafx.stage.Stage;
 public final class Navigator {
     private final AppContext ctx;
     private final SessionManager sessions;
+    private final DatabaseMonitorWindow databaseWindow;
     /** 场景根:登录页/主布局都替换这唯一节点,样式表不丢。 */
     private final StackPane root = new StackPane();
     private MainLayoutController main;
@@ -31,6 +32,8 @@ public final class Navigator {
     public Navigator(AppContext ctx, SessionManager sessions, Stage stage) {
         this.ctx = ctx;
         this.sessions = sessions;
+        this.databaseWindow = new DatabaseMonitorWindow(stage, sessions, ctx.databaseMonitorService());
+        sessions.onContextChange(databaseWindow::close);
         Scene scene = stage.getScene();
         if (scene == null) {
             scene = new Scene(root, 1200, 780);
@@ -220,6 +223,15 @@ public final class Navigator {
     /** 审计与 AI 用量(F-01,仅管理员导航;服务层 AUTH-004 兜底)。 */
     public void auditUsage() {
         swap("审计与 AI 用量", "audit-usage", new AuditAdminPage(ctx, sessions));
+    }
+
+    /** 独立窗口不替换当前页面，也不延续学生工作区。 */
+    public void databaseMonitor() {
+        if (main != null && sessions.role() == Role.ADMIN && !viewingStudent()) databaseWindow.open();
+    }
+
+    javafx.beans.property.ReadOnlyBooleanProperty databaseBusy() {
+        return databaseWindow.busyProperty();
     }
 
     public void interests() {

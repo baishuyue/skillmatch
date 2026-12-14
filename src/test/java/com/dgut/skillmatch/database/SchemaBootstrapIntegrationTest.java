@@ -66,6 +66,30 @@ class SchemaBootstrapIntegrationTest {
     }
 
     @Test
+    void inspectionOfAPartialSchemaReportsUnknownWithoutRepairingIt() throws Exception {
+        inNewTestDatabase(m -> {
+            m.withConn(conn -> {
+                SqlScriptRunner.run(conn, """
+                        CREATE TABLE users (id INT, username VARCHAR(20), role VARCHAR(20), status VARCHAR(20));
+                        INSERT INTO users VALUES (1, 'fixture', 'ADMIN', 'ACTIVE');
+                        CREATE TABLE match_results (id INT);
+                        CREATE TABLE unrelated_fixture (id INT);
+                        """);
+            });
+            var snapshot = new DatabaseInspector(m).inspect(1, "fixture").orElseThrow();
+            assertFalse(snapshot.baselinePresent());
+            assertFalse(snapshot.rankColumn());
+            assertTrue(snapshot.missingTables().contains("jobs"));
+            assertFalse(snapshot.missingTables().contains("match_results"));
+            assertFalse(snapshot.toString().contains("unrelated_fixture"));
+            assertTrue(snapshot.summary().isEmpty(), "不可用时不能显示为 0");
+            assertEquals(3, scalar(m, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"));
+            assertEquals(1, scalar(m, "SELECT COUNT(*) FROM information_schema.columns"
+                    + " WHERE table_schema=DATABASE() AND table_name='match_results'"));
+        });
+    }
+
+    @Test
     void failureAfterWriteRollsBackEvenForErrors() throws Exception {
         inNewTestDatabase(m -> {
             m.withConn(conn -> {
