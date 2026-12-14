@@ -46,7 +46,12 @@ curl --noproxy '*' "http://127.0.0.1:18081/v1/jobs?after=0&limit=3"
 - `GET /healthz` 返回 `{"status":"UP"}`，只表示进程可响应。`GET /readyz` 使用与目录相同的 SQL 执行一次小查询，成功返回 `{"status":"READY"}`，不要求有岗位。它不是全库完整性检查。
 - `GET /v1/jobs?after=0&limit=20` 只读 `PUBLISHED` 岗位，按主键升序。返回 `items`（字段：`id,title,companyName,city,employmentType,workMode`）和 `nextAfter`；下一次用它作为 `after`，为 `null` 时结束。`after` 为非负 Java long，`limit` 为 1–50；省略时分别为 0 和 20。每页按当前已发布状态读取，不是跨页事务快照。
 - 非法参数 400、非本机 Host 或带 Origin 的请求 403、未定义路径 404、非 GET 方法 405、数据库不可用 503；应用响应带 `X-Request-Id`、`Cache-Control: no-store`。错误只返回稳定错误码，不回传 SQL 或连接信息。连接池上限 4，取连接等待上限 1.8 秒，单条 SQL 超时 2 秒。禁止把这些上限当作吞吐或延迟实测。
-- 运行 `./mvnw -Dtest=CatalogServerTest,CatalogMySqlIntegrationTest test`（Windows 用 `mvnw.cmd`）；沿用项目的守护测试库配置，不会自动创建目录服务账号。单测覆盖配置拒绝、方法、分页校验以及数据库不可用；集成测试通过真实回环 HTTP 和 MySQL 验证输出字段、无重复分页及归档后不可见。独立进程的列级账号和 TLS 需另按上述步骤验收。
+- 运行 `sh ./mvnw -Dtest=CatalogServerTest,CatalogMySqlIntegrationTest test`（Windows 用 `mvnw.cmd`）；沿用项目的守护测试库配置，不会自动创建目录服务账号。单测覆盖配置拒绝、方法、分页校验以及数据库不可用；集成测试通过真实回环 HTTP 和 MySQL 验证输出字段、无重复分页及归档后不可见。独立进程的列级账号和 TLS 需另按上述步骤验收。
+
+## 突发流量与退避
+
+- 读库准入已满或等待超时：HTTP 503，错误码 `CATALOG_BUSY`，带 `Retry-After: 1`。稍后再试，**不要**立即循环。数据库故障仍返回 503 `CATALOG_UNAVAILABLE`，不带该提示。
+- [本机负载实测与复现](catalog-capacity.md)区分内容正确的成功响应、过载拒绝和其他错误；覆盖合成数据、独立进程与恢复，不适用于桌面直连、采集或生产 SLA。
 
 ## 上线前仍缺什么
 

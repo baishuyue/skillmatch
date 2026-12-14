@@ -12,6 +12,7 @@ import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.repository.AuditLogDao;
+import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
 import com.dgut.skillmatch.repository.ExperienceDao;
@@ -88,6 +89,28 @@ class RecommendationVersionIntegrationTest {
     }
 
     // ------------------------------------------------------------ 用例
+
+    @Test
+    @DisplayName("条件证据与 v3 入榜结果同存，查看排序不改运行与历史")
+    void requirementsRoundTripAndViewIsReadOnly() {
+        var service = service();
+        var student = demo("student01");
+        var session = studentSession(student);
+        var run = service.generate(session, student.studentId(), "3.0");
+        assertFalse(run.results().isEmpty());
+        var checks = run.results().stream().collect(Collectors.toMap(MatchDetail::jobId,
+                d -> RequirementAudit.read(d).orElseThrow()));
+        var sorted = RequirementAudit.prioritize(run.results(), d -> checks.get(d.jobId()));
+        assertEquals(run.results().size(), sorted.size());
+        assertEquals(run.results(), service.getRunResults(session, run.runId()));
+        for (var row : run.results()) {
+            var check = checks.get(row.jobId());
+            var job = new JobSkillDao(DbFixture.manager()).listByJobIds(List.of(row.jobId()));
+            long required = job.stream().filter(s -> s.importance() == com.dgut.skillmatch.model.RequirementType.REQUIRED).count();
+            assertEquals(required, check.required().size());
+            assertEquals(row.jobId(), check.jobId());
+        }
+    }
 
     @Test
     @DisplayName("推荐候选单次读取：已发布过滤、字段和顺序与逐条加载完全一致")

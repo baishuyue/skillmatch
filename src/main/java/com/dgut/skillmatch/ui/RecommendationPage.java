@@ -13,6 +13,7 @@ import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.recommendation.AlgorithmVersion;
 import com.dgut.skillmatch.recommendation.MatchEngine;
 import com.dgut.skillmatch.recommendation.StudentProfile;
+import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.JobInterestDao.InterestItem;
 import com.dgut.skillmatch.service.RecommendationService.GenerationResult;
 import com.dgut.skillmatch.service.Session;
@@ -21,6 +22,8 @@ import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.CheckBox;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
@@ -61,6 +64,13 @@ public class RecommendationPage extends Page {
             "收藏与申请意向为本人专属:取消收藏、撤回意向(需确认)、"
                     + "恢复意向(沿用原备注)即时生效。");
 
+    private final CheckBox requirementsFirst = new CheckBox("条件优先");
+    private final Label requirementsSummary = new Label();
+    private final Label conditions = new Label();
+    private long refreshId;
+    private final Button requirementsDetail = new Button("核对详情");
+    private final VBox requirementsBox = new VBox(6);
+    private List<Ranked> originalRows = List.of();
     private long currentRunId;
 
     public RecommendationPage(AppContext ctx, SessionManager sessions) {
@@ -118,7 +128,7 @@ public class RecommendationPage extends Page {
         actionBar.getChildren().addAll(actionRow, introLabel);
 
         TableColumn<Ranked, Integer> rankCol =
-                Tables.centered(Tables.column("排名", 60, Ranked::rank));
+                Tables.centered(Tables.column("原排名", 74, Ranked::rank));
         TableColumn<Ranked, String> titleCol =
                 Tables.column("岗位", 190, r -> r.detail().jobTitle());
         TableColumn<Ranked, String> companyCol =
@@ -133,9 +143,22 @@ public class RecommendationPage extends Page {
                                 r.detail().confidence().doubleValue() * 100) + "%"));
         TableColumn<Ranked, String> levelCol =
                 Tables.badgeColumn("匹配等级", 110, r -> r.detail().matchLevel());
-        table.getColumns().addAll(rankCol, titleCol, companyCol, scoreCol,
+        TableColumn<Ranked, String> tierCol = Tables.column("条件核对", 110,
+                r -> r.audit() == null ? "—" : RequirementsReport.shortLabel(r.audit()));
+        tierCol.visibleProperty().bind(requirementsBox.visibleProperty());
+        confidenceCol.visibleProperty().bind(requirementsBox.visibleProperty().not()
+                .and(table.widthProperty().greaterThanOrEqualTo(715)));
+        levelCol.visibleProperty().bind(table.widthProperty().greaterThanOrEqualTo(700));
+        table.getColumns().addAll(rankCol, titleCol, companyCol, scoreCol, tierCol,
                 confidenceCol, levelCol);
+        table.setId("recommendationResults");
         Tables.setup(table, "暂无推荐结果");
+        // 820 像素窗口保留岗位、单位、分数、条件和原名次。完整度及等级在详情中始终可查。
+        titleCol.setMinWidth(130);
+        companyCol.setMinWidth(102);
+        scoreCol.setMinWidth(65);
+        tierCol.setMinWidth(110);
+        buildRequirementsBox();
         table.setMinHeight(240);
         table.setPrefHeight(300);
         table.setOnMouseClicked(event -> {
@@ -158,7 +181,7 @@ public class RecommendationPage extends Page {
             tray.managedProperty().bind(tray.visibleProperty());
             card.getChildren().add(tray);
         }
-        card.getChildren().addAll(table, emptyLabel);
+        card.getChildren().addAll(requirementsBox, table, emptyLabel);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(card);
 
@@ -214,9 +237,10 @@ public class RecommendationPage extends Page {
 
     @Override
     public void refresh() {
+        long request = ++refreshId;
+        Session session = sessions.session();
+        long id = nav.workingStudentId();
         UI.db(() -> {
-            Session session = sessions.session();
-            long id = nav.workingStudentId();
             ProfileView view = ctx.studentService().getProfileView(session, id);
             Student student = view.student();
             Major major = student.majorId() == null ? null
@@ -245,7 +269,15 @@ public class RecommendationPage extends Page {
                     : List.of();
             return new Loaded(completeness, direction, latestTime, latest,
                     interests);
-        }, this::fill, e -> UI.error("加载失败", e));
+        }, result -> {
+            if (request == refreshId && sessions.session() == session && nav.isCurrent(this)) {
+                fill(result);
+            }
+        }, e -> {
+            if (request == refreshId && sessions.session() == session && nav.isCurrent(this)) {
+                UI.error("加载失败", e);
+            }
+        });
     }
 
     private void fill(Loaded loaded) {
@@ -259,8 +291,60 @@ public class RecommendationPage extends Page {
                 loaded.interests()));
     }
 
+    private void buildRequirementsBox() {
+        requirementsFirst.setId("requirementsFirst");
+        requirementsSummary.setId("requirementsSummary");
+        requirementsSummary.setWrapText(true);
+        requirementsSummary.setMinWidth(0);
+        requirementsDetail.setId("requirementsDetail");
+        requirementsDetail.getStyleClass().add("btn-ghost");
+        requirementsDetail.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
+        requirementsDetail.setOnAction(event -> {
+            Ranked row = table.getSelectionModel().getSelectedItem();
+            if (row != null && currentRunId > 0) {
+                nav.matchDetail(currentRunId, row.detail().jobId());
+            }
+        });
+        Label note = new Label("仅调整本次入榜岗位的查看顺序：条件已对上 → 待核对 → 学历或毕业年份不符。"
+                + "同组保留原排名，不改变分数。");
+        note.setWrapText(true);
+        note.setMinWidth(0);
+        note.getStyleClass().add("muted");
+        note.visibleProperty().bind(requirementsFirst.selectedProperty());
+        note.managedProperty().bind(note.visibleProperty());
+        conditions.setId("requirementsCounts");
+        conditions.setWrapText(true);
+        conditions.setMinWidth(0);
+        conditions.getStyleClass().add("muted");
+        requirementsBox.getChildren().addAll(new FlowPane(16, 4, requirementsFirst, requirementsDetail),
+                conditions, note, requirementsSummary);
+        requirementsBox.setVisible(false);
+        requirementsBox.managedProperty().bind(requirementsBox.visibleProperty());
+        requirementsFirst.setOnAction(event -> displayOrder());
+        table.getSelectionModel().selectedItemProperty().addListener((obs, previous, row) -> {
+            requirementsSummary.setText(row == null || row.audit() == null ? "选择岗位，查看本次生成时的条件依据。"
+                    : row.detail().jobTitle() + "  /  " + RequirementsReport.summary(row.audit()));
+        });
+    }
+
+    private void displayOrder() {
+        var rows = requirementsFirst.isSelected()
+                ? RequirementAudit.prioritize(originalRows, Ranked::audit) : originalRows;
+        table.getSortOrder().clear();
+        table.getColumns().forEach(c -> c.setSortable(!requirementsFirst.isSelected()));
+        table.setItems(FXCollections.observableArrayList(rows));
+        if (requirementsBox.isVisible() && !rows.isEmpty()) {
+            table.getSelectionModel().selectFirst();
+            table.scrollTo(0);
+        }
+    }
+
     private void fillTable(GenerationResult latest) {
+        requirementsFirst.setSelected(false);
+        requirementsBox.setVisible(false);
+        originalRows = List.of();
         if (latest == null) {
+            table.getItems().clear();
             currentRunId = 0;
             runBanner.setVisible(false);
             runBanner.setManaged(false);
@@ -283,25 +367,40 @@ public class RecommendationPage extends Page {
         List<Ranked> rows = new ArrayList<>();
         List<MatchDetail> all = latest.results();
         for (int i = 0; i < all.size(); i++) {
-            rows.add(new Ranked(i + 1, all.get(i)));
+            MatchDetail detail = all.get(i);
+            rows.add(new Ranked(i + 1, detail, RequirementAudit.read(detail).orElse(null)));
         }
-        table.setItems(FXCollections.observableArrayList(rows));
+        originalRows = List.copyOf(rows);
+        boolean available = sessions.role() == Role.STUDENT && !rows.isEmpty()
+                && rows.stream().allMatch(r -> r.audit() != null);
+        requirementsBox.setVisible(available);
+        if (available) {
+            long conflicts = rows.stream().filter(r ->
+                    r.audit().tier() == RequirementAudit.Tier.CONFLICT).count();
+            long documented = rows.stream().filter(r ->
+                    r.audit().tier() == RequirementAudit.Tier.DOCUMENTED).count();
+            conditions.setText("本榜 " + rows.size() + " 岗：已对上 " + documented + "，待核对 "
+                    + (rows.size() - conflicts - documented) + "，明确冲突 " + conflicts + "。"
+                    + (conflicts == rows.size() ? "本榜均有学历或毕业年份冲突，请到岗位库查看其他机会。"
+                            : "核对列数字为必需技能自评达标数 / 总数。"));
+        }
+        displayOrder();
     }
 
     private void generate() {
         generateButton.setDisable(true);
         String version = versionBox.getValue();
-        UI.db(() -> {
-            Session session = sessions.session();
-            long id = nav.workingStudentId();
-            return ctx.recommendationService().generate(session, id, version);
-        }, result -> {
+        Session session = sessions.session();
+        long id = nav.workingStudentId();
+        UI.db(() -> ctx.recommendationService().generate(session, id, version), result -> {
+            if (sessions.session() != session || !nav.isCurrent(this)) return;
             generateButton.setDisable(false);
             UI.info("生成完成", "算法 v" + result.algorithmVersion()
                     + " 已生成 Top-" + result.topN() + " 推荐,"
                     + "共评估 " + result.candidateCount() + " 个岗位。");
             refresh();
         }, e -> {
+            if (sessions.session() != session || !nav.isCurrent(this)) return;
             generateButton.setDisable(false);
             UI.error("生成失败", e);
         });
@@ -355,7 +454,7 @@ public class RecommendationPage extends Page {
 
     // ------------------------------------------------------------ 数据
 
-    private record Ranked(int rank, MatchDetail detail) {
+    private record Ranked(int rank, MatchDetail detail, RequirementAudit audit) {
     }
 
     private record Loaded(double completeness, String direction,

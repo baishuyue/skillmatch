@@ -114,7 +114,18 @@ public final class GraphMatchEngine {
                 explanation.put("summary", explanation.get("summary") + "；岗位条件扣 "
                         + MatchLevel.formatScore(dims.penalty()) + " 分（总分最低 0 分）");
             }
-            explanation.put("confidence", explanation.get("confidence") + "，不代表录用概率。");
+            explanation.put("confidence", explanation.get("confidence")
+                    + "。技能占 35%、项目 25%、偏好 20%、经历 20%。按模型规则计算，不是字段填写率或录用概率。");
+            // 区分 v3 数值计算时的缺省处理与本人从未声明过的“零级”。
+            explanation.put("skill", "必需项加权覆盖 " + coverage(requirement.requiredSkills())
+                    + "；优先项加权覆盖 " + coverage(requirement.preferredSkills())
+                    + (requirement.preferredSkills().isEmpty() ? "（计分沿用必需覆盖）" : "")
+                    + "。自评等级除以要求等级，单项最高 100%；未填按 0 计入模型，不能据此判断不会。"
+                    + "技能分还结合图谱关联与必需项缺口扣分。");
+            if (profile.student().educationLevel() == null) {
+                explanation.put("background", explanation.get("background").toString()
+                        .replace("学历未达岗位要求", "学历未填，需核对"));
+            }
             explanation.put("experience", explanation.get("experience")
                     + evidence.describe(requirement));
             explanation.put("evidenceRevision", "dictionary-1");
@@ -125,6 +136,11 @@ public final class GraphMatchEngine {
                     MatchEngine.dec3(conf), level,
                     JsonUtils.toJson(MatchEngine.strengthItems(profile, requirement)),
                     JsonUtils.toJson(gaps), JsonUtils.toJson(explanation));
+        }
+
+        private String coverage(List<JobSkill> requirements) {
+            return requirements.isEmpty() ? "未列出" : MatchLevel.formatScore(
+                    MatchEngine.weightedCoverage(profile, requirements) * 100) + "%";
         }
 
         /** 只模拟技能等级变化；涉及个人化向量的反事实仍然重算 PPR。 */

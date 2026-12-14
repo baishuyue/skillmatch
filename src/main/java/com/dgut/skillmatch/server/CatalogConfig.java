@@ -48,7 +48,7 @@ record CatalogConfig(int port, int databasePort, String database, String user, S
         config.setUsername(user);
         config.setPassword(password);
         config.setReadOnly(true);
-        config.setMaximumPoolSize(4);
+        config.setMaximumPoolSize(CatalogReads.PARALLEL);
         config.setMinimumIdle(0);
         config.setConnectionTimeout(1800);
         config.setValidationTimeout(1000);

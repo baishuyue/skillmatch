@@ -30,7 +30,12 @@ public final class CatalogClient {
         connection.setReadTimeout(5000);
         connection.setUseCaches(false);
         try {
-            if (connection.getResponseCode() != 200) throw new IOException("岗位目录暂不可用");
+            int status = connection.getResponseCode();
+            if (status == 503 && "1".equals(connection.getHeaderField("Retry-After"))) {
+                // 绝不自行重试，避免每个客户端在同一秒内重复请求。
+                throw new IOException("岗位目录繁忙，请至少等待 1 秒再试");
+            }
+            if (status != 200) throw new IOException("岗位目录暂不可用");
             if (connection.getContentLengthLong() > MAX_BYTES) throw new IOException("目录响应过大");
             try (var body = connection.getInputStream()) {
                 var bytes = body.readNBytes(MAX_BYTES + 1);

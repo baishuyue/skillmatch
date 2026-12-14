@@ -1,0 +1,11 @@
+[Unit]
+Description=Once-daily authorized intake (example only)
+
+[Timer]
+OnCalendar=*-*-* 01:10:00 UTC
+RandomizedDelaySec=10min
+Persistent=false
+Unit=skillmatch-intake.service
+
+[Install]
+WantedBy=timers.target

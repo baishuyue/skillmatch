@@ -39,6 +39,7 @@ import com.dgut.skillmatch.recommendation.MatchExplanation;
 import com.dgut.skillmatch.recommendation.MmrReranker;
 import com.dgut.skillmatch.recommendation.ProfileHasher;
 import com.dgut.skillmatch.recommendation.StudentProfile;
+import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
@@ -380,6 +381,9 @@ public class RecommendationService {
             if (fallbackReason != null) {
                 enhance.put("fallbackReason", fallbackReason);
             }
+            // 仅在最终 Top-N 上生成，每行复用本次计算的输入，不追加数据库往返。
+            RequirementAudit.tryCapture(profile, requirement)
+                    .ifPresent(audit -> enhance.put("requirements", audit));
             enhance.put("graph", graphInfo);
             enhance.put("learningPath", learningPath);
             enhance.put("counterfactual", counterfactual);

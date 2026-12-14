@@ -9,7 +9,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 
 /** 专用只读投影。限于 jobs 的七列，无需访问学生、投递、账号或其他表。 */
-final class CatalogRepository {
+final class CatalogRepository implements CatalogReads.Source {
     @FunctionalInterface
     interface Connections {
         Connection open() throws SQLException;
@@ -21,7 +21,8 @@ final class CatalogRepository {
         this.connections = connections;
     }
 
-    CatalogPage page(CatalogPage.Window window) throws SQLException {
+    @Override
+    public CatalogPage page(CatalogPage.Window window) throws SQLException {
         // 用主键游标而非 OFFSET，下一页前先前的岗位被下架不会跳过后续项。
         String sql = """
                 SELECT id, title, company_name, city, employment_type, work_mode

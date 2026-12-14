@@ -1,0 +1,434 @@
+{
+  "date_utc": "2026-12-14",
+  "scope": "Synthetic loopback only; no live recruiting data or external addresses",
+  "jar_sha256": "a371b87ab40e50d5c0b96f14c86bd6a69522e4f0b72fd84f6ba06bf388bab3ff",
+  "db": "MySQL 8.4.13, TLS, 10000 synthetic jobs, 2000 published",
+  "runtime": "Linux x86_64, Corretto 21.0.13.1, Python 3.12.16, 9 visible CPUs",
+  "extra_valid_probe_per_run": 1,
+  "runs": [
+    {
+      "run": 1,
+      "phases": [
+        {
+          "phase": "warmup",
+          "clients": 4,
+          "attempts": 200,
+          "valid": 200,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.488736,
+          "valid_per_s": 409.22,
+          "valid_ms": {
+            "p50": 7.904,
+            "p95": 19.261,
+            "p99": 35.592
+          }
+        },
+        {
+          "phase": "steady",
+          "clients": 8,
+          "attempts": 1000,
+          "valid": 1000,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 1.006403,
+          "valid_per_s": 993.64,
+          "valid_ms": {
+            "p50": 5.66,
+            "p95": 19.306,
+            "p99": 34.1
+          }
+        },
+        {
+          "phase": "surge",
+          "clients": 32,
+          "attempts": 2400,
+          "valid": 2400,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 2.641093,
+          "valid_per_s": 908.71,
+          "valid_ms": {
+            "p50": 30.915,
+            "p95": 67.492,
+            "p99": 82.591
+          }
+        },
+        {
+          "phase": "burst",
+          "clients": 64,
+          "attempts": 3200,
+          "valid": 1772,
+          "busy": 1428,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 55.38,
+          "elapsed_s": 1.128391,
+          "valid_per_s": 1570.38,
+          "valid_ms": {
+            "p50": 27.286,
+            "p95": 52.351,
+            "p99": 70.24
+          }
+        },
+        {
+          "phase": "recovery",
+          "clients": 4,
+          "attempts": 500,
+          "valid": 500,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.493815,
+          "valid_per_s": 1012.53,
+          "valid_ms": {
+            "p50": 2.491,
+            "p95": 10.028,
+            "p99": 14.319
+          }
+        }
+      ],
+      "reads": {
+        "succeeded": 5873,
+        "failed": 0,
+        "full": 1428,
+        "timedOut": 0,
+        "interrupted": 0,
+        "admitted": 0,
+        "peakAdmitted": 32,
+        "running": 0,
+        "peakRunning": 4
+      }
+    },
+    {
+      "run": 2,
+      "phases": [
+        {
+          "phase": "warmup",
+          "clients": 4,
+          "attempts": 200,
+          "valid": 200,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.205433,
+          "valid_per_s": 973.55,
+          "valid_ms": {
+            "p50": 2.946,
+            "p95": 9.484,
+            "p99": 13.761
+          }
+        },
+        {
+          "phase": "steady",
+          "clients": 8,
+          "attempts": 1000,
+          "valid": 1000,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.518857,
+          "valid_per_s": 1927.31,
+          "valid_ms": {
+            "p50": 3.118,
+            "p95": 9.864,
+            "p99": 24.011
+          }
+        },
+        {
+          "phase": "surge",
+          "clients": 32,
+          "attempts": 2400,
+          "valid": 2400,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.716528,
+          "valid_per_s": 3349.49,
+          "valid_ms": {
+            "p50": 8.824,
+            "p95": 17.452,
+            "p99": 23.828
+          }
+        },
+        {
+          "phase": "burst",
+          "clients": 64,
+          "attempts": 3200,
+          "valid": 3132,
+          "busy": 68,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 97.88,
+          "elapsed_s": 0.831022,
+          "valid_per_s": 3768.85,
+          "valid_ms": {
+            "p50": 12.62,
+            "p95": 39.084,
+            "p99": 55.913
+          }
+        },
+        {
+          "phase": "recovery",
+          "clients": 4,
+          "attempts": 500,
+          "valid": 500,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.12908,
+          "valid_per_s": 3873.57,
+          "valid_ms": {
+            "p50": 0.942,
+            "p95": 1.572,
+            "p99": 1.919
+          }
+        }
+      ],
+      "reads": {
+        "succeeded": 7233,
+        "failed": 0,
+        "full": 68,
+        "timedOut": 0,
+        "interrupted": 0,
+        "admitted": 0,
+        "peakAdmitted": 32,
+        "running": 0,
+        "peakRunning": 4
+      }
+    },
+    {
+      "run": 3,
+      "phases": [
+        {
+          "phase": "warmup",
+          "clients": 4,
+          "attempts": 200,
+          "valid": 200,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.18858,
+          "valid_per_s": 1060.56,
+          "valid_ms": {
+            "p50": 2.96,
+            "p95": 7.963,
+            "p99": 11.855
+          }
+        },
+        {
+          "phase": "steady",
+          "clients": 8,
+          "attempts": 1000,
+          "valid": 1000,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.390274,
+          "valid_per_s": 2562.3,
+          "valid_ms": {
+            "p50": 2.804,
+            "p95": 5.174,
+            "p99": 8.031
+          }
+        },
+        {
+          "phase": "surge",
+          "clients": 32,
+          "attempts": 2400,
+          "valid": 2400,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.790137,
+          "valid_per_s": 3037.45,
+          "valid_ms": {
+            "p50": 9.448,
+            "p95": 16.575,
+            "p99": 28.598
+          }
+        },
+        {
+          "phase": "burst",
+          "clients": 64,
+          "attempts": 3200,
+          "valid": 2857,
+          "busy": 343,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 89.28,
+          "elapsed_s": 0.944678,
+          "valid_per_s": 3024.31,
+          "valid_ms": {
+            "p50": 16.649,
+            "p95": 37.982,
+            "p99": 51.594
+          }
+        },
+        {
+          "phase": "recovery",
+          "clients": 4,
+          "attempts": 500,
+          "valid": 500,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.203683,
+          "valid_per_s": 2454.79,
+          "valid_ms": {
+            "p50": 1.309,
+            "p95": 2.877,
+            "p99": 6.046
+          }
+        }
+      ],
+      "reads": {
+        "succeeded": 6958,
+        "failed": 0,
+        "full": 343,
+        "timedOut": 0,
+        "interrupted": 0,
+        "admitted": 0,
+        "peakAdmitted": 32,
+        "running": 0,
+        "peakRunning": 4
+      }
+    },
+    {
+      "run": 4,
+      "phases": [
+        {
+          "phase": "warmup",
+          "clients": 4,
+          "attempts": 200,
+          "valid": 200,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.17843,
+          "valid_per_s": 1120.89,
+          "valid_ms": {
+            "p50": 2.839,
+            "p95": 7.661,
+            "p99": 10.89
+          }
+        },
+        {
+          "phase": "steady",
+          "clients": 8,
+          "attempts": 1000,
+          "valid": 1000,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.448557,
+          "valid_per_s": 2229.37,
+          "valid_ms": {
+            "p50": 3.03,
+            "p95": 6.523,
+            "p99": 10.736
+          }
+        },
+        {
+          "phase": "surge",
+          "clients": 32,
+          "attempts": 2400,
+          "valid": 2400,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.860309,
+          "valid_per_s": 2789.69,
+          "valid_ms": {
+            "p50": 10.023,
+            "p95": 23.052,
+            "p99": 29.863
+          }
+        },
+        {
+          "phase": "burst",
+          "clients": 64,
+          "attempts": 3200,
+          "valid": 3080,
+          "busy": 120,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 96.25,
+          "elapsed_s": 0.913795,
+          "valid_per_s": 3370.56,
+          "valid_ms": {
+            "p50": 14.488,
+            "p95": 41.393,
+            "p99": 58.076
+          }
+        },
+        {
+          "phase": "recovery",
+          "clients": 4,
+          "attempts": 500,
+          "valid": 500,
+          "busy": 0,
+          "unavailable": 0,
+          "timeout": 0,
+          "other": 0,
+          "valid_pct": 100.0,
+          "elapsed_s": 0.173354,
+          "valid_per_s": 2884.27,
+          "valid_ms": {
+            "p50": 1.118,
+            "p95": 2.738,
+            "p99": 4.526
+          }
+        }
+      ],
+      "reads": {
+        "succeeded": 7181,
+        "failed": 0,
+        "full": 120,
+        "timedOut": 0,
+        "interrupted": 0,
+        "admitted": 0,
+        "peakAdmitted": 32,
+        "running": 0,
+        "peakRunning": 4
+      }
+    }
+  ]
+}

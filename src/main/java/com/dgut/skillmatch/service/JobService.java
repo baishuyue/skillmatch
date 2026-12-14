@@ -101,6 +101,9 @@ public class JobService {
     public long createJob(Session session, Job job, List<JobSkill> skills, List<JobMajor> majors) {
         access.requireRole(session, Role.ADMIN);
         validateJob(job, skills);
+        if (isIntakeSource(job)) {
+            throw new ValidationException("此来源标记仅限审核入库流程使用");
+        }
         Job draft = withStatus(job, JobStatus.DRAFT);
         return tx.inTransaction(conn -> {
             long jobId = jobDao.insert(conn, draft);
@@ -118,6 +121,7 @@ public class JobService {
         if (existing == null) {
             throw new ValidationException("岗位不存在");
         }
+        requireEditableOrigin(existing);
         if (existing.status() != JobStatus.DRAFT) {
             throw new BusinessException("BIZ-003", "当前岗位状态不允许此操作");
         }
@@ -144,6 +148,7 @@ public class JobService {
         if (job == null) {
             throw new ValidationException("岗位不存在");
         }
+        requireEditableOrigin(job);
         if (!job.status().canTransitionTo(JobStatus.PUBLISHED)) {
             throw new BusinessException("BIZ-003", "当前岗位状态不允许此操作");
         }
@@ -194,6 +199,7 @@ public class JobService {
         if (job == null) {
             throw new ValidationException("岗位不存在");
         }
+        requireEditableOrigin(job);
         if (job.status() != JobStatus.DRAFT) {
             throw new BusinessException("BIZ-003", "当前岗位状态不允许此操作");
         }
@@ -210,6 +216,17 @@ public class JobService {
     }
 
     // ------------------------------------------------------------ 内部
+
+    // 来源摄入试点只形成封存草稿。这里给出可理解的提示；数据库另有触发器及外键兜底。
+    private static boolean isIntakeSource(Job job) {
+        return job.source() != null && job.source().matches("INTAKE:[1-9][0-9]{0,18}");
+    }
+
+    private static void requireEditableOrigin(Job job) {
+        if (job.status() == JobStatus.DRAFT && isIntakeSource(job)) {
+            throw new BusinessException("BIZ-003", "来源审核草稿已封存，不能编辑、删除或发布");
+        }
+    }
 
     private static Job withStatus(Job job, JobStatus status) {
         return new Job(job.id(), job.title(), job.categoryId(), job.companyName(), job.city(),

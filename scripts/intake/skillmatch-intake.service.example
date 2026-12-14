@@ -1,0 +1,21 @@
+[Unit]
+Description=SkillMatch authorized employer job staging (opt-in)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/skillmatch/intake.env
+ConditionPathExists=/etc/skillmatch/boards.json
+
+[Service]
+Type=oneshot
+User=skillmatch-intake
+Group=skillmatch-intake
+EnvironmentFile=/etc/skillmatch/intake.env
+WorkingDirectory=/opt/skillmatch
+ExecStart=/usr/bin/java -cp /opt/skillmatch/skillmatch-1.0.0-shaded.jar com.dgut.skillmatch.intake.IntakeMain --sync /etc/skillmatch/boards.json
+Restart=no
+TimeoutStartSec=8min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

@@ -44,6 +44,7 @@ public class MatchDetailPage extends Page {
     private final Button aiAdviceButton = new Button("AI 求职建议");
     private final Button pathButton = new Button("生成学习路径");
     private final Button favoriteButton = new Button();
+    private final RequirementsReport requirements = new RequirementsReport();
     private final VBox dimBox = new VBox(8);
     private final VBox insightBox = new VBox(8);
     private final Label emptyInsightLabel = new Label("该版本未提供额外算法洞察。");
@@ -124,11 +125,11 @@ public class MatchDetailPage extends Page {
                 insightBox, emptyInsightLabel);
         Card strengthCard = new Card("优势技能", strengthTable);
         VBox.setVgrow(strengthCard, javafx.scene.layout.Priority.ALWAYS);
-        Card gapCard = new Card("差距技能(优先补齐)", gapTable);
+        Card gapCard = new Card("技能待核对（含未填项）", gapTable);
         VBox.setVgrow(gapCard, javafx.scene.layout.Priority.ALWAYS);
         AdaptiveGrid tables = new AdaptiveGrid(490, strengthCard, gapCard);
 
-        getChildren().addAll(backButton, headerCard, dimCard, insightCard, tables);
+        getChildren().addAll(backButton, headerCard, requirements, dimCard, insightCard, tables);
     }
 
     @Override
@@ -153,6 +154,7 @@ public class MatchDetailPage extends Page {
             return;
         }
         boolean own = sessions.role() == Role.STUDENT && viewingOwn();
+        requirements.show(detail);
         titleLabel.setText(detail.jobTitle());
         companyLine.setText(detail.companyName() + " · "
                 + UI.orDash(detail.city()));
@@ -244,11 +246,12 @@ public class MatchDetailPage extends Page {
                 if (!text.isEmpty()) {
                     text.append(";");
                 }
-                text.append(item.skill()).append(" ").append(item.fromLevel())
-                        .append("→").append(item.toLevel()).append(" 级,预计 +")
+                text.append(item.skill()).append(" ")
+                        .append(item.fromLevel() == 0 ? "未填" : item.fromLevel() + " 级")
+                        .append("→").append(item.toLevel()).append(" 级，模型重算 +")
                         .append(item.delta()).append(" 分");
             }
-            addInsightLine("反事实提升", text.toString());
+            addInsightLine("单项试算", text + "。每次仅修改这一项，其余不变；分差不能叠加，不代表实际能力或录用率提升。");
         }
         if (insights.graphPaths() != null && !insights.graphPaths().isEmpty()) {
             StringBuilder text = new StringBuilder();
@@ -298,6 +301,7 @@ public class MatchDetailPage extends Page {
     }
 
     private void showEmpty(String message) {
+        requirements.clear();
         titleLabel.setText("未找到匹配详情");
         companyLine.setText("");
         scoreValue.setText("—");
@@ -364,7 +368,7 @@ public class MatchDetailPage extends Page {
 
     private static TableColumn<Map<String, Object>, String> levelCol() {
         return Tables.centered(Tables.column("当前等级", 90,
-                m -> text(m.get("level")) + " 级"));
+                m -> missing(m) ? "未填" : text(m.get("level")) + " 级"));
     }
 
     private static TableColumn<Map<String, Object>, String> requiredCol() {
@@ -385,7 +389,11 @@ public class MatchDetailPage extends Page {
 
     private static TableColumn<Map<String, Object>, String> gapCol() {
         return Tables.centered(Tables.column("还需提升", 90,
-                m -> text(m.get("gap")) + " 级"));
+                m -> missing(m) ? "待核对" : text(m.get("gap")) + " 级"));
+    }
+
+    private static boolean missing(Map<String, Object> row) {
+        return !(row.get("level") instanceof Number n) || n.intValue() <= 0;
     }
 
     private static String text(Object value) {

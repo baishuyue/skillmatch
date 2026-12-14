@@ -11,21 +11,26 @@ import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /** 独立进程的本机目录试点。没有登录、写入、任意查询或远程监听入口。 */
 public final class CatalogServer implements AutoCloseable {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private final CatalogRepository repository;
+    private static final int MAX_CONNECTIONS = 96;
+    private static final int HTTP_THREADS = 40;
+    private final CatalogReads reads;
     private final HttpServer http;
     private final ThreadPoolExecutor workers;
 
-    CatalogServer(int port, CatalogRepository repository) throws IOException {
-        this.repository = repository;
-        http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 16);
-        workers = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8),
-                new ThreadPoolExecutor.CallerRunsPolicy());
+    CatalogServer(int port, CatalogReads.Source repository) throws IOException {
+        reads = new CatalogReads(repository);
+        http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 64);
+        // 不在接入线程回退执行 SQL。HTTP 工作线程多于准入数，保留处理存活探针和快速拒绝的空间。
+        workers = new ThreadPoolExecutor(HTTP_THREADS, HTTP_THREADS, 0, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(MAX_CONNECTIONS),
+                Thread.ofPlatform().name("catalog-http-", 0).factory(), new ThreadPoolExecutor.AbortPolicy());
         http.setExecutor(workers);
         http.createContext("/", this::handle);
         http.start();
@@ -36,7 +41,10 @@ public final class CatalogServer implements AutoCloseable {
             if (args.length != 0) throw new IllegalArgumentException("只接受环境变量配置");
             var config = CatalogConfig.from(System.getenv());
             // 只在本独立 JVM 的入口配置 JDK 21 HTTP 实现；不影响桌面或测试进程。
-            System.setProperty("jdk.httpserver.maxConnections", "24");
+            System.setProperty("jdk.httpserver.maxConnections", Integer.toString(MAX_CONNECTIONS));
+            System.setProperty("sun.net.httpserver.maxIdleConnections", "64");
+            System.setProperty("sun.net.httpserver.idleInterval", "10");
+            System.setProperty("sun.net.httpserver.nodelay", "true");
             System.setProperty("sun.net.httpserver.maxReqTime", "5");
             System.setProperty("sun.net.httpserver.maxRspTime", "10");
             System.setProperty("sun.net.httpserver.maxReqHeaders", "32");
@@ -44,9 +52,14 @@ public final class CatalogServer implements AutoCloseable {
             var pool = config.open();
             try {
                 var server = new CatalogServer(config.port(), new CatalogRepository(pool::getConnection));
+                var monitor = Executors.newSingleThreadScheduledExecutor(
+                        Thread.ofPlatform().daemon().name("catalog-monitor").factory());
+                monitor.scheduleWithFixedDelay(server::logReads, 30, 30, TimeUnit.SECONDS);
                 Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                    monitor.shutdownNow();
                     server.close();
                     pool.close();
+                    server.logReads();
                 }));
                 System.out.println("SkillMatch 本机只读目录已监听 http://127.0.0.1:" + server.port()
                         + "，数据库就绪状态请查看 /readyz");
@@ -65,6 +78,10 @@ public final class CatalogServer implements AutoCloseable {
 
     int port() {
         return http.getAddress().getPort();
+    }
+
+    private void logReads() {
+        System.out.println("[catalog-reads] " + reads.snapshot());
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -100,7 +117,7 @@ public final class CatalogServer implements AutoCloseable {
                 switch (path) {
                     case "/healthz" -> send(exchange, 200, Map.of("status", "UP"));
                     case "/readyz" -> {
-                        repository.page(new CatalogPage.Window(0, 1));
+                        reads.page(new CatalogPage.Window(0, 1));
                         send(exchange, 200, Map.of("status", "READY"));
                     }
                     case "/v1/jobs" -> {
@@ -111,10 +128,13 @@ public final class CatalogServer implements AutoCloseable {
                             send(exchange, 400, Map.of("error", "INVALID_PAGE"));
                             return;
                         }
-                        send(exchange, 200, repository.page(window));
+                        send(exchange, 200, reads.page(window));
                     }
                     default -> send(exchange, 404, Map.of("error", "NOT_FOUND"));
                 }
+            } catch (CatalogReads.Busy e) {
+                headers.set("Retry-After", "1");
+                send(exchange, 503, Map.of("error", "CATALOG_BUSY"));
             } catch (SQLException | RuntimeException e) {
                 send(exchange, 503, Map.of("error", "CATALOG_UNAVAILABLE"));
             }
