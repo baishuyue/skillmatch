@@ -300,8 +300,9 @@ public class JobDetailPage extends Page {
         tagLine.getChildren().addAll(
                 tag(detail.categoryName()),
                 tag(job.employmentType().label()),
-                tag(job.workMode().label()),
-                tag(job.status().label()), eduLine, yearLine);
+                tag(job.workMode().label()), tag(job.status().label()),
+                tag(Job.isSeeded(job.source()) ? "演示样例 · 非真实招聘" : "来源未核验"),
+                eduLine, yearLine);
         salaryLine.setText(salary(job.salaryMin(), job.salaryMax()));
         eduLine.setText("学历要求:" + job.educationRequirement().label());
         String yearText = graduationYearText(job);

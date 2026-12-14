@@ -66,6 +66,21 @@ class SchemaBootstrapIntegrationTest {
     }
 
     @Test
+    void managedRefusesSeededJobsWithoutChangingDemoData() throws Exception {
+        inNewTestDatabase(m -> {
+            new SchemaInitializer(m, "demo").initialize();
+            int before = scalar(m, "SELECT COUNT(*) FROM jobs WHERE source='SEED'");
+            assertTrue(before > 0);
+            var error = assertThrows(DataAccessException.class, () -> new SchemaInitializer(m, "managed").initialize());
+            assertTrue(error.getMessage().contains("演示岗位（SEED）"));
+            assertTrue(error.getMessage().contains("独立库"));
+            new SchemaInitializer(m, "demo").initialize();
+            assertEquals(before, scalar(m, "SELECT COUNT(*) FROM jobs WHERE source='SEED'"));
+            assertEquals(6, scalar(m, "SELECT COUNT(*) FROM users"));
+        });
+    }
+
+    @Test
     void inspectionOfAPartialSchemaReportsUnknownWithoutRepairingIt() throws Exception {
         inNewTestDatabase(m -> {
             m.withConn(conn -> {

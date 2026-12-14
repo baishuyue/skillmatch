@@ -32,11 +32,11 @@ import java.util.Map;
 import static com.dgut.skillmatch.ui.JobFilters.PAGE_SIZE;
 import static com.dgut.skillmatch.ui.JobFilters.button;
 
-/** 在招岗位库。浏览、翻页、订阅与导出共用一份已提交查询；选中行不代表收藏或投递。 */
+/** 已发布岗位库。浏览、翻页、订阅与导出共用一份已提交查询；选中行不代表收藏或投递。 */
 public class JobListPage extends Page {
     private static final int EXPORT_MAX_ROWS = AuditQueryService.EXPORT_MAX_ROWS;
     private static final List<String> JOB_CSV_HEADERS = List.of(
-            "岗位名称", "类别", "用人单位", "城市", "月薪", "用工", "办公", "发布时间");
+            "岗位名称", "类别", "用人单位", "城市", "月薪", "用工", "办公", "发布时间", "数据来源状态");
 
     private final Session owner;
     private final JobComparisonSelection student;
@@ -196,7 +196,7 @@ public class JobListPage extends Page {
         loading = true;
         table.getSelectionModel().clearSelection();
         table.getItems().clear();
-        table.setPlaceholder(new Label("正在查询在招岗位…"));
+        table.setPlaceholder(new Label("正在查询岗位…"));
         count.setText("查询中");
         pageLabel.setText("");
         message("");
@@ -224,7 +224,7 @@ public class JobListPage extends Page {
         applied = query;
         pages = result.totalPages();
         loading = false;
-        count.setText("在招 " + result.total() + " 个");
+        count.setText("共 " + result.total() + " 个");
         pageLabel.setText(query.page() + " / " + pages);
         table.setItems(FXCollections.observableArrayList(result.jobs()));
         if (result.jobs().isEmpty()) {
@@ -383,7 +383,8 @@ public class JobListPage extends Page {
     private List<String> jobCsvRow(JobSummary job) {
         return List.of(job.title(), job.categoryName(), job.companyName(), job.city(),
                 salaryText(job), job.employmentType() == null ? "" : job.employmentType().label(),
-                job.workMode() == null ? "" : job.workMode().label(), UI.dateTime(job.publishedAt()));
+                job.workMode() == null ? "" : job.workMode().label(), UI.dateTime(job.publishedAt()),
+                job.sourceLabel());
     }
 
     private String salaryText(JobSummary job) {

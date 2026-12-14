@@ -131,7 +131,7 @@ public class JobAdminPage extends Page {
 
         table = new TableView<>();
         TableColumn<JobSummary, String> titleCol =
-                Tables.column("岗位名称", 180, JobSummary::title);
+                Tables.column("岗位名称", 180, s -> s.sourceLabel() + " · " + s.title());
         TableColumn<JobSummary, String> categoryCol =
                 Tables.column("类别", 110, JobSummary::categoryName);
         TableColumn<JobSummary, String> companyCol =

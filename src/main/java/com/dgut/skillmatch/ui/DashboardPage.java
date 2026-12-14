@@ -69,7 +69,7 @@ public class DashboardPage extends Page {
         studentCountCard = new StatCard(Icon.DOT, Icon.PRIMARY,
                 "—", "学生数", "注册学生账号总数");
         jobCountCard = new StatCard(Icon.SQUARE, Icon.ACCENT,
-                "—", "已发布岗位数", "在招岗位总量");
+                "—", "已发布岗位数", "库内发布量，不代表在招");
         runCountCard = new StatCard(Icon.TRIANGLE, Icon.SUCCESS,
                 "—", "推荐运行次数", "累计生成推荐次数");
         skillCountCard = new StatCard(Icon.DIAMOND, Icon.WARNING,

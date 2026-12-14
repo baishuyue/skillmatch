@@ -108,7 +108,7 @@ final class DatabaseMonitorView extends BorderPane {
         if (data.summary().isPresent()) {
             Summary values = data.summary().get();
             String update = values.lastJobUpdate() == null ? "暂无已发布岗位"
-                    : "在招岗位最近更新   " + time(values.lastJobUpdate()) + "   UTC+8";
+                    : "已发布岗位最近更新   " + time(values.lastJobUpdate()) + "   UTC+8";
             head.getChildren().add(label(update, "db-hint"));
             GridPane metrics = columns(3, "db-metrics");
             metrics.addRow(0, metric("账号总数", values.accounts()), metric("已发布岗位", values.publishedJobs()),

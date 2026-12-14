@@ -31,6 +31,17 @@ final class SchemaBootstrap {
         Map<String, String> schema = definitions();
         if ("managed".equals(mode)) {
             verify(conn, schema.keySet());
+            // 启动时拒绝整个混用库，避免只在岗位列表过滤、推荐或历史仍串入演示信息。
+            // 只检查来源标记，不改状态、不删除数据，也不把其余岗位认定为已核验。
+            try (var check = conn.prepareStatement(
+                    "SELECT 1 FROM jobs WHERE CAST(UPPER(TRIM(source)) AS BINARY) = 'SEED' LIMIT 1")) {
+                check.setQueryTimeout(5);
+                try (var rows = check.executeQuery()) {
+                    if (rows.next()) {
+                        throw blocked("受管模式检测到演示岗位（SEED），已停止启动。请让管理员改连不含演示数据的独立库。");
+                    }
+                }
+            }
             return;
         }
         if (mode != null && !"demo".equals(mode)) {

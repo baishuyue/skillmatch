@@ -26,7 +26,8 @@ final class JobResultsTable extends TableView<JobSummary> {
         setFixedCellSize(60);
         setPrefHeight(400);
         setColumnResizePolicy(CONSTRAINED_RESIZE_POLICY_FLEX_NEXT_COLUMN);
-        column("岗位 / 单位", 146, 320, "listing-name", JobSummary::title, JobSummary::companyName);
+        column("岗位 / 单位", 146, 320, "listing-name", JobSummary::title,
+                job -> job.sourceLabel() + " · " + job.companyName());
         column("城市 / 分类", 99, 135, "listing-city", JobSummary::city, JobSummary::categoryName);
         column("月薪（元）/ 方式", 151, 191, "listing-pay", JobResultsTable::salary,
                 job -> job.employmentType().label() + " · " + job.workMode().label());

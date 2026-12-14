@@ -200,9 +200,11 @@ public class MainLayoutController {
     private void updateModeBanner() {
         String banner = sessions.modeBanner();
         boolean visible = banner != null;
-        modeBanner.setText(banner == null ? "" : banner);
-        modeBanner.setVisible(visible);
-        modeBanner.setManaged(visible);
+        boolean demo = "demo".equals(System.getenv().getOrDefault("SKILLMATCH_DB_MODE", "demo"));
+        modeBanner.setText(demo ? (visible ? "演示 · " + banner : "演示环境 · 非真实招聘")
+                : (visible ? banner : ""));
+        modeBanner.setVisible(demo || visible);
+        modeBanner.setManaged(demo || visible);
         exitStudentButton.setVisible(visible);
         exitStudentButton.setManaged(visible);
     }

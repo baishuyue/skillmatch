@@ -38,7 +38,7 @@ final class JobPreview extends VBox {
     }
 
     void select(JobSummary job, int position) {
-        number.setText("岗位速览  /  " + String.format("%02d", position));
+        number.setText(job.sourceLabel() + "  /  " + String.format("%02d", position));
         body.getChildren().setAll(text(job.title(), "preview-name"),
                 text(job.companyName() + " · " + job.city(), "preview-company"));
         message("正在读取岗位要求…");

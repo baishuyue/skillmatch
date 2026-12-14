@@ -60,7 +60,7 @@ final class JobComparisonPage extends Page {
         if (selection == null || sessions.comparison() != selection) return;
         Session owner = sessions.session();
         List<Long> ids = selection.ids();
-        result.getChildren().setAll(text("正在核对在招状态和你的技能自评…", "compare-note"));
+        result.getChildren().setAll(text("正在核对发布状态和你的技能自评…", "compare-note"));
         UI.db(() -> ctx.jobComparisonService().compare(owner, ids), comparison -> {
             if (!nav.isCurrent(this) || sessions.comparison() != selection) return;
             result.getChildren().setAll(targets(comparison), matrix(comparison));
@@ -119,7 +119,7 @@ final class JobComparisonPage extends Page {
             job.setPercentWidth(83.0 / data.jobs().size());
             grid.getColumnConstraints().add(job);
         }
-        grid.add(text("在招岗位", "compare-stub"), 0, 0);
+        grid.add(text("已发布岗位", "compare-stub"), 0, 0);
         for (int i = 0; i < data.jobs().size(); i++) {
             ComparedJob job = data.jobs().get(i);
             Button details = action("detail-" + job.jobId(), letter(i) + "   " + job.title() + "  ›", "compare-stop");

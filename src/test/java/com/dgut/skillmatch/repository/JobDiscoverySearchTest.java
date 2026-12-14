@@ -69,6 +69,19 @@ class JobDiscoverySearchTest {
     }
 
     @Test
+    void summaryMarksSeededButNeverPromotesUnverifiedRecords() {
+        var admin = jobs.listAllForAdmin();
+        assertTrue(admin.stream().anyMatch(JobSummary::seeded));
+        assertTrue(admin.stream().filter(JobSummary::seeded).allMatch(s -> "演示样例".equals(s.sourceLabel())));
+        var published = jobs.searchPublished(new JobSearch(null, null, null, null, null,
+                "published_at", "DESC", 1, 500));
+        assertTrue(published.stream().anyMatch(JobSummary::seeded));
+        assertFalse(jobs.searchPublished(search(null, null, null)).isEmpty());
+        assertTrue(jobs.searchPublished(search(null, null, null)).stream()
+                .allMatch(s -> !s.seeded() && "来源未核验".equals(s.sourceLabel())));
+    }
+
+    @Test
     void overlapBoundariesNegotiableAndCountAgreeWithAlert() {
         var q = search(null, 5000, 7000);
         assertEquals(List.of("t-discovery-0", "t-discovery-1", "t-discovery-2", "t-discovery-3"),

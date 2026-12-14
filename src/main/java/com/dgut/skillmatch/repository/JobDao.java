@@ -105,7 +105,7 @@ public class JobDao {
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT j.id, j.title, c.name AS category_name, j.company_name, j.city, "
                             + "j.salary_min, j.salary_max, j.employment_type, j.work_mode, "
-                            + "j.status, j.published_at "
+                            + "j.status, j.published_at, j.source "
                             + "FROM jobs j JOIN job_categories c ON j.category_id = c.id "
                             + "ORDER BY j.id DESC");
                  ResultSet rs = ps.executeQuery()) {
@@ -241,7 +241,7 @@ public class JobDao {
         int offset = Math.max(0, (search.page() - 1) * search.pageSize());
         String sql = "SELECT j.id, j.title, c.name AS category_name, j.company_name, j.city, "
                 + "j.salary_min, j.salary_max, j.employment_type, j.work_mode, j.status, "
-                + "j.published_at FROM jobs j JOIN job_categories c ON j.category_id = c.id "
+                + "j.published_at, j.source FROM jobs j JOIN job_categories c ON j.category_id = c.id "
                 + where.sql() + " ORDER BY " + missingLast + "j." + sortColumn + " " + sortDirection
                 + ", j.id DESC LIMIT ? OFFSET ?";
         List<Object> params = new ArrayList<>(where.params());
@@ -368,7 +368,7 @@ public class JobDao {
                 EmploymentType.fromDb(rs.getString("employment_type")),
                 WorkMode.fromDb(rs.getString("work_mode")),
                 JobStatus.fromDb(rs.getString("status")),
-                JdbcTimes.getDateTime(rs, "published_at"));
+                JdbcTimes.getDateTime(rs, "published_at"), Job.isSeeded(rs.getString("source")));
     }
 
     private record WhereClause(String sql, List<Object> params) {

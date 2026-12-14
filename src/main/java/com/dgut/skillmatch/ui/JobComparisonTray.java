@@ -13,7 +13,7 @@ import javafx.scene.layout.VBox;
 
 import java.util.function.ToLongFunction;
 
-/** 岗位库和推荐结果共用的对比栏。只接收岗位编号，加入前校验在招状态。 */
+/** 岗位库和推荐结果共用的对比栏。只接收岗位编号，加入前校验发布状态。 */
 final class JobComparisonTray extends VBox {
     private final AppContext ctx;
     private final SessionManager sessions;
@@ -82,7 +82,7 @@ final class JobComparisonTray extends VBox {
         open.setDisable(n < 2);
         clear.setDisable(n == 0);
         hint.setText(switch (n) {
-            case 0 -> "可选 2–3 个在招岗位";
+            case 0 -> "可选 2–3 个已发布岗位";
             case 1 -> "再选一个，可跨页添加";
             case 2 -> "可再选一个，或查看共性补缺";
             default -> "已选满，点票签移除";
