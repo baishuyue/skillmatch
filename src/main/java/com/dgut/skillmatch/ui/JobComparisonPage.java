@@ -7,7 +7,8 @@ import com.dgut.skillmatch.repository.JobComparisonDao.Profile;
 import com.dgut.skillmatch.service.JobComparisonService.ComparedJob;
 import com.dgut.skillmatch.service.JobComparisonService.Comparison;
 import com.dgut.skillmatch.service.JobComparisonService.SkillCheck;
-import com.dgut.skillmatch.service.JobComparisonService.TrainingTarget;
+import com.dgut.skillmatch.service.JobPreparationPlan;
+import com.dgut.skillmatch.service.JobPreparationPlan.Exercise;
 import com.dgut.skillmatch.service.JobComparisonService.UnavailableJobsException;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.recommendation.SkillTaskGuide;
@@ -27,7 +28,6 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import static com.dgut.skillmatch.ui.JobComparisonTray.action;
 
@@ -78,32 +78,82 @@ final class JobComparisonPage extends Page {
     }
 
     private Card targets(Comparison comparison) {
-        Card card = new Card("共性补缺");
+        JobPreparationPlan plan = comparison.preparation();
+        Card card = new Card("先练哪一项？");
         card.setId("compare-targets");
-        if (comparison.targets().isEmpty()) {
-            boolean unknown = comparison.jobs().stream().anyMatch(j -> j.unknownCount() > 0);
-            card.getChildren().add(text(unknown
-                    ? "已自评的技能中，暂无两个岗位同时需要提升的必需技能。请先补充未评项目。"
-                    : "没有两个岗位同时需要提升的必需技能。可继续查看各岗位的单独要求。", "compare-note"));
-        } else {
-            for (TrainingTarget goal : comparison.targets()) {
-                String jobs = IntStream.range(0, comparison.jobs().size())
-                        .filter(i -> goal.jobIds().contains(comparison.jobs().get(i).jobId()))
-                        .mapToObj(JobComparisonPage::letter).collect(Collectors.joining("、"));
-                Label skill = text(goal.skillName() + "   " + SkillTaskGuide.action(goal.currentLevel())
-                        + " → " + SkillTaskGuide.action(goal.targetLevel()),
-                        "compare-goal-skill");
-                HBox.setHgrow(skill, Priority.ALWAYS);
-                Label coverage = text("目标对应 " + goal.jobIds().size() + " 个岗位：" + jobs, "compare-goal-note");
-                HBox line = new HBox(10, skill, coverage);
-                line.getStyleClass().add("compare-goal");
-                line.setAlignment(Pos.CENTER_LEFT);
-                var task = SkillTaskGuide.of(goal.skillName(), goal.targetLevel());
-                card.getChildren().addAll(line, text("建议练习：" + task.work() + "  " + task.proof(), "compare-note"));
+        if (!plan.notices().isEmpty()) {
+            card.getChildren().add(text("先核对这些岗位，暂不计入练习覆盖范围。技能练习不能替代资格条件。", "compare-heading"));
+            for (var notice : plan.notices()) {
+                String title = jobName(comparison, notice.jobId());
+                if (!notice.conflicts().isEmpty()) {
+                    card.getChildren().add(text(title + "  ·  条件不符：" + String.join("；", notice.conflicts()), "compare-below"));
+                }
+                if (!notice.verify().isEmpty()) {
+                    card.getChildren().add(text(title + "  ·  待核实：" + String.join("；", notice.verify()), "compare-unknown"));
+                }
             }
-            card.getChildren().add(text("按每提升一档可新增达标的岗位数排序，不计未评和优先项。练习为站内示例，单项达标不代表符合全部条件。", "compare-note"));
         }
+
+        if (plan.exercises().isEmpty()) {
+            String reason;
+            if (plan.selected() - plan.notices().size() < 2) {
+                reason = "可一起规划的岗位不足两个。先看岗位详情核对条件，或换一个岗位对比。";
+            } else if (!plan.missingSkills().isEmpty()) {
+                reason = "已自评的必需项里没有共同差距。先到技能画像补评："
+                        + String.join("、", plan.missingSkills().stream().limit(3).toList()) + "。未评不代表不会。";
+            } else {
+                reason = "暂无两个岗位都需要补的必需技能。请按下表分别准备，不必为了共用一份作品而额外练习。";
+            }
+            card.getChildren().add(text(reason, "compare-note"));
+            return card;
+        }
+
+        card.getChildren().add(exercise(comparison, plan.exercises().getFirst(), plan.selected()));
+        if (plan.exercises().size() > 1) {
+            Button more = action("more-practice", "查看其他练习", "btn-ghost");
+            VBox others = new VBox(10);
+            others.setVisible(false);
+            others.managedProperty().bind(others.visibleProperty());
+            plan.exercises().stream().skip(1).forEach(ex ->
+                    others.getChildren().add(exercise(comparison, ex, plan.selected())));
+            more.setOnAction(e -> {
+                others.setVisible(!others.isVisible());
+                more.setText(others.isVisible() ? "收起其他练习" : "查看其他练习");
+            });
+            card.getChildren().addAll(more, others);
+        }
+        card.getChildren().add(text("优先选择每提升一档能补上更多岗位必需项的练习。不计未评和优先项。"
+                + "这是站内示例，不是企业原题；按自评试算，不代表已达标或符合全部条件。", "compare-note"));
         return card;
+    }
+
+    private VBox exercise(Comparison comparison, Exercise exercise, int selected) {
+        var goal = exercise.target();
+        VBox block = new VBox(6);
+        block.setId("compare-practice-" + goal.skillId());
+        VBox summary = new VBox(3,
+                text(goal.skillName() + "   " + SkillTaskGuide.action(goal.currentLevel())
+                        + " → " + SkillTaskGuide.action(goal.targetLevel()), "compare-goal-skill"),
+                text("若达到目标，可补上 " + exercise.impacts().size() + " / " + selected
+                        + " 个已选岗位的这一项要求", "compare-goal-note"));
+        summary.getStyleClass().add("compare-goal");
+        block.getChildren().addAll(summary,
+                text("练习示例  " + exercise.task().work(), "compare-heading"),
+                text("如何验收  " + exercise.task().proof(), "compare-goal-note"));
+        for (var impact : exercise.impacts()) {
+            block.getChildren().add(text(jobName(comparison, impact.jobId()) + "  ·  其余必需技能："
+                    + impact.remainingGaps() + " 项待提升，" + impact.unassessed() + " 项未评", "compare-note"));
+        }
+        return block;
+    }
+
+    private static String jobName(Comparison comparison, long id) {
+        var jobs = comparison.jobs();
+        for (int i = 0; i < jobs.size(); i++) {
+            var job = jobs.get(i);
+            if (job.jobId() == id) return letter(i) + "  " + job.title() + "（" + job.company() + "）";
+        }
+        throw new IllegalArgumentException("岗位不在本次对比中");
     }
 
     private Card matrix(Comparison data) {
@@ -211,7 +261,8 @@ final class JobComparisonPage extends Page {
     }
 
     private static String education(Listing job) {
-        String degree = job.education() == EducationRequirement.ANY ? "学历不限" : job.education().label() + "起";
+        String degree = job.education() == null ? "学历要求待核对"
+                : job.education() == EducationRequirement.ANY ? "学历不限" : job.education().label() + "起";
         Integer from = job.firstYear(), to = job.lastYear();
         if (from == null && to == null) return degree + " · 届别不限";
         if (from == null) return degree + " · ≤ " + to + " 届";

@@ -95,6 +95,9 @@ class LearningPathGenerationTest {
         assertTrue(run.results().size() >= 1, "运行结果非空(前置)");
         long topJobId = run.results().get(0).jobId();
 
+        var stale = assertThrows(ValidationException.class,
+                () -> pathService().generateFromLatest(sessionA(), studentA, topJobId, run.runId() + 1));
+        assertTrue(stale.getMessage().contains("不是最新推荐"));
         // BUG-002 修复前:此处必抛 ValidationException(学习路径生成失败)
         //——事务内经池新连接回读不到未提交的 learning_paths 行。
         LearningPathService.PathView view =

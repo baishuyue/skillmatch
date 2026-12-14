@@ -176,6 +176,48 @@ class JobComparisonAcceptanceTest {
     }
 
     @Test
+    void liveMajorCheckCountsEachOpeningOnceAndPreservesUnknownAndUnfilteredTargets() {
+        skill(1, 2, 3, 3, 3);
+        skill(2, 0, 4, 4, 4);
+        DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            try (var ps = conn.prepareStatement("""
+                    INSERT INTO job_majors(job_id, major_id, requirement_type)
+                    VALUES (?, 1, 'REQUIRED'), (?, 1, 'PREFERRED'), (?, 1, 'REQUIRED'), (?, 2, 'REQUIRED')
+                    """)) {
+                ps.setLong(1, a);
+                ps.setLong(2, b);
+                ps.setLong(3, c);
+                ps.setLong(4, c);
+                assertEquals(4, ps.executeUpdate());
+            }
+        });
+        var missing = service.compare(owner, jobs).preparation();
+        assertEquals(List.of(a, c), missing.notices().stream().map(n -> n.jobId()).toList());
+        assertTrue(missing.exercises().isEmpty());
+        DbFixture.manager().withConn(conn -> {
+            DbFixture.guard(conn);
+            try (var ps = conn.prepareStatement("UPDATE students SET major_id=2 WHERE id=?")) {
+                ps.setLong(1, student);
+                assertEquals(1, ps.executeUpdate());
+            }
+        });
+        var before = rowCounts();
+        var result = service.compare(owner, List.of(c, a, b));
+        assertTrue(result.jobs().stream().allMatch(j -> j.requiredCount() == 2));
+        assertEquals(List.of(c, a, b), result.targets().getFirst().jobIds());
+        var plan = result.preparation();
+        assertEquals(3, plan.selected());
+        assertEquals(1, plan.notices().size());
+        assertEquals(a, plan.notices().getFirst().jobId());
+        assertTrue(plan.notices().getFirst().conflicts().isEmpty());
+        assertEquals(List.of(c, b), plan.exercises().getFirst().target().jobIds());
+        assertTrue(plan.exercises().getFirst().impacts().stream()
+                .allMatch(row -> row.unassessed() == 1 && row.remainingGaps() == 0));
+        assertEquals(before, rowCounts());
+    }
+
+    @Test
     void equalEfficiencyUsesCoverageThenSkillIdAndNeverRepeatsOneSkill() {
         skill(1, 1, 3, 3, 4);  // 2/2 = 3/3，选择 4 级，覆盖三岗。
         skill(2, 1, 3, 3, 0);  // 2/2，按覆盖数排在技能 1 后。

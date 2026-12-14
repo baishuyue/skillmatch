@@ -12,6 +12,8 @@ import com.dgut.skillmatch.model.PathStatus;
 import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Skill;
+import com.dgut.skillmatch.recommendation.ActionGuidance;
+import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.LearningPathDao;
 import com.dgut.skillmatch.repository.LearningResourceDao;
 import com.dgut.skillmatch.repository.MatchResultDao;
@@ -75,6 +77,11 @@ public class LearningPathService {
      * 步骤顺序:差距技能(按权重)→ 巩固步骤,4-6 步。
      */
     public PathView generateFromLatest(Session session, long studentId, long jobId) {
+        return generateFromLatest(session, studentId, jobId, null);
+    }
+
+    /** 详情页必须仍是同一条推荐，不能把另一条推荐的差距拿来生成。独立学习路径页沿用原入口。 */
+    public PathView generateFromLatest(Session session, long studentId, long jobId, Long expectedRunId) {
         // E.14:生成学习路径只对学生本人开放(老师/管理员只读查看)
         access.requireRole(session, Role.STUDENT);
         access.checkStudentAccess(session, studentId, AccessLevel.GENERATE);
@@ -85,11 +92,17 @@ public class LearningPathService {
         if (runs.isEmpty()) {
             throw new ValidationException("请先生成推荐结果,再生成学习路径");
         }
+        if (expectedRunId != null && expectedRunId != runs.get(0).id()) {
+            throw new ValidationException("这不是最新推荐，请打开最新推荐再生成学习路径");
+        }
         MatchDetail detail = matchResultDao.findInRun(runs.get(0).id(), jobId).orElse(null);
         if (detail == null) {
             throw new ValidationException("该岗位不在最近一次推荐结果中");
         }
 
+        RequirementAudit snapshot = expectedRunId == null ? null : RequirementAudit.read(detail)
+                .filter(audit -> ActionGuidance.plan(audit).kind() == ActionGuidance.Kind.PRACTICE)
+                .orElseThrow(() -> new ValidationException("请先核对申请条件和必需技能自评"));
         // 技能名 → 技能(差距/优势 JSON 只带技能名)
         Map<String, Skill> skillsByName = new HashMap<>();
         for (Skill skill : skillDao.list(false)) {
@@ -106,6 +119,10 @@ public class LearningPathService {
             }
             String skillName = String.valueOf(gap.get("skill"));
             Skill skill = skillsByName.get(skillName);
+            if (snapshot != null && (skill == null || snapshot.required().stream().noneMatch(s ->
+                    s.id() == skill.id() && s.name().equals(skillName) && s.level() != null && !s.met()))) {
+                continue;
+            }
             if (skill == null || usedSkillNames.contains(skillName)) {
                 continue;
             }
@@ -113,6 +130,9 @@ public class LearningPathService {
             usedSkillNames.add(skillName);
         }
 
+        if (snapshot != null && steps.isEmpty()) {
+            throw new ValidationException("这次的技能记录与可选资源无法对应，请重新生成推荐");
+        }
         // 2) 优势技能做巩固步骤(补到 4 步)
         for (Map<String, Object> strength : JsonUtils.readListOfMaps(detail.strengthsJson())) {
             if (steps.size() >= MIN_STEPS) {

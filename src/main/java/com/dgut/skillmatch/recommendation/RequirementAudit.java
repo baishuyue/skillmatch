@@ -8,6 +8,7 @@ import com.dgut.skillmatch.model.RequirementType;
 import com.dgut.skillmatch.util.JsonUtils;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectReader;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.util.Comparator;
@@ -146,14 +147,34 @@ public record RequirementAudit(String revision, long jobId, Check education, Che
         return ranked.stream().sorted(Comparator.comparing(row -> lookup.apply(row).tier())).toList();
     }
 
+    /** The shared mapper accepts numeric strings and enum ordinals. Q1 evidence must not. */
+    private static boolean validShape(JsonNode node) {
+        if (!node.isObject() || !"Q1".equals(node.path("revision").textValue())
+                || !node.path("jobId").isIntegralNumber() || !node.path("required").isArray()) return false;
+        for (String key : List.of("education", "graduation", "major")) {
+            var check = node.path(key);
+            if (!check.path("requirement").isTextual() || !check.path("status").isTextual()) return false;
+            // valueOf only accepts exact enum names, not "0" or padded values.
+            Status.valueOf(check.get("status").textValue());
+        }
+        for (var skill : node.get("required")) {
+            var level = skill.path("level");
+            if (!skill.path("id").isIntegralNumber() || !skill.path("name").isTextual()
+                    || !skill.path("target").isIntegralNumber() || !skill.path("weight").isNumber()
+                    || !(level.isNull() || level.isIntegralNumber())) return false;
+        }
+        return true;
+    }
+
     /** 历史记录缺失、未知版本、损坏或串岗时不进行条件重排，不回查当前画像拼接历史。 */
     public static Optional<RequirementAudit> read(MatchDetail detail) {
-        if (!"3.0".equals(detail.insights().effectiveVersion())) {
+        if (detail == null || detail.insights() == null || !"3.0".equals(detail.insights().effectiveVersion())) {
             return Optional.empty();
         }
         try {
-            var node = JsonUtils.parseTree(detail.explanationJson()).path("enhance").path("requirements");
-            if (!node.isObject()) {
+            var enhance = JsonUtils.parseTree(detail.explanationJson()).path("enhance");
+            var node = enhance.path("requirements");
+            if (!"3.0".equals(enhance.path("effectiveVersion").textValue()) || !validShape(node)) {
                 return Optional.empty();
             }
             RequirementAudit audit = READER.readValue(node);

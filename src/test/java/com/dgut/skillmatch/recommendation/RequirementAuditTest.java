@@ -93,6 +93,28 @@ class RequirementAuditTest {
         }
     }
 
+    @Test void rejectCoercionsInHistoricalEvidenceWithoutChangingValidUnknowns() {
+        var audit = RequirementAudit.capture(student(EducationLevel.MASTER, 2027, 4),
+                job(2026, 2028, REQUIRED, 99L));
+        String json = JsonUtils.toJson(Map.of("enhance", Map.of("effectiveVersion", "3.0", "requirements", audit)));
+        assertEquals(audit, RequirementAudit.read(detail(json)).orElseThrow());
+        for (String[] change : List.of(
+                new String[]{"\"MET\"", "0"}, new String[]{"\"MET\"", "\"0\""},
+                new String[]{"\"target\":5", "\"target\":\"5\""},
+                new String[]{"\"level\":4", "\"level\":\"4\""},
+                new String[]{"\"weight\":2", "\"weight\":\"2\""},
+                new String[]{"\"name\":\"Java\"", "\"name\":42"},
+                new String[]{"\"id\":11", "\"id\":\"11\""},
+                new String[]{"\"jobId\":7", "\"jobId\":\"7\""},
+                new String[]{"\"3.0\"", "3.0"})) {
+            String invalid = json.replace(change[0], change[1]);
+            assertNotEquals(json, invalid);
+            assertTrue(RequirementAudit.read(detail(invalid)).isEmpty(), invalid);
+        }
+        assertEquals(1, RequirementAudit.read(detail(json.replace("\"level\":4", "\"level\":null")))
+                .orElseThrow().unknownCount());
+    }
+
     private static MatchDetail detail(String json) {
         return new MatchDetail(7, "", "", "", null, null, null, null, "[]", "[]", json,
                 MatchInsights.fromExplanation(json));

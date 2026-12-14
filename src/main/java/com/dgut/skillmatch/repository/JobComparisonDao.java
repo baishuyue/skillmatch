@@ -12,9 +12,11 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** 一个普通 SELECT 同时读取 1–3 个在招岗位和本人的自评。不会拼接不同时点的画像。 */
 public final class JobComparisonDao {
@@ -34,7 +36,8 @@ public final class JobComparisonDao {
     public record Requirement(long skillId, String name, RequirementType type,
                               int threshold, Integer selfRating) {}
 
-    public record Snapshot(Profile profile, Map<Long, Listing> jobs, Map<Long, List<Requirement>> skills) {}
+    public record Snapshot(Profile profile, Map<Long, Listing> jobs, Map<Long, List<Requirement>> skills,
+                           Set<Long> verifyMajor) {}
 
     // LEFT JOIN 保留「还没有档案」和「没有技能要求」；岗位不存在时也能区分账号权限。
     private static final String READ = """
@@ -42,6 +45,11 @@ public final class JobComparisonDao {
                    j.id AS job_id, j.title, j.company_name, j.city, j.salary_min, j.salary_max,
                    j.employment_type, j.work_mode, j.education_requirement,
                    j.graduation_year_min, j.graduation_year_max,
+                   EXISTS (SELECT 1 FROM job_majors m
+                            WHERE m.job_id=j.id AND m.requirement_type='REQUIRED')
+                   AND NOT EXISTS (SELECT 1 FROM job_majors m
+                                    WHERE m.job_id=j.id AND m.requirement_type='REQUIRED'
+                                      AND m.major_id=p.major_id) AS verify_major,
                    r.skill_id, k.name AS skill_name, r.importance, r.min_level, s.level AS self_rating
             FROM users u
             LEFT JOIN students p ON p.user_id = u.id
@@ -75,6 +83,7 @@ public final class JobComparisonDao {
                             rows.getObject("graduation_year", Integer.class), rows.getString("preferred_city"));
                     Map<Long, Listing> listings = new HashMap<>();
                     Map<Long, List<Requirement>> skills = new HashMap<>();
+                    Set<Long> verifyMajor = new HashSet<>();
                     do {
                         long id = rows.getLong("job_id");
                         if (rows.wasNull()) {
@@ -82,6 +91,7 @@ public final class JobComparisonDao {
                         }
                         if (!listings.containsKey(id)) {
                             listings.put(id, listing(rows, id));
+                            if (rows.getBoolean("verify_major")) verifyMajor.add(id);
                         }
                         long skillId = rows.getLong("skill_id");
                         if (!rows.wasNull()) {
@@ -91,7 +101,7 @@ public final class JobComparisonDao {
                                     rows.getInt("min_level"), rows.getObject("self_rating", Integer.class)));
                         }
                     } while (rows.next());
-                    return Optional.of(new Snapshot(profile, listings, skills));
+                    return Optional.of(new Snapshot(profile, listings, skills, Set.copyOf(verifyMajor)));
                 }
             }
         });

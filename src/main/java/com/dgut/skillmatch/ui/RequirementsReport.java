@@ -1,6 +1,7 @@
 package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.model.MatchDetail;
+import com.dgut.skillmatch.recommendation.ActionGuidance;
 import com.dgut.skillmatch.recommendation.RequirementGuidance;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.recommendation.RequirementAudit.Check;
@@ -28,19 +29,26 @@ final class RequirementsReport extends VBox {
     }
 
     void show(MatchDetail detail) {
+        show(detail, null);
+    }
+
+    void show(MatchDetail detail, java.time.LocalDateTime createdAt) {
         clear();
         RequirementAudit.read(detail).ifPresent(audit -> {
-            getChildren().add(line(summary(audit), "card-title"));
-            String priority = SkillTaskGuide.priority(audit);
-            if (!priority.isEmpty()) getChildren().add(line(priority, "ai-summary"));
-            SkillTaskGuide.first(audit).ifPresent(first -> {
-                var items = audit.required().stream().map(RequirementsReport::item).toList();
-                getChildren().add(new SkillTaskPanel(items, item(first)));
-            });
-            getChildren().addAll(line("学历  ·  " + describe(audit.education())
+            var plan = ActionGuidance.plan(audit);
+            var kind = line(plan.kind().label() + (plan.focus() == null ? "" : "  ·  " + plan.focus().name()), "card-title");
+            kind.setId("action-kind");
+            kind.setUserData(plan.kind());
+            var reason = line(priority(plan), "ai-summary");
+            reason.setId("action-reason");
+            var source = line("依据：" + (createdAt == null ? "推荐时" : UI.dateTime(createdAt))
+                    + " 的岗位条件与档案自评，非能力认证。加分项和求职偏好不作资格门槛。", "muted");
+            source.setId("action-source");
+            getChildren().addAll(kind, reason, new SkillTaskPanel(audit, plan),
+                    line(summary(audit), "ai-summary"),
+                    line("学历  ·  " + describe(audit.education())
                             + "     毕业年份  ·  " + describe(audit.graduation()), "muted"),
-                    line("专业  ·  " + describe(audit.major()), "muted"),
-                    line("依据：推荐时的岗位与个人自评，非能力认证。投递前请核实最新要求。", "muted"));
+                    line("专业  ·  " + describe(audit.major()), "muted"), source);
             if (!audit.required().isEmpty()) {
                 String raw = audit.required().stream().map(RequirementsReport::describe)
                         .collect(Collectors.joining("\n"));
@@ -83,13 +91,13 @@ final class RequirementsReport extends VBox {
         };
     }
 
-    private static SkillTaskPanel.Item item(Skill skill) {
-        String goal = SkillTaskGuide.action(skill.target());
-        if (skill.level() == null) return new SkillTaskPanel.Item(skill.name(), skill.target(),
-                "未填", "先对照「" + goal + "」回想做过的事，不确定可以留空");
-        String next = skill.met() ? "自评已符合，准备一份「" + goal + "」的作品"
-                : "我的自评：" + SkillTaskGuide.action(skill.level()) + "   →   练习目标：" + goal;
-        return new SkillTaskPanel.Item(skill.name(), skill.target(), skill.met() ? "已符合" : "待练", next);
+    private static String priority(ActionGuidance.Plan plan) {
+        return switch (plan.kind()) {
+            case VERIFY_SKILL -> "先核对未填的必需项，再判断要不要练。未填不代表不会。";
+            case PRACTICE -> "先看自评低于目标、岗位权重最高的必需项。练习从自评的下一步开始。";
+            case PORTFOLIO -> "必需技能自评均已达到参考目标，先为权重最高的一项准备作品。";
+            default -> plan.reason();
+        };
     }
 
     private static String describe(Skill skill) {
@@ -111,12 +119,13 @@ final class RequirementsReport extends VBox {
 
     static String summary(RequirementAudit audit) {
         String status = switch (audit.tier()) {
-            case DOCUMENTED -> "所列条件已对上";
+            case DOCUMENTED -> "档案与所列条件对上";
             case REVIEW -> "还需核对";
             case CONFLICT -> "学历或毕业年份不符";
         };
         return status + (audit.required().isEmpty() ? "  ·  未列必需技能"
                 : "  ·  必需技能自评达到 " + audit.metCount() + "/" + audit.required().size()
+                + " 项，低于目标 " + (audit.required().size() - audit.metCount() - audit.unknownCount())
                 + " 项，未填 " + audit.unknownCount() + " 项");
     }
 

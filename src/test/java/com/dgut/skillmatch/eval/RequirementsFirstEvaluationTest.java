@@ -63,6 +63,7 @@ class RequirementsFirstEvaluationTest {
         var afterMetrics = new ArrayList<Metrics>();
         long conflictsBefore = 0, conflictsAfter = 0, provenBefore = 0, provenAfter = 0;
         int fewer = 0, cases = 0;
+        var intent = new IntentShortlistReplay();
         for (var sample : Ev02EvaluationTest.annotatedSamples()) {
             var baseline = order(v3, sample.profile(), requirements, byScore);
             var alternate = reordered(sample.profile(), requirements, baseline);
@@ -77,6 +78,7 @@ class RequirementsFirstEvaluationTest {
                     var after = reordered(p, requirements, before);
                     var conflicts = requirements.stream().filter(r -> conflicts(p, r)).map(r -> r.job().id()).toList();
                     var proven = requirements.stream().filter(r -> documented(p, r)).map(r -> r.job().id()).toList();
+                    intent.check(p, requirements, before, after, conflicts, proven);
                     var c1 = before.stream().limit(3).filter(conflicts::contains).count();
                     var c2 = after.stream().limit(3).filter(conflicts::contains).count();
                     var d1 = before.stream().limit(3).filter(proven::contains).count();
@@ -93,6 +95,7 @@ class RequirementsFirstEvaluationTest {
             }
         }
         assertEquals(180, cases);
+        intent.report(cases);
         System.out.printf("[Q1] EV-02 v3=%s view=%s%n", Metrics.mean(beforeMetrics), Metrics.mean(afterMetrics));
         System.out.printf("[Q1] cases=%d slots=%d conflicts=%d->%d verified=%d->%d fewer=%d%n",
                 cases, cases * 3, conflictsBefore, conflictsAfter, provenBefore, provenAfter, fewer);

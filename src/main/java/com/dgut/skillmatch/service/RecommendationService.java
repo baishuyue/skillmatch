@@ -39,6 +39,7 @@ import com.dgut.skillmatch.recommendation.MatchExplanation;
 import com.dgut.skillmatch.recommendation.MmrReranker;
 import com.dgut.skillmatch.recommendation.ProfileHasher;
 import com.dgut.skillmatch.recommendation.StudentProfile;
+import com.dgut.skillmatch.recommendation.IntentShortlist;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
@@ -382,8 +383,10 @@ public class RecommendationService {
                 enhance.put("fallbackReason", fallbackReason);
             }
             // 仅在最终 Top-N 上生成，每行复用本次计算的输入，不追加数据库往返。
-            RequirementAudit.tryCapture(profile, requirement)
-                    .ifPresent(audit -> enhance.put("requirements", audit));
+            RequirementAudit.tryCapture(profile, requirement).ifPresent(audit -> {
+                enhance.put("requirements", audit);
+                enhance.put("intent", IntentShortlist.capture(profile, requirement));
+            });
             enhance.put("graph", graphInfo);
             enhance.put("learningPath", learningPath);
             enhance.put("counterfactual", counterfactual);
@@ -580,12 +583,19 @@ public class RecommendationService {
 
     /** 匹配详情页(E.8):某次运行内单岗位结果。 */
     public MatchDetail getMatchDetail(Session session, long runId, long jobId) {
+        return getMatchSnapshot(session, runId, jobId).detail();
+    }
+
+    /** 复用同一次权限检查读取的推荐时间。不可用当前时间、岗位更新时间或最新推荐替代。 */
+    public record MatchSnapshot(MatchDetail detail, java.time.LocalDateTime createdAt) {}
+
+    public MatchSnapshot getMatchSnapshot(Session session, long runId, long jobId) {
         RecommendationRun run = runDao.findById(runId).orElse(null);
         if (run == null) {
             throw new ValidationException("推荐记录不存在");
         }
         access.checkStudentAccess(session, run.studentId(), AccessLevel.READ);
-        return matchResultDao.findInRun(runId, jobId).orElse(null);
+        return new MatchSnapshot(matchResultDao.findInRun(runId, jobId).orElse(null), run.createdAt());
     }
 
     // ------------------------------------------------------------ 内部

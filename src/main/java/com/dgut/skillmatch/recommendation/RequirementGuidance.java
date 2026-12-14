@@ -13,14 +13,17 @@ public final class RequirementGuidance {
 
     /** 只引用历史中同一项、同一起始等级且算术一致的模拟；不推测未填能力。 */
     public static String scenario(MatchDetail detail, RequirementAudit audit) {
-        if (audit.tier() != Tier.REVIEW || audit.unknownCount() != 0
+        if (detail.jobId() != audit.jobId() || detail.totalScore() == null
+                || audit.tier() != Tier.REVIEW || audit.unknownCount() != 0
                 || audit.education().status() == Status.VERIFY || audit.graduation().status() == Status.VERIFY
                 || audit.major().status() == Status.VERIFY) {
             return "";
         }
-        var gap = audit.required().stream().filter(s -> !s.met()).findFirst();
+        var gap = SkillTaskGuide.first(audit).filter(s -> !s.met());
         if (gap.isEmpty()) return "";
         var skill = gap.get();
+        // Trials identify skills by name, not id. Refuse ambiguous rows.
+        if (audit.required().stream().filter(s -> skill.name().equals(s.name())).count() != 1) return "";
         for (var trial : detail.insights().counterfactuals()) {
             if (skill.name().equals(trial.skill()) && skill.level() == trial.fromLevel()
                     && trial.toLevel() > trial.fromLevel() && trial.toLevel() <= skill.target()

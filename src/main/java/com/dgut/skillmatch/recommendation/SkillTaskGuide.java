@@ -34,9 +34,7 @@ public final class SkillTaskGuide {
 
     /** 首选待核对的未填项，其次是最高权重的明确差距，最后给已符合项准备作品。 */
     public static java.util.Optional<RequirementAudit.Skill> first(RequirementAudit audit) {
-        return audit.required().stream().filter(s -> s.level() == null).findFirst()
-                .or(() -> audit.required().stream().filter(s -> !s.met()).findFirst())
-                .or(() -> audit.required().stream().findFirst());
+        return ActionGuidance.first(audit);
     }
 
     /** 显式资格问题不能被练习提示掩盖；先核实资格，再决定是否准备技能。 */
@@ -83,6 +81,11 @@ public final class SkillTaskGuide {
             case "Git" -> new Task("用分支提交一项小改动并合并", "展示代码差异、提交记录与合并后的测试结果");
             case "计算机网络" -> new Task("梳理一次岗位查询的请求和响应", "画出正常和超时两种时序，说明如何确认恢复");
             case "操作系统" -> new Task("分析一个本地程序的资源占用", "对照空闲与执行任务时的内存和处理器读数");
+            case "ROS 2", "ROS2" -> new Task("在本地用两个节点发布和订阅模拟温度数据", "保存话题记录，对照发送和接收的序号与读数");
+            case "PLC" -> new Task("在离线仿真器中按模拟传感器信号统计工件数量", "对照输入时序和计数表，确认持续为高的信号只计一次");
+            case "CAD", "AutoCAD", "机械制图" -> new Task("绘制带孔支架的三视图并标注尺寸", "保存图纸，对照基准尺寸检查孔位和三视图是否一致");
+            case "机械设计", "SolidWorks" -> new Task("为一个桌面收纳盒设计盒盖和配合结构", "保留装配图，记录开合过程中的干涉检查结果");
+            case "质量管理", "质量控制" -> new Task("按给定公差复核一批模拟尺寸记录", "保留逐件判定表，用上下限及越界样例核对判定结果");
             case "嵌入式开发" -> new Task("在模拟器中实现按键切换指示灯", "展示连续按键的预期与实际状态记录");
             case "英语" -> new Task("用英文介绍一项自己做过的项目", "保留讲稿，讲清个人贡献与结果");
             case "沟通表达", "团队协作", "项目管理" -> new Task("把一个含糊的功能需求拆成可交付的小任务", "展示责任分工、验收条件与反馈记录");

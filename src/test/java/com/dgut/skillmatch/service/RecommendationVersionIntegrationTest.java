@@ -12,6 +12,7 @@ import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.repository.AuditLogDao;
+import com.dgut.skillmatch.recommendation.IntentShortlist;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
 import com.dgut.skillmatch.repository.CertificateDao;
@@ -100,6 +101,11 @@ class RecommendationVersionIntegrationTest {
         assertFalse(run.results().isEmpty());
         var checks = run.results().stream().collect(Collectors.toMap(MatchDetail::jobId,
                 d -> RequirementAudit.read(d).orElseThrow()));
+        var intents = run.results().stream().collect(Collectors.toMap(MatchDetail::jobId,
+                d -> IntentShortlist.read(d).orElseThrow()));
+        var grouped = IntentShortlist.partition(run.results(), d -> checks.get(d.jobId()), d -> intents.get(d.jobId()));
+        assertEquals(run.results().size(), grouped.focus().size() + grouped.review().size()
+                + grouped.other().size() + grouped.conflict().size());
         var sorted = RequirementAudit.prioritize(run.results(), d -> checks.get(d.jobId()));
         assertEquals(run.results().size(), sorted.size());
         assertEquals(run.results(), service.getRunResults(session, run.runId()));

@@ -11,6 +11,7 @@ import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.recommendation.AlgorithmVersion;
+import com.dgut.skillmatch.recommendation.IntentShortlist;
 import com.dgut.skillmatch.recommendation.MatchEngine;
 import com.dgut.skillmatch.recommendation.StudentProfile;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
@@ -65,6 +66,10 @@ public class RecommendationPage extends Page {
                     + "恢复意向(沿用原备注)即时生效。");
 
     private final CheckBox requirementsFirst = new CheckBox("条件优先");
+    private final CheckBox intentFirst = new CheckBox("按意向筛选");
+    private final ComboBox<String> intentGroup = new ComboBox<>();
+    private final Label intentSummary = new Label();
+    private IntentShortlist.Result<Ranked> groups;
     private final Label requirementsSummary = new Label();
     private final Label conditions = new Label();
     private long refreshId;
@@ -296,6 +301,23 @@ public class RecommendationPage extends Page {
         requirementsSummary.setId("requirementsSummary");
         requirementsSummary.setWrapText(true);
         requirementsSummary.setMinWidth(0);
+        requirementsSummary.setMinHeight(USE_PREF_SIZE);
+        intentFirst.setId("intentFirst");
+        intentFirst.setVisible(false);
+        intentFirst.managedProperty().bind(intentFirst.visibleProperty());
+        intentGroup.setId("intentGroup");
+        intentGroup.setAccessibleText("按意向查看不同分组");
+        intentGroup.getItems().setAll("同方向短名单", "还需核对", "偏好不同", "条件冲突");
+        intentGroup.getSelectionModel().selectFirst();
+        intentSummary.setId("intentSummary");
+        intentSummary.setWrapText(true);
+        intentSummary.setMinWidth(0);
+        intentSummary.setMinHeight(USE_PREF_SIZE);
+        intentSummary.getStyleClass().add("muted");
+        for (var node : List.of(intentGroup, intentSummary)) {
+            node.visibleProperty().bind(intentFirst.selectedProperty());
+            node.managedProperty().bind(node.visibleProperty());
+        }
         requirementsDetail.setId("requirementsDetail");
         requirementsDetail.getStyleClass().add("btn-ghost");
         requirementsDetail.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
@@ -316,31 +338,108 @@ public class RecommendationPage extends Page {
         conditions.setWrapText(true);
         conditions.setMinWidth(0);
         conditions.getStyleClass().add("muted");
-        requirementsBox.getChildren().addAll(new FlowPane(16, 4, requirementsFirst, requirementsDetail),
-                conditions, note, requirementsSummary);
+        conditions.visibleProperty().bind(intentFirst.selectedProperty().not());
+        conditions.managedProperty().bind(conditions.visibleProperty());
+        requirementsBox.getChildren().addAll(new FlowPane(16, 6, requirementsFirst, intentFirst,
+                intentGroup, requirementsDetail), conditions, note, intentSummary, requirementsSummary);
         requirementsBox.setVisible(false);
         requirementsBox.managedProperty().bind(requirementsBox.visibleProperty());
-        requirementsFirst.setOnAction(event -> displayOrder());
-        table.getSelectionModel().selectedItemProperty().addListener((obs, previous, row) -> {
-            requirementsSummary.setText(row == null || row.audit() == null ? "选择岗位，查看本次生成时的条件依据。"
-                    : row.detail().jobTitle() + "  /  " + RequirementsReport.summary(row.audit()));
+        requirementsFirst.setOnAction(event -> {
+            intentFirst.setSelected(false);
+            displayOrder();
         });
+        intentFirst.setOnAction(event -> {
+            requirementsFirst.setSelected(false);
+            intentGroup.getSelectionModel().selectFirst();
+            displayOrder();
+        });
+        intentGroup.setOnAction(event -> {
+            if (intentFirst.isSelected()) displayOrder();
+        });
+        table.getSelectionModel().selectedItemProperty().addListener((obs, previous, row) -> describe(row));
+    }
+
+    private void describe(Ranked row) {
+        if (row == null || row.audit() == null) {
+            requirementsSummary.setText(intentFirst.isSelected()
+                    ? "可切换分组，或取消「按意向筛选」查看原榜。"
+                    : "选择岗位，查看本次生成时的条件依据。");
+            return;
+        }
+        String text = row.detail().jobTitle() + "  /  " + RequirementsReport.summary(row.audit());
+        if (intentFirst.isSelected() && row.intent() != null) {
+            var intent = row.intent();
+            var signals = new ArrayList<String>();
+            signals.add("目标类别" + evidence(intent.category()));
+            if (intent.city() != IntentShortlist.Signal.NOT_SET) signals.add("城市" + evidence(intent.city()));
+            if (intent.salary() != IntentShortlist.Signal.NOT_SET) {
+                signals.add(intent.salary() == IntentShortlist.Signal.MATCH
+                        ? "薪资区间有交集" : "薪资区间" + evidence(intent.salary()));
+            }
+            if (intent.employment() != IntentShortlist.Signal.NOT_SET) {
+                signals.add("用工类型" + evidence(intent.employment()));
+            }
+            if (intent.workMode() != IntentShortlist.Signal.NOT_SET) {
+                signals.add("办公方式" + evidence(intent.workMode()));
+            }
+            text += "\n生成时：" + String.join("、", signals) + "。";
+        }
+        requirementsSummary.setText(text);
+    }
+
+    private static String evidence(IntentShortlist.Signal signal) {
+        return switch (signal) {
+            case MATCH -> "符合偏好";
+            case DIFFERENT -> "与偏好不同";
+            case UNKNOWN -> "资料不全";
+            case NOT_SET -> "未指定";
+        };
+    }
+
+    private List<Ranked> selectedGroup() {
+        return switch (intentGroup.getSelectionModel().getSelectedIndex()) {
+            case 1 -> groups.review();
+            case 2 -> groups.other();
+            case 3 -> groups.conflict();
+            default -> groups.focus();
+        };
     }
 
     private void displayOrder() {
-        var rows = requirementsFirst.isSelected()
+        boolean filtering = intentFirst.isSelected() && groups != null;
+        var rows = filtering ? selectedGroup() : requirementsFirst.isSelected()
                 ? RequirementAudit.prioritize(originalRows, Ranked::audit) : originalRows;
         table.getSortOrder().clear();
-        table.getColumns().forEach(c -> c.setSortable(!requirementsFirst.isSelected()));
+        table.getColumns().forEach(c -> c.setSortable(!requirementsFirst.isSelected() && !filtering));
+        table.setPlaceholder(new Label(filtering ? "本组暂无岗位，可切换分组。" : "暂无推荐结果"));
         table.setItems(FXCollections.observableArrayList(rows));
         if (requirementsBox.isVisible() && !rows.isEmpty()) {
             table.getSelectionModel().selectFirst();
             table.scrollTo(0);
         }
+        describe(table.getSelectionModel().getSelectedItem());
+    }
+
+    private void configureGroups() {
+        groups = IntentShortlist.partition(originalRows, Ranked::audit, Ranked::intent);
+        intentFirst.setVisible(true);
+        boolean noCategory = originalRows.stream()
+                .allMatch(r -> r.intent().category() == IntentShortlist.Signal.NOT_SET);
+        String hint = noCategory ? "生成时未指定目标类别。请到「求职偏好」设置后重新生成。"
+                : groups.focus().isEmpty() ? "本榜暂无同时符合条件和偏好的岗位，可切换分组查看原因。"
+                : "短名单仅收录目标类别一致、已填偏好和所列条件都能对上、必需技能自评达标的岗位。";
+        intentSummary.setText("本榜 " + originalRows.size() + " 岗：同方向短名单 " + groups.focus().size()
+                + "，还需核对 " + groups.review().size() + "，偏好不同 " + groups.other().size()
+                + "，学历/年份冲突 " + groups.conflict().size() + "。\n" + hint
+                + "仅按生成时的资料分组，不同偏好不是应聘限制。投递前请核实最新要求。");
     }
 
     private void fillTable(GenerationResult latest) {
         requirementsFirst.setSelected(false);
+        intentFirst.setSelected(false);
+        intentFirst.setVisible(false);
+        intentSummary.setText("");
+        groups = null;
         requirementsBox.setVisible(false);
         originalRows = List.of();
         if (latest == null) {
@@ -368,13 +467,17 @@ public class RecommendationPage extends Page {
         List<MatchDetail> all = latest.results();
         for (int i = 0; i < all.size(); i++) {
             MatchDetail detail = all.get(i);
-            rows.add(new Ranked(i + 1, detail, RequirementAudit.read(detail).orElse(null)));
+            var audit = RequirementAudit.read(detail).orElse(null);
+            var intent = audit != null && sessions.role() == Role.STUDENT
+                    ? IntentShortlist.read(detail).orElse(null) : null;
+            rows.add(new Ranked(i + 1, detail, audit, intent));
         }
         originalRows = List.copyOf(rows);
         boolean available = sessions.role() == Role.STUDENT && !rows.isEmpty()
                 && rows.stream().allMatch(r -> r.audit() != null);
         requirementsBox.setVisible(available);
         if (available) {
+            if (rows.stream().allMatch(r -> r.intent() != null)) configureGroups();
             long conflicts = rows.stream().filter(r ->
                     r.audit().tier() == RequirementAudit.Tier.CONFLICT).count();
             long documented = rows.stream().filter(r ->
@@ -454,7 +557,8 @@ public class RecommendationPage extends Page {
 
     // ------------------------------------------------------------ 数据
 
-    private record Ranked(int rank, MatchDetail detail, RequirementAudit audit) {
+    private record Ranked(int rank, MatchDetail detail, RequirementAudit audit,
+                          IntentShortlist.Snapshot intent) {
     }
 
     private record Loaded(double completeness, String direction,

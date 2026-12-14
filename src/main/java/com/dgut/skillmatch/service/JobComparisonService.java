@@ -41,7 +41,7 @@ public final class JobComparisonService {
         }
     }
 
-    public record ComparedJob(Listing listing, List<SkillCheck> skills) {
+    public record ComparedJob(Listing listing, List<SkillCheck> skills, boolean verifyMajor) {
         public long jobId() { return listing.id(); }
         public String title() { return listing.title(); }
         public String company() { return listing.company(); }
@@ -62,7 +62,12 @@ public final class JobComparisonService {
         public int delta() { return targetLevel - currentLevel; }
     }
 
-    public record Comparison(Profile profile, List<ComparedJob> jobs, List<TrainingTarget> targets) {}
+    /** targets 仅统计技能差距。向用户推荐练习时，必须先通过 preparation 核对其他条件。 */
+    public record Comparison(Profile profile, List<ComparedJob> jobs, List<TrainingTarget> targets) {
+        public JobPreparationPlan preparation() {
+            return JobPreparationPlan.build(profile, jobs);
+        }
+    }
 
     public static final class UnavailableJobsException extends ValidationException {
         private final List<Long> jobIds;
@@ -95,7 +100,8 @@ public final class JobComparisonService {
         }
         Snapshot data = snapshot(session, ids);
         List<ComparedJob> jobs = ids.stream().map(id -> new ComparedJob(data.jobs().get(id),
-                data.skills().getOrDefault(id, List.of()).stream().map(SkillCheck::check).toList())).toList();
+                data.skills().getOrDefault(id, List.of()).stream().map(SkillCheck::check).toList(),
+                data.verifyMajor().contains(id))).toList();
         return new Comparison(data.profile(), jobs, targets(jobs));
     }
 

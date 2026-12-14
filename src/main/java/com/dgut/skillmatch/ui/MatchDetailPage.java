@@ -7,6 +7,9 @@ import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.service.JobInterestService.InterestState;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.recommendation.ActionGuidance;
+import com.dgut.skillmatch.recommendation.RequirementAudit;
+import com.dgut.skillmatch.recommendation.RequirementGuidance;
 import com.dgut.skillmatch.util.JsonUtils;
 import javafx.collections.FXCollections;
 import javafx.scene.Cursor;
@@ -98,6 +101,8 @@ public class MatchDetailPage extends Page {
         aiAdviceButton.setOnAction(event ->
                 nav.aiAssistant(runId, jobId, AiTask.MATCH_EXPLAIN));
         pathButton.getStyleClass().add("btn-ghost");
+        pathButton.setVisible(false);
+        pathButton.managedProperty().bind(pathButton.visibleProperty());
         pathButton.setOnAction(event -> generatePath());
         favoriteButton.getStyleClass().add("btn-ghost");
         favoriteButton.setOnAction(event -> toggleFavorite());
@@ -150,11 +155,10 @@ public class MatchDetailPage extends Page {
         long run = runId;
         long job = jobId;
         UI.db(() -> {
-            MatchDetail detail = ctx.recommendationService()
-                    .getMatchDetail(session, run, job);
+            var snapshot = ctx.recommendationService().getMatchSnapshot(session, run, job);
             InterestState state = own
                     ? ctx.interestService().getInterestState(session, job) : null;
-            return new Loaded(detail, state);
+            return new Loaded(snapshot.detail(), snapshot.createdAt(), state);
         }, this::fill, e -> UI.error("加载失败", e));
     }
 
@@ -165,7 +169,9 @@ public class MatchDetailPage extends Page {
             return;
         }
         boolean own = sessions.role() == Role.STUDENT && viewingOwn();
-        requirements.show(detail);
+        requirements.show(detail, loaded.createdAt());
+        snapshotHint.setText("推荐生成于 " + UI.dateTime(loaded.createdAt())
+                + "。评分和条件按当时记录，岗位名称、公司和城市为当前资料。修改档案后请重新生成。");
         titleLabel.setText(detail.jobTitle());
         companyLine.setText(detail.companyName() + " · "
                 + UI.orDash(detail.city()));
@@ -207,8 +213,8 @@ public class MatchDetailPage extends Page {
 
         InterestState state = loaded.state();
         favorited = state != null && state.favorited();
-        pathButton.setVisible(own);
-        pathButton.setManaged(own);
+        pathButton.setVisible(own && RequirementAudit.read(detail)
+                .filter(audit -> ActionGuidance.plan(audit).kind() == ActionGuidance.Kind.PRACTICE).isPresent());
         favoriteButton.setVisible(own);
         favoriteButton.setManaged(own);
         if (own) {
@@ -251,19 +257,12 @@ public class MatchDetailPage extends Page {
             }
             addInsightLine("生效版本", text.toString());
         }
-        if (insights.counterfactuals() != null && !insights.counterfactuals().isEmpty()) {
-            StringBuilder text = new StringBuilder();
-            for (MatchInsights.CounterfactualItem item : insights.counterfactuals()) {
-                if (!text.isEmpty()) {
-                    text.append(";");
-                }
-                text.append(item.skill()).append(" ")
-                        .append(item.fromLevel() == 0 ? "未填" : item.fromLevel() + " 级")
-                        .append("→").append(item.toLevel()).append(" 级，模型重算 +")
-                        .append(item.delta()).append(" 分");
+        RequirementAudit.read(detail).ifPresent(audit -> {
+            var scenario = RequirementGuidance.scenario(detail, audit).strip();
+            if (!scenario.isEmpty()) {
+                addInsightLine("单项试算", ActionGuidance.plan(audit).focus().name() + " · " + scenario);
             }
-            addInsightLine("单项试算", text + "。每次仅修改这一项，其余不变；分差不能叠加，不代表实际能力或录用率提升。");
-        }
+        });
         if (insights.graphPaths() != null && !insights.graphPaths().isEmpty()) {
             StringBuilder text = new StringBuilder();
             for (MatchInsights.GraphPath path : insights.graphPaths()) {
@@ -274,19 +273,6 @@ public class MatchDetailPage extends Page {
                         .append(String.join(" → ", path.path()));
             }
             addInsightLine("技能图谱路径", text.toString());
-        }
-        if (insights.learningPath() != null && !insights.learningPath().isEmpty()) {
-            StringBuilder text = new StringBuilder();
-            for (MatchInsights.PathStep step : insights.learningPath()) {
-                if (!text.isEmpty()) {
-                    text.append(";");
-                }
-                text.append(step.skill());
-                if (step.hours() != null) {
-                    text.append("(").append(step.hours()).append("h)");
-                }
-            }
-            addInsightLine("图谱学习路径", text.toString());
         }
         if (Boolean.TRUE.equals(insights.mmrApplied())) {
             addInsightLine("MMR 多样性重排",
@@ -313,6 +299,7 @@ public class MatchDetailPage extends Page {
 
     private void showEmpty(String message) {
         requirements.clear();
+        pathButton.setVisible(false);
         titleLabel.setText("未找到匹配详情");
         companyLine.setText("");
         scoreValue.setText("—");
@@ -328,7 +315,6 @@ public class MatchDetailPage extends Page {
         strengthTable.getItems().clear();
         gapTable.getItems().clear();
         pathButton.setVisible(false);
-        pathButton.setManaged(false);
         favoriteButton.setVisible(false);
         favoriteButton.setManaged(false);
     }
@@ -355,7 +341,7 @@ public class MatchDetailPage extends Page {
     /** 基于最近一次推荐中该岗位的差距生成学习路径(仅本人)。 */
     private void generatePath() {
         boolean confirmed = UI.confirm("生成学习路径",
-                "将基于最近一次推荐结果中该岗位的技能差距生成 4-6 步学习路径。确定生成吗?");
+                "仅当这次推荐仍是最新记录时生成。除已知必需差距外，路径还会加入优势或当前档案中的技能作巩固，并非额外岗位要求。继续吗？");
         if (!confirmed) {
             return;
         }
@@ -363,7 +349,7 @@ public class MatchDetailPage extends Page {
         long job = jobId;
         UI.db(() -> {
             ctx.learningPathService().generateFromLatest(session,
-                    nav.workingStudentId(), job);
+                    nav.workingStudentId(), job, runId);
             return true;
         }, ok -> {
             UI.info("已生成", "学习路径已生成,正在进入「学习路径」页。");
@@ -411,7 +397,7 @@ public class MatchDetailPage extends Page {
         return value == null ? "—" : String.valueOf(value);
     }
 
-    private record Loaded(MatchDetail detail, InterestState state) {
+    private record Loaded(MatchDetail detail, java.time.LocalDateTime createdAt, InterestState state) {
     }
 
     /** 五维拆解行的解释 JSON key → 展示名(逐维文字行,GAP-03)。 */
