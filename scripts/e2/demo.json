@@ -1,0 +1,13 @@
+{
+  "mode": "demo",
+  "eligible_consented": true,
+  "start_at": "2025-01-01T00:00:00Z",
+  "control_git": "1111111111111111111111111111111111111111",
+  "candidate_git": "2222222222222222222222222222222222222222",
+  "protocol_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "groups": [
+    {"industry":"internet", "skills":"zero", "count":2},
+    {"industry":"robotics", "skills":"one_two", "count":2},
+    {"industry":"manufacturing", "skills":"three_plus", "count":2}
+  ]
+}

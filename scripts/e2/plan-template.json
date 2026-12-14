@@ -1,0 +1,11 @@
+{
+  "mode": "pilot",
+  "eligible_consented": false,
+  "start_at": "",
+  "control_git": "",
+  "candidate_git": "",
+  "protocol_sha256": "",
+  "groups": [
+    {"industry": "internet", "skills": "zero", "count": 0}
+  ]
+}

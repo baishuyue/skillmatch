@@ -13,6 +13,7 @@ import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.recommendation.AlgorithmVersion;
 import com.dgut.skillmatch.recommendation.IntentShortlist;
 import com.dgut.skillmatch.recommendation.MatchEngine;
+import com.dgut.skillmatch.recommendation.ShortlistNext;
 import com.dgut.skillmatch.recommendation.StudentProfile;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.JobInterestDao.InterestItem;
@@ -26,6 +27,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.CheckBox;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -35,6 +37,7 @@ import javafx.scene.layout.VBox;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 智能推荐页(E.12):画像与推荐摘要卡(完整度%/求职方向/最近生成时间)
@@ -69,6 +72,7 @@ public class RecommendationPage extends Page {
     private final CheckBox intentFirst = new CheckBox("按意向筛选");
     private final ComboBox<String> intentGroup = new ComboBox<>();
     private final Label intentSummary = new Label();
+    private final VBox shortlistNext = new VBox(5);
     private IntentShortlist.Result<Ranked> groups;
     private final Label requirementsSummary = new Label();
     private final Label conditions = new Label();
@@ -318,6 +322,12 @@ public class RecommendationPage extends Page {
             node.visibleProperty().bind(intentFirst.selectedProperty());
             node.managedProperty().bind(node.visibleProperty());
         }
+        shortlistNext.setId("shortlistNext");
+        shortlistNext.getStyleClass().add("advice-row");
+        shortlistNext.visibleProperty().bind(intentFirst.selectedProperty()
+                .and(intentGroup.getSelectionModel().selectedIndexProperty().isEqualTo(0))
+                .and(Bindings.isNotEmpty(shortlistNext.getChildren())));
+        shortlistNext.managedProperty().bind(shortlistNext.visibleProperty());
         requirementsDetail.setId("requirementsDetail");
         requirementsDetail.getStyleClass().add("btn-ghost");
         requirementsDetail.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
@@ -341,7 +351,7 @@ public class RecommendationPage extends Page {
         conditions.visibleProperty().bind(intentFirst.selectedProperty().not());
         conditions.managedProperty().bind(conditions.visibleProperty());
         requirementsBox.getChildren().addAll(new FlowPane(16, 6, requirementsFirst, intentFirst,
-                intentGroup, requirementsDetail), conditions, note, intentSummary, requirementsSummary);
+                intentGroup, requirementsDetail), conditions, note, intentSummary, shortlistNext, requirementsSummary);
         requirementsBox.setVisible(false);
         requirementsBox.managedProperty().bind(requirementsBox.visibleProperty());
         requirementsFirst.setOnAction(event -> {
@@ -425,8 +435,8 @@ public class RecommendationPage extends Page {
         intentFirst.setVisible(true);
         boolean noCategory = originalRows.stream()
                 .allMatch(r -> r.intent().category() == IntentShortlist.Signal.NOT_SET);
-        String hint = noCategory ? "生成时未指定目标类别。请到「求职偏好」设置后重新生成。"
-                : groups.focus().isEmpty() ? "本榜暂无同时符合条件和偏好的岗位，可切换分组查看原因。"
+        String hint = noCategory ? "生成时未指定目标类别，无法判断方向是否一致。"
+                : groups.focus().isEmpty() ? "短名单为空不代表没有合适岗位。"
                 : "短名单仅收录目标类别一致、已填偏好和所列条件都能对上、必需技能自评达标的岗位。";
         intentSummary.setText("本榜 " + originalRows.size() + " 岗：同方向短名单 " + groups.focus().size()
                 + "，还需核对 " + groups.review().size() + "，偏好不同 " + groups.other().size()
@@ -434,7 +444,95 @@ public class RecommendationPage extends Page {
                 + "仅按生成时的资料分组，不同偏好不是应聘限制。投递前请核实最新要求。");
     }
 
+    private void showNextStep(ShortlistNext.Step step) {
+        var owner = sessions.session();
+        long runId = currentRunId;
+        Label advice = new Label("先做这一件事  ·  " + step.message());
+        advice.setId("shortlistAdvice");
+        advice.getStyleClass().add("ai-summary");
+        Label note = new Label("只统计这一步涉及的岗位，不代表完成后就会入榜。");
+        note.getStyleClass().add("muted");
+        for (Label line : List.of(advice, note)) {
+            line.setWrapText(true);
+            line.setMinWidth(0);
+            line.setMaxWidth(Double.MAX_VALUE);
+            line.setMinHeight(USE_PREF_SIZE);
+        }
+
+        // 保留各组原表，不另造一个“推荐”列表。下拉框可逐条核查计入分子的所有原榜行。
+        Set<Long> involved = Set.copyOf(step.jobIds());
+        List<Ranked> related = originalRows.stream().filter(r -> involved.contains(r.detail().jobId())).toList();
+        ComboBox<String> ranks = new ComboBox<>();
+        ranks.setId("shortlistRank");
+        ranks.setAccessibleText("选择这一步涉及的原榜岗位");
+        ranks.getItems().setAll(related.stream().map(r -> "原榜第 " + r.rank() + " 名").toList());
+        ranks.getSelectionModel().selectFirst();
+        Button evidence = new Button("定位相关岗位");
+        evidence.setId("shortlistEvidence");
+        evidence.getStyleClass().add("btn-ghost");
+        evidence.setOnAction(event -> {
+            int selected = ranks.getSelectionModel().getSelectedIndex();
+            if (selected < 0 || !canOpenStep(owner, runId)) return;
+            int group = switch (step.band()) {
+                case REVIEW -> 1;
+                case OTHER -> 2;
+                case CONFLICT -> 3;
+                case FOCUS -> throw new IllegalStateException("短名单非空");
+            };
+            intentGroup.getSelectionModel().select(group);
+            var target = related.get(selected);
+            table.getSelectionModel().select(target);
+            table.scrollTo(target);
+            table.requestFocus();
+            revealEvidence();
+        });
+        FlowPane actions = new FlowPane(10, 6, ranks, evidence);
+        String destination = switch (step.kind()) {
+            case SET_CATEGORY, CATEGORY, CITY, SALARY, EMPLOYMENT, WORK_MODE -> "查看求职偏好";
+            case ASSESS -> "查看技能画像";
+            case EDUCATION, GRADUATION, MAJOR -> "查看基本信息";
+            default -> null;
+        };
+        if (destination != null) {
+            Button open = new Button(destination);
+            open.setId("shortlistGo");
+            open.getStyleClass().add("btn-ghost");
+            open.setOnAction(event -> {
+                if (!canOpenStep(owner, runId)) return;
+                switch (step.kind()) {
+                    case ASSESS -> nav.skills();
+                    case EDUCATION, GRADUATION, MAJOR -> nav.profile();
+                    default -> nav.preference();
+                }
+            });
+            actions.getChildren().add(open);
+        }
+        shortlistNext.getChildren().setAll(advice, actions, note);
+    }
+
+    /** 窄屏时 TableView.scrollTo 只滚动表内，外层仍可能停在已经收起的建议卡上。 */
+    private void revealEvidence() {
+        for (var parent = getParent(); parent != null; parent = parent.getParent()) {
+            if (!(parent instanceof ScrollPane scroll) || scroll.getContent() != this) continue;
+            scroll.applyCss();
+            scroll.layout();
+            double height = scroll.getViewportBounds().getHeight();
+            double range = getHeight() - height;
+            if (range <= 0) return;
+            double bottom = sceneToLocal(table.localToScene(table.getBoundsInLocal())).getMaxY();
+            double needed = (bottom - height + 6) / range;
+            scroll.setVvalue(Math.min(scroll.getVmax(), Math.max(scroll.getVvalue(), needed)));
+            return;
+        }
+    }
+
+    private boolean canOpenStep(Session owner, long runId) {
+        return sessions.session() == owner && sessions.role() == Role.STUDENT && viewingOwn()
+                && nav.isCurrent(this) && runId == currentRunId && shortlistNext.isVisible();
+    }
+
     private void fillTable(GenerationResult latest) {
+        shortlistNext.getChildren().clear();
         requirementsFirst.setSelected(false);
         intentFirst.setSelected(false);
         intentFirst.setVisible(false);
@@ -477,7 +575,14 @@ public class RecommendationPage extends Page {
                 && rows.stream().allMatch(r -> r.audit() != null);
         requirementsBox.setVisible(available);
         if (available) {
-            if (rows.stream().allMatch(r -> r.intent() != null)) configureGroups();
+            if (rows.stream().allMatch(r -> r.intent() != null)) {
+                configureGroups();
+                if (groups.focus().isEmpty() && viewingOwn() && currentRunId > 0
+                        && "3.0".equals(latest.algorithmVersion())) {
+                    ShortlistNext.plan(rows.stream().map(r -> new ShortlistNext.Row(r.audit(), r.intent()))
+                            .toList()).ifPresent(this::showNextStep);
+                }
+            }
             long conflicts = rows.stream().filter(r ->
                     r.audit().tier() == RequirementAudit.Tier.CONFLICT).count();
             long documented = rows.stream().filter(r ->

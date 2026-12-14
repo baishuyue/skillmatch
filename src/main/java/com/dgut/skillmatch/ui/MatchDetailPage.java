@@ -55,6 +55,7 @@ public class MatchDetailPage extends Page {
     private final TableView<Map<String, Object>> gapTable = new TableView<>();
     private final Label emptyDimLabel =
             new Label("该次推荐未写入解释数据。");
+    private ActionJournalCard journal;
     private boolean favorited;
 
     public MatchDetailPage(AppContext ctx, SessionManager sessions,
@@ -145,13 +146,19 @@ public class MatchDetailPage extends Page {
             advanced.setVisible(!advanced.isVisible());
             toggle.setText(advanced.isVisible() ? "收起计算依据与技能明细" : "展开计算依据与技能明细");
         });
-        getChildren().addAll(backButton, headerCard, requirements, toggle, advanced);
+        getChildren().addAll(backButton, headerCard, requirements);
+        if (sessions.role() == Role.STUDENT && viewingOwn()) {
+            journal = new ActionJournalCard(this);
+            getChildren().add(journal);
+        }
+        getChildren().addAll(toggle, advanced);
     }
 
     @Override
     public void refresh() {
         Session session = sessions.session();
         boolean own = sessions.role() == Role.STUDENT && viewingOwn();
+        if (journal != null) journal.reset();
         long run = runId;
         long job = jobId;
         UI.db(() -> {
@@ -159,7 +166,11 @@ public class MatchDetailPage extends Page {
             InterestState state = own
                     ? ctx.interestService().getInterestState(session, job) : null;
             return new Loaded(snapshot.detail(), snapshot.createdAt(), state);
-        }, this::fill, e -> UI.error("加载失败", e));
+        }, loaded -> {
+            if (sessions.session() == session && nav.isCurrent(this)) fill(loaded);
+        }, e -> {
+            if (sessions.session() == session && nav.isCurrent(this)) UI.error("加载失败", e);
+        });
     }
 
     private void fill(Loaded loaded) {
@@ -170,6 +181,7 @@ public class MatchDetailPage extends Page {
         }
         boolean own = sessions.role() == Role.STUDENT && viewingOwn();
         requirements.show(detail, loaded.createdAt());
+        if (own && journal != null) journal.detail(runId, jobId);
         snapshotHint.setText("推荐生成于 " + UI.dateTime(loaded.createdAt())
                 + "。评分和条件按当时记录，岗位名称、公司和城市为当前资料。修改档案后请重新生成。");
         titleLabel.setText(detail.jobTitle());

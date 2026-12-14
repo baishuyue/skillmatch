@@ -171,14 +171,20 @@ public record RequirementAudit(String revision, long jobId, Check education, Che
         if (detail == null || detail.insights() == null || !"3.0".equals(detail.insights().effectiveVersion())) {
             return Optional.empty();
         }
+        return readStored(detail.jobId(), detail.explanationJson());
+    }
+
+    /** 从同一条已授权 match_results 记录的投影中校验 Q1，不拼装不完整的 MatchDetail。 */
+    public static Optional<RequirementAudit> readStored(long jobId, String explanation) {
+        if (explanation == null) return Optional.empty();
         try {
-            var enhance = JsonUtils.parseTree(detail.explanationJson()).path("enhance");
+            var enhance = JsonUtils.parseTree(explanation).path("enhance");
             var node = enhance.path("requirements");
             if (!"3.0".equals(enhance.path("effectiveVersion").textValue()) || !validShape(node)) {
                 return Optional.empty();
             }
             RequirementAudit audit = READER.readValue(node);
-            return audit.jobId() == detail.jobId() ? Optional.of(audit) : Optional.empty();
+            return audit.jobId() == jobId ? Optional.of(audit) : Optional.empty();
         } catch (java.io.IOException | IllegalArgumentException e) {
             return Optional.empty();
         }

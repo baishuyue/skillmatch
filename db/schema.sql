@@ -22,6 +22,7 @@ DROP TABLE IF EXISTS learning_path_items;
 DROP TABLE IF EXISTS learning_paths;
 DROP TABLE IF EXISTS learning_resources;
 DROP TABLE IF EXISTS job_interests;
+DROP TABLE IF EXISTS action_journal;
 DROP TABLE IF EXISTS match_results;
 DROP TABLE IF EXISTS recommendation_runs;
 DROP TABLE IF EXISTS job_majors;

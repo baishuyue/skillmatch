@@ -120,7 +120,7 @@ class SchemaBootstrapIntegrationTest {
         });
     }
 
-    private static int scalar(ConnectionManager m, String sql) {
+    static int scalar(ConnectionManager m, String sql) {
         return m.withConn(conn -> {
             try (var st = conn.createStatement(); var rs = st.executeQuery(sql)) {
                 assertTrue(rs.next());
@@ -129,7 +129,7 @@ class SchemaBootstrapIntegrationTest {
         });
     }
 
-    private static void inNewTestDatabase(Check check) throws Exception {
+    static void inNewTestDatabase(Check check) throws Exception {
         String name = "skillmatch_test_" + UUID.randomUUID().toString().substring(0, 8);
         String password = EnvLoader.rootPassword();
         try (var admin = DriverManager.getConnection(HOST + OPTIONS, "root", password);
@@ -145,7 +145,7 @@ class SchemaBootstrapIntegrationTest {
         }
     }
 
-    private interface Check {
+    interface Check {
         void run(ConnectionManager manager) throws Exception;
     }
 }

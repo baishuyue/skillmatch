@@ -50,6 +50,7 @@ public class HomePage extends Page {
     private final VBox alertLines = new VBox(6);
     private Card alertCard;
 
+    private ActionJournalCard journal;
     private long latestRunId;
 
     public HomePage(AppContext ctx, SessionManager sessions) {
@@ -77,6 +78,10 @@ public class HomePage extends Page {
         getChildren().add(alertCard);
         if (sessions.role() == Role.STUDENT) {
             getChildren().add(new ApplicationReminderCard(ctx, sessions));
+            if (viewingOwn()) {
+                journal = new ActionJournalCard(this);
+                getChildren().add(journal);
+            }
         }
 
         TableColumn<Ranked, Integer> rankCol =
@@ -125,6 +130,7 @@ public class HomePage extends Page {
 
     @Override
     public void refresh() {
+        if (journal != null) journal.history();
         UI.db(() -> {
             Session session = sessions.session();
             long id = nav.workingStudentId();
