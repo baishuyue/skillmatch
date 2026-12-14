@@ -10,6 +10,7 @@ import com.dgut.skillmatch.service.JobComparisonService.SkillCheck;
 import com.dgut.skillmatch.service.JobComparisonService.TrainingTarget;
 import com.dgut.skillmatch.service.JobComparisonService.UnavailableJobsException;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.recommendation.SkillTaskGuide;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -89,17 +90,18 @@ final class JobComparisonPage extends Page {
                 String jobs = IntStream.range(0, comparison.jobs().size())
                         .filter(i -> goal.jobIds().contains(comparison.jobs().get(i).jobId()))
                         .mapToObj(JobComparisonPage::letter).collect(Collectors.joining("、"));
-                Label skill = text(goal.skillName() + "   L" + goal.currentLevel() + " → L" + goal.targetLevel(),
+                Label skill = text(goal.skillName() + "   " + SkillTaskGuide.action(goal.currentLevel())
+                        + " → " + SkillTaskGuide.action(goal.targetLevel()),
                         "compare-goal-skill");
                 HBox.setHgrow(skill, Priority.ALWAYS);
-                Label coverage = text("提升 " + goal.delta() + " 级，满足 " + goal.jobIds().size()
-                        + " 个岗位的这项要求：" + jobs, "compare-goal-note");
+                Label coverage = text("目标对应 " + goal.jobIds().size() + " 个岗位：" + jobs, "compare-goal-note");
                 HBox line = new HBox(10, skill, coverage);
                 line.getStyleClass().add("compare-goal");
                 line.setAlignment(Pos.CENTER_LEFT);
-                card.getChildren().add(line);
+                var task = SkillTaskGuide.of(goal.skillName(), goal.targetLevel());
+                card.getChildren().addAll(line, text("建议练习：" + task.work() + "  " + task.proof(), "compare-note"));
             }
-            card.getChildren().add(text("按每级新增达标岗位数排序，不计未评和优先项。单项达标不代表符合全部条件。", "compare-note"));
+            card.getChildren().add(text("按每提升一档可新增达标的岗位数排序，不计未评和优先项。练习为站内示例，单项达标不代表符合全部条件。", "compare-note"));
         }
         return card;
     }
@@ -138,7 +140,8 @@ final class JobComparisonPage extends Page {
                 : "已达" + job.metCount() + " · 待提升" + job.belowCount() + " · 未评" + job.unknownCount());
         skills(grid, data.jobs(), RequirementType.REQUIRED);
         skills(grid, data.jobs(), RequirementType.PREFERRED);
-        return new Card("岗位与技能明细", text(profileText(data.profile()), "compare-note"), grid);
+        return new Card("岗位与技能明细", text(profileText(data.profile()), "compare-note"),
+                text("下方动作是 SkillMatch 对技能的自查提示，非用人单位原话。未自评不代表不会。", "compare-note"), grid);
     }
 
     private static void row(GridPane grid, List<ComparedJob> jobs, String name,
@@ -181,11 +184,11 @@ final class JobComparisonPage extends Page {
                 if (check == null) {
                     cell = text("未列此项", "compare-absent");
                 } else {
-                    String required = "L" + check.requiredLevel();
+                    String required = SkillTaskGuide.action(check.requiredLevel());
                     cell = switch (check.status()) {
-                        case MET -> text("已达  L" + check.currentLevel() + " ≥ " + required, "compare-met");
-                        case BELOW -> text("待提升  L" + check.currentLevel() + " < " + required, "compare-below");
-                        case UNKNOWN -> text("未自评 · 要求 " + required, "compare-unknown");
+                        case MET -> text("目标：" + required + "\n自评已达 · " + SkillTaskGuide.action(check.currentLevel()), "compare-met");
+                        case BELOW -> text("目标：" + required + "\n当前：" + SkillTaskGuide.action(check.currentLevel()), "compare-below");
+                        case UNKNOWN -> text("目标：" + required + "\n还未自评", "compare-unknown");
                     };
                 }
                 grid.add(cell, i + 1, row);

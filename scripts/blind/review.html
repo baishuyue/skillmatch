@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>SkillMatch · 独立岗位核对</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf4f7;color:#132e43;font:16px/1.6 system-ui,sans-serif}main{max-width:830px;margin:auto;padding:1.5rem}header{color:#196661;font-weight:700}h1{font-size:1.65rem;margin:.3em 0}small{display:block;color:#46606d;white-space:pre-line;overflow-wrap:anywhere}article,footer{padding:1.2rem;margin:1.5rem 0;background:white;border:1px solid #cadce1;border-radius:16px;overflow-wrap:anywhere}p{margin:.5em 0;white-space:pre-line}h2{font-size:1.2em;margin:0 0 .5em}label{display:block;margin:.9rem 0 .4rem}select,input,textarea,button{font:inherit;max-width:100%;padding:.6rem;border:1px solid #638a96;border-radius:6px}select,textarea{width:100%}button{background:#155f63;color:white;cursor:pointer}button:disabled{opacity:.6;cursor:auto}.note{padding:.9em;border-left:3px solid #279c92;background:#f1f7f7}select:disabled{color:#243f48;opacity:1;background:#edf4f7}#status{color:#8b302e}b{font-weight:700}
+</style>
+<main>
+<header id="edition"></header><h1 id="phase"></h1>
+<p id="intro"></p><small>仅供授权人员离线独立作答，不与他人交换意见。不得填写姓名、联系方式或档案原文。页面关闭不保留答案；请在同一次打开中完成。</small>
+<form id="survey"><section id="rows"></section>
+<footer id="sign" hidden><label for="code">匿名评审码 · 由组织者分配，非姓名或账号</label>
+<input id="code" required disabled placeholder="4–16 位大写字母或数字" pattern="[A-Z0-9]{4,16}" autocomplete="off">
+<label><input type="checkbox" id="attest" required disabled> 我已独立完成本轮、未查看系统排序或他人答案。仅演练时，提交只用于验证流程。</label></footer>
+<button id="next" type="submit">锁定判断，查看下一步</button><p role="status" id="status"></p>
+</form>
+<small id="run"></small><small id="credit"></small>
+</main>
+<script type="application/json" id="data">__BUNDLE__</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const b=JSON.parse(el("data").textContent);
+const add=(root,tag,text,cls="")=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;root.append(n);return n};
+function select(root,label,opts) {
+  const wrap=add(root,"label",label);
+  const field=add(wrap,"select","");field.required=true;
+  for(const [key,title] of [["","请选择"],...opts]) add(field,"option",title).value=key;
+  return field;
+}
+el("edition").textContent="SKILLMATCH  /  "+b.kind+"  ·  "+(b.role==="C"?"分歧复核":"独立核对")+" "+b.role;
+if(b.unranked)el("edition").textContent+=" · 岗位预审，不评算法";
+el("credit").textContent=b.credit;
+el("run").textContent="资料日期 "+b.asOf+" · 共 "+b.rows.length+" 项 · 批次 "+b.run.slice(0,12)+(b.until?" · 仅限 "+b.until+"（含）前按授权范围使用":"");
+el("phase").textContent="先看工作本身，与这份画像是否相符？";
+el("intro").textContent="岗位方向与硬性条件分开判断。未写明、缺资料不等于不符。提交第一步后不能改动。";
+if(b.until&&new Date().toISOString().slice(0,10)>b.until){
+  el("intro").textContent="评审窗口已结束。请联系组织者重新核对授权与岗位状态。";
+  el("survey").remove();throw Error("review window closed");
+}
+const items=b.rows.map((r,i)=>{
+  const card=add(el("rows"),"article","");
+  add(card,"h2",String(i+1).padStart(2,"0")+"   "+r.title);
+  add(card,"p","求职者   /   "+r.profile,"note");
+  add(card,"p","岗位   /   "+r.tasks);
+  add(card,"small",r.credit);
+  const relevance=select(card,"工作内容与目标、已有经验的相关性",[
+   ["2","适合：有直接相关的实践证据"],["1","一般：方向相关，核心经验尚不充分"],
+   ["0","无关：方向与岗位工作明显不符"],["X","资料不足，无法判断"]]);
+  const constraint=select(card,"岗位明确列出的必需条件",[
+   ["clear","材料支持：逐项有依据"],["conflict","明确不符：至少一项有直接反证"],
+   ["unknown","需核对：未列清或证据不足"]]);
+  return {card,relevance,constraint,ref:r.ref};
+});
+let locked=false;
+el("survey").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(!locked){
+    items.forEach((x,i)=>{
+      x.relevance.disabled=x.constraint.disabled=true;
+      if(b.unranked){x.action={value:"unknown"};}else{
+      add(x.card,"p","待评建议   /   "+b.rows[i].action,"note");
+      x.action=select(x.card,"这条建议是否能帮求职者行动？",[
+       ["useful","具体可做，有依据且有验收方式"],["partial","方向合理，缺步骤或验收方式"],
+       ["unsupported","与要求不符或有误导"],["unknown","未提供或无法判断"]]);}
+      x.reason=add(add(x.card,"label","依据：指出一条支持或冲突的事实；不足时说明缺什么"),"textarea","");
+      x.reason.required=true;x.reason.maxLength=400;
+    });
+    locked=true;el("sign").hidden=false;el("code").disabled=el("attest").disabled=false;
+    el("phase").textContent=b.unranked?"复核依据，写下你判断的理由":"再看建议，有没有具体可验证的下一步？";
+    el("intro").textContent=b.unranked?"本次只核对需求与画像，不含排序或模型建议。":"前一步已锁定。只评价所呈现的建议，不补造企业要求；没有建议时选「未提供或无法判断」。";
+    el("next").textContent="保存我的独立评审 JSON";window.scrollTo(0,0);return;
+  }
+  if(items.some(x=>!x.reason.value.trim())){el("status").textContent="每一项都需要说明依据。";return}
+  const ratings=items.map(x=>({ref:x.ref,relevance:x.relevance.value,constraint:x.constraint.value,
+       action:x.action.value,reason:x.reason.value.trim()}));
+  const payload={role:b.role,run:b.run,attested:el("attest").checked,reviewer:el("code").value,ratings};
+  const a=document.createElement("a");a.download=b.role+"-"+b.run.slice(0,12)+".json";
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+  el("status").textContent="已请求下载。请确认 JSON 文件保存成功，并仅按授权方式交给组织者。";
+});
+</script>
+</html>

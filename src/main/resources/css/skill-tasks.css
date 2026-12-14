@@ -1,0 +1,29 @@
+.task-ticket {
+    -fx-background-color: #e8f0fc;
+    -fx-background-radius: 5;
+    -fx-padding: 6 11;
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-border-color: #c6d7ee;
+    -fx-cursor: hand;
+    -fx-font-size: 14px;
+    -fx-text-fill: #163c6e;
+}
+.task-ticket:hover { -fx-background-color: #d5e6fc; }
+.task-ticket:selected {
+    -fx-background-color: #173f7b;
+    -fx-border-color: #173f7b;
+    -fx-text-fill: white;
+}
+.task-ticket:focused { -fx-border-color: #eb6b40; }
+.task-card {
+    -fx-background-color: #f0f6ff;
+    -fx-background-radius: 3;
+    -fx-border-width: 0 0 0 3;
+    -fx-border-color: #1b5b96;
+    -fx-padding: 10 13;
+}
+.task-focus { -fx-font-size: 16px; -fx-text-fill: #163c6e; -fx-font-weight: bold; }
+.task-work { -fx-font-size: 15px; -fx-text-fill: #183959; }
+.task-proof { -fx-font-size: 15px; -fx-text-fill: #0a5a54; }
+.task-note { -fx-font-size: 13px; -fx-text-fill: #475e78; }

@@ -1,5 +1,7 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.SkillMatchApp;
+import com.dgut.skillmatch.recommendation.SkillTaskGuide;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Skill;
 import com.dgut.skillmatch.model.SkillProficiency;
@@ -14,6 +16,9 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.HBox;
@@ -37,7 +42,7 @@ public class SkillsPage extends Page {
     private final VBox chartBox = new VBox();
     private final HBox toolbar = new HBox(10);
     private final Button addButton = new Button("添加技能");
-    private final Button editButton = new Button("修改等级");
+    private final Button editButton = new Button("修改自评");
     private final Button removeButton = new Button("移除");
 
     private List<SkillProficiency> current = List.of();
@@ -80,17 +85,27 @@ public class SkillsPage extends Page {
         });
 
         TableColumn<SkillProficiency, String> nameCol =
-                Tables.column("技能名称", 150, SkillProficiency::skillName);
+                Tables.column("技能名称", 130, SkillProficiency::skillName);
         TableColumn<SkillProficiency, String> categoryCol =
-                Tables.column("分类", 110, SkillProficiency::categoryName);
+                Tables.column("分类", 90, SkillProficiency::categoryName);
         TableColumn<SkillProficiency, Integer> levelCol =
-                Tables.centered(Tables.column("等级(1-5)", 90, SkillProficiency::level));
+                Tables.column("能做到什么", 116, SkillProficiency::level);
+        levelCol.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(Integer item, boolean empty) {
+                super.updateItem(item, empty);
+                boolean present = !empty && item != null;
+                setText(present ? SkillTaskGuide.action(item) : null);
+                setTooltip(present ? new Tooltip("自评量表：" + item + " / 5") : null);
+            }
+        });
+        table.setId("skillSelfList");
         TableColumn<SkillProficiency, String> evidenceCol =
-                Tables.column("佐证材料", 300, SkillProficiency::evidence);
+                Tables.column("佐证材料", 162, SkillProficiency::evidence);
         table.getColumns().addAll(nameCol, categoryCol, levelCol, evidenceCol);
         Tables.setup(table, "暂无技能,点击「添加技能」开始构建你的能力画像");
 
-        Label chartHint = new Label("雷达图展示各技能等级(1-5 级,数值越大越熟练)。");
+        Label chartHint = new Label("越靠外，代表自评能处理的任务越复杂。各档从讲清用途、跟着做，到独立完成、排查异常和评估取舍。未填不代表不会。");
         chartHint.getStyleClass().add("muted");
 
         Card tableCard = new Card("技能列表", toolbar, table);
@@ -138,17 +153,25 @@ public class SkillsPage extends Page {
     private void showEditor(SkillProficiency existing) {
         boolean edit = existing != null;
         Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle(edit ? "修改技能等级" : "添加技能");
+        dialog.setTitle(edit ? "修改技能自评" : "添加技能");
         dialog.setHeaderText(null);
+        dialog.initOwner(table.getScene().getWindow());
+        dialog.setResizable(true);
+        dialog.setOnShowing(event -> SkillMatchApp.applyTheme(dialog.getDialogPane().getScene()));
         DialogPane pane = dialog.getDialogPane();
-        pane.getStyleClass().add("dialog");
+        pane.getStylesheets().add(SkillsPage.class.getResource("/css/skyrail.css").toExternalForm());
+        pane.getStyleClass().addAll("dialog", "main");
         pane.getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         Button ok = (Button) pane.lookupButton(ButtonType.OK);
         ok.setText(edit ? "保存" : "添加");
+        ok.getStyleClass().add("btn-primary");
+        ok.setId("skillSelfSave");
         ((Button) pane.lookupButton(ButtonType.CANCEL)).setText("取消");
 
         ComboBox<Skill> skillBox = new ComboBox<>();
         skillBox.setMaxWidth(Double.MAX_VALUE);
+        skillBox.setId("skillSelfChoice");
+        skillBox.setPromptText("选择一项技能");
         skillBox.setConverter(new StringConverter<>() {
             @Override
             public String toString(Skill skill) {
@@ -178,72 +201,73 @@ public class SkillsPage extends Page {
         }
         skillBox.setItems(FXCollections.observableArrayList(choices));
         skillBox.getSelectionModel().select(currentSkill);
-        if (edit) {
-            skillBox.setDisable(true);
-        }
-
-        ComboBox<Integer> levelBox = new ComboBox<>();
-        levelBox.setMaxWidth(Double.MAX_VALUE);
-        levelBox.getItems().addAll(1, 2, 3, 4, 5);
-        levelBox.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Integer level) {
-                return level == null ? "" : level + " 级";
-            }
-
-            @Override
-            public Integer fromString(String string) {
-                return null;
-            }
-        });
-        if (edit) {
-            levelBox.getSelectionModel().select(existing.level());
-        } else {
-            levelBox.getSelectionModel().selectFirst();
-        }
+        var levelBox = new SkillActionPicker("skillSelfAction", "自评", edit ? existing.level() : null);
+        ok.disableProperty().bind(skillBox.valueProperty().isNull().or(levelBox.selection().isNull()));
+        Label example = EvidencePreview.text("", "ai-summary");
+        example.setId("skillSelfExample");
+        Runnable updateExample = () -> example.setText(SkillReflection.example(
+                skillBox.getValue() == null ? null : skillBox.getValue().name(),
+                levelBox.value()));
+        skillBox.valueProperty().addListener((obs, old, value) -> updateExample.run());
+        levelBox.selection().addListener((obs, old, value) -> updateExample.run());
+        updateExample.run();
 
         TextArea evidenceArea = new TextArea();
         evidenceArea.setWrapText(true);
-        evidenceArea.setPrefRowCount(3);
+        evidenceArea.setPrefRowCount(2);
+        evidenceArea.setId("skillSelfProof");
+        evidenceArea.setPrefColumnCount(24);
         evidenceArea.setPromptText(
-                "课程成绩/项目/证书等佐证;不要填写手机号、邮箱等联系方式");
+                "写下你亲自完成的步骤和可复查的结果");
         if (edit && existing.evidence() != null) {
             evidenceArea.setText(existing.evidence());
         }
 
-        Label privacyHint = new Label("等级 1-5 由低到高;佐证最多 200 字。");
+        Label privacyHint = new Label("最多 200 字，不填写手机号、邮箱等联系方式。");
+        privacyHint.setWrapText(true);
         privacyHint.getStyleClass().add("muted");
 
         Label skillLabel = new Label("技能");
         skillLabel.getStyleClass().add("form-label");
-        Label levelLabel = new Label("等级");
+        Label levelLabel = new Label("现在能做到哪一步？");
         levelLabel.getStyleClass().add("form-label");
-        Label evidenceLabel = new Label("佐证材料");
+        Label evidenceLabel = new Label("留下自己的证据（选填）");
         evidenceLabel.getStyleClass().add("form-label");
         VBox evidenceBox = new VBox(6, evidenceLabel, evidenceArea, privacyHint);
 
-        VBox form = new VBox(12);
+        VBox form = new VBox(7);
         form.setPadding(new javafx.geometry.Insets(16, 16, 8, 16));
-        form.getChildren().addAll(skillLabel, skillBox, levelLabel, levelBox,
-                evidenceBox);
+        if (edit) {
+            form.getChildren().add(EvidencePreview.text(existing.skillName(), "card-title"));
+        } else {
+            form.getChildren().addAll(skillLabel, skillBox);
+        }
+        form.getChildren().addAll(levelLabel, levelBox, example, evidenceBox);
+        form.setMinWidth(0);
+        form.getStyleClass().add("card");
 
         ok.addEventFilter(ActionEvent.ACTION, event -> {
             if (!edit && skillBox.getValue() == null) {
                 event.consume();
                 UI.warn("请选择技能", "请先选择要添加的技能");
-            } else if (levelBox.getValue() == null) {
+            } else if (levelBox.value() == null) {
                 event.consume();
-                UI.warn("请选择等级", "技能等级不能为空");
+                UI.warn("请完成自评", "选择能做到的任务，或取消后再来填写");
             }
         });
-        pane.setContent(form);
+        var scroll = new ScrollPane(form);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setPrefViewportWidth(Math.min(595, table.getScene().getWidth() - 72));
+        scroll.setPrefViewportHeight(Math.min(edit ? 332 : 392, table.getScene().getHeight() - 130));
+        pane.setContent(scroll);
 
         Optional<ButtonType> result = dialog.showAndWait();
         if (result.isEmpty() || result.get() != ButtonType.OK) {
             return;
         }
         long skillId = edit ? existing.skillId() : skillBox.getValue().id();
-        int level = levelBox.getValue();
+        int level = levelBox.value();
         String raw = evidenceArea.getText();
         String evidence = raw == null || raw.isBlank() ? null : raw.trim();
         Session session = sessions.session();

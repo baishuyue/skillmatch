@@ -7,10 +7,6 @@ import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.util.HashMap;
@@ -48,41 +44,30 @@ final class EvidenceQuestions {
         var names = new HashMap<Long, String>();
         trial.baseline().forEach(row -> names.put(row.opening().jobId(), row.opening().title()));
         var titles = trial.targets().stream().limit(3).map(names::get).toList();
-        var questions = new VBox(8,
+        var questions = new VBox(5,
                 text("补齐这 " + trial.prompts().size() + " 项，可再评 " + count + " 个岗位", "ticket-title"),
                 text(String.join("、", titles) + (count > 3 ? "等" : ""), "form-label"),
-                text("按实际情况选级，再点一次可取消。可只答一项。\n不改技能画像。获得评分不代表已达标。", "muted"));
+                text("按实际经历选择，再点一次取消。可跳过，不改技能画像。", "muted"));
         questions.getStyleClass().add("card");
         questions.setMinWidth(0);
-        Map<Long, ToggleGroup> groups = new LinkedHashMap<>();
+        Map<Long, SkillActionPicker> groups = new LinkedHashMap<>();
         for (var prompt : trial.prompts()) {
-            var group = new ToggleGroup();
-            groups.put(prompt.id(), group);
-            var options = new HBox(8);
-            for (int level = 1; level <= 5; level++) {
-                var button = new ToggleButton(level + " 级");
-                button.setId("evidence-answer-" + groups.size() + "-" + level);
-                button.setAccessibleText(prompt.name() + "，" + level + " 级");
-                button.setUserData(level);
-                button.setToggleGroup(group);
-                button.setMaxWidth(Double.MAX_VALUE);
-                HBox.setHgrow(button, Priority.ALWAYS);
-                button.getStyleClass().add("btn-ghost");
-                button.selectedProperty().addListener((obs, was, selected) -> {
-                    button.getStyleClass().remove(selected ? "btn-ghost" : "btn-primary");
-                    button.getStyleClass().add(selected ? "btn-primary" : "btn-ghost");
-                });
-                options.getChildren().add(button);
-            }
-            questions.getChildren().addAll(text(prompt.name(), "card-title"), options);
-            group.selectedToggleProperty().addListener((obs, old, value) ->
-                    submit.setDisable(groups.values().stream().allMatch(g -> g.getSelectedToggle() == null)));
+            var options = new SkillActionPicker("evidence-answer-" + (groups.size() + 1),
+                    prompt.name(), null);
+            groups.put(prompt.id(), options);
+            var example = text("尚未试填", "muted");
+            example.setId("evidence-example-" + groups.size());
+            questions.getChildren().addAll(text(prompt.name(), "card-title"), options, example);
+            options.selection().addListener((obs, old, value) -> {
+                example.setText(value == null ? "尚未试填" : SkillReflection.example(prompt.name(), options.value()));
+                submit.setDisable(groups.values().stream().allMatch(g -> g.value() == null));
+            });
         }
         var scroll = new ScrollPane(questions);
         scroll.setFitToWidth(true);
-        scroll.setFitToHeight(true);
-        scroll.setPrefViewportWidth(475);
-        scroll.setPrefViewportHeight(trial.prompts().size() == 1 ? 250 : 345);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setPrefViewportWidth(Math.min(595, owner.getScene().getWidth() - 72));
+        scroll.setPrefViewportHeight(trial.prompts().size() == 1 ? 275 : 366);
         pane.setContent(scroll);
         dialog.setResultConverter(type -> {
             if (type != apply) {
@@ -90,8 +75,8 @@ final class EvidenceQuestions {
             }
             Map<Long, Integer> answers = new HashMap<>();
             groups.forEach((id, group) -> {
-                if (group.getSelectedToggle() != null) {
-                    answers.put(id, (Integer) group.getSelectedToggle().getUserData());
+                if (group.value() != null) {
+                    answers.put(id, group.value());
                 }
             });
             return Map.copyOf(answers);

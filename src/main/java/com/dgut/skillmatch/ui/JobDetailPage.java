@@ -4,6 +4,7 @@ import com.dgut.skillmatch.competition.PeerPool;
 import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobMajor;
 import com.dgut.skillmatch.model.JobSkill;
+import com.dgut.skillmatch.recommendation.SkillTaskGuide;
 import com.dgut.skillmatch.model.RequirementType;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.service.JobCompetitionService.CompetitionResult;
@@ -341,30 +342,12 @@ public class JobDetailPage extends Page {
             skillsSummary.getChildren().add(new Label("暂无技能要求"));
             return;
         }
-        for (RequirementType group : RequirementType.values()) {
-            FlowPane tags = new FlowPane(7, 5);
-            tags.setMinWidth(0);
-            HBox.setHgrow(tags, Priority.ALWAYS);
-            for (JobSkill skill : skills) {
-                if (skill.importance() != group) {
-                    continue;
-                }
-                Label item = new Label(skill.skillName() + "  ·  " + skill.minLevel() + " 级");
-                item.getStyleClass().add("skill-stop");
-                item.setWrapText(true);
-                item.setMaxWidth(360);
-                tags.getChildren().add(item);
-            }
-            if (tags.getChildren().isEmpty()) {
-                continue;
-            }
-            Label heading = new Label(group.label() + "  " + tags.getChildren().size());
-            heading.setMinWidth(Region.USE_PREF_SIZE);
-            heading.getStyleClass().add("skill-key");
-            HBox row = new HBox(8, heading, tags);
-            row.getStyleClass().add(group == RequirementType.REQUIRED ? "required-line" : "preferred-line");
-            skillsSummary.getChildren().add(row);
-        }
+        var tasks = skills.stream().sorted(java.util.Comparator.comparing(
+                        (JobSkill s) -> s.importance() != RequirementType.REQUIRED))
+                .map(s -> new SkillTaskPanel.Item(s.skillName(), s.minLevel(),
+                        s.importance().label(), s.importance().label() + "技能，参考目标：" + SkillTaskGuide.action(s.minLevel())))
+                .toList();
+        skillsSummary.getChildren().add(new SkillTaskPanel(tasks, tasks.getFirst()));
     }
 
     // ------------------------------------------------------------ 收藏 / 意向

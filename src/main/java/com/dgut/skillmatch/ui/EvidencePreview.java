@@ -2,7 +2,6 @@ package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.SkillMatchApp;
 import com.dgut.skillmatch.recommendation.EvidenceRanker.Assessment;
-import com.dgut.skillmatch.recommendation.EvidenceRanker.Check;
 import com.dgut.skillmatch.recommendation.EvidenceRanker.Range;
 import com.dgut.skillmatch.recommendation.EvidenceTrial;
 import com.dgut.skillmatch.service.Session;
@@ -16,6 +15,7 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TitledPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -92,7 +92,15 @@ final class EvidencePreview {
 
         Label heading = text(trial.baseline().isEmpty() ? "暂无已发布岗位。" : "选择岗位，查看技能明细", "card-title");
         Label breakdown = text("", "muted");
-        VBox content = new VBox(6, heading, breakdown);
+        Label numbers = text("", "muted");
+        var scale = new TitledPane("查看自评量表、差距和权重", numbers);
+        scale.setId("evidenceScale");
+        scale.setAnimated(false);
+        scale.setExpanded(false);
+        scale.setMinWidth(0);
+        scale.setVisible(false);
+        scale.managedProperty().bind(scale.visibleProperty());
+        VBox content = new VBox(6, heading, breakdown, scale);
         content.setPadding(new Insets(8, 10, 8, 10));
         content.getStyleClass().add("card");
         ScrollPane details = new ScrollPane(content);
@@ -105,6 +113,11 @@ final class EvidencePreview {
             heading.setText(row == null ? "选择岗位，查看技能明细" : row.opening().title()
                     + "  /  " + row.opening().companyName());
             breakdown.setText(row == null ? "" : explain(row));
+            scale.setExpanded(false);
+            scale.setVisible(row != null && !row.checks().isEmpty());
+            numbers.setText(row == null ? "" : row.checks().stream()
+                    .map(check -> SkillReflection.numeric(check, temporary.contains(check.requirement().skillId())))
+                    .collect(Collectors.joining("\n")));
             details.setVvalue(0);
         });
         title.setId("evidenceTitle");
@@ -235,19 +248,11 @@ final class EvidencePreview {
         } else {
             note = "必需项看加权平均与最薄弱一项；优先项最多占 5 分。权重结合岗位标注和技能稀有度。";
         }
-        return note + "\n" + row.checks().stream().map(this::describe)
-                .collect(Collectors.joining("\n"));
-    }
-
-    private String describe(Check check) {
-        var skill = check.requirement();
-        String source = temporary.contains(skill.skillId()) ? "临时自评 " : "自评 ";
-        String state = switch (check.state()) {
-            case MET -> source + check.level() + " 级，已达标";
-            case BELOW -> source + check.level() + " 级，差 " + (skill.minLevel() - check.level()) + " 级";
-            case UNKNOWN -> "未填自评，待核对";
-        };
-        return skill.importance().label() + "  ·  " + skill.skillName() + " 需 " + skill.minLevel()
-                + " 级    " + state + String.format(Locale.ROOT, "    权重 %.2f", check.weight());
+        if (row.checks().isEmpty()) {
+            return note;
+        }
+        return row.checks().stream()
+                .map(check -> SkillReflection.comparison(check, temporary.contains(check.requirement().skillId())))
+                .collect(Collectors.joining("\n")) + "\n" + note;
     }
 }

@@ -82,7 +82,7 @@ public final class IntakeMain {
         return List.copyOf(grants);
     }
 
-    private static byte[] file(String name, int max) throws IOException {
+    static byte[] file(String name, int max) throws IOException {
         Path path = Path.of(name);
         if (!Files.isRegularFile(path) || Files.isSymbolicLink(path)) throw new IOException("FILE");
         try (var stream = Files.newInputStream(path)) {

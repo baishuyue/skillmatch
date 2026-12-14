@@ -47,7 +47,7 @@ FROM (
            ROW_NUMBER() OVER (PARTITION BY j.fingerprint ORDER BY
                 j.reported_at DESC, r.fetched_at DESC, r.source_key, j.external_id) AS display_rank
     FROM intake_run r JOIN intake_job j ON j.run_id = r.id
-    WHERE r.status = 'READY' AND r.approved_through >= UTC_DATE()
+    WHERE r.source_key NOT LIKE 'SNAPSHOT:%' AND r.status = 'READY' AND r.approved_through >= UTC_DATE()
       AND r.fetched_at BETWEEN UTC_TIMESTAMP(6) - INTERVAL 36 HOUR AND UTC_TIMESTAMP(6)
       AND j.reported_at BETWEEN UTC_TIMESTAMP(6) - INTERVAL 90 DAY AND UTC_TIMESTAMP(6)
       AND NOT EXISTS (SELECT 1 FROM intake_run newer

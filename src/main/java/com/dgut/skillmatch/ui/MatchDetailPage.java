@@ -39,7 +39,7 @@ public class MatchDetailPage extends Page {
     private final Label levelBadge = new Label();
     private final Label confidenceValue = new Label();
     private final Label snapshotHint =
-            new Label("分数拆解来自该次推荐落库的 match_results 快照,不随画像更新变化。");
+            new Label("以下是推荐生成时的记录。修改档案后，重新生成即可查看新的分析。");
     private final Button jobDetailButton = new Button("查看岗位详情");
     private final Button aiAdviceButton = new Button("AI 求职建议");
     private final Button pathButton = new Button("生成学习路径");
@@ -129,7 +129,18 @@ public class MatchDetailPage extends Page {
         VBox.setVgrow(gapCard, javafx.scene.layout.Priority.ALWAYS);
         AdaptiveGrid tables = new AdaptiveGrid(490, strengthCard, gapCard);
 
-        getChildren().addAll(backButton, headerCard, requirements, dimCard, insightCard, tables);
+        VBox advanced = new VBox(12, dimCard, insightCard, tables);
+        advanced.setId("match-calculation");
+        advanced.setVisible(false);
+        advanced.managedProperty().bind(advanced.visibleProperty());
+        Button toggle = new Button("展开计算依据与技能明细");
+        toggle.setId("match-expand");
+        toggle.getStyleClass().add("btn-ghost");
+        toggle.setOnAction(event -> {
+            advanced.setVisible(!advanced.isVisible());
+            toggle.setText(advanced.isVisible() ? "收起计算依据与技能明细" : "展开计算依据与技能明细");
+        });
+        getChildren().addAll(backButton, headerCard, requirements, toggle, advanced);
     }
 
     @Override

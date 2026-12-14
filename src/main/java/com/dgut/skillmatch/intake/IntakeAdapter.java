@@ -177,7 +177,7 @@ final class IntakeAdapter {
         return new Job(id, title, location, url, reported, sha256(fingerprint.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static String clean(String value) {
+    static String clean(String value) {
         if (value == null || value.length() > 512) throw new IllegalArgumentException("METADATA");
         String s = SPACE.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)).replaceAll(" ").strip();
         if (s.length() > 120 || s.codePointCount(0, s.length()) < 2 || UNSAFE.matcher(s).find()
@@ -187,7 +187,7 @@ final class IntakeAdapter {
         return s;
     }
 
-    private static String sha256(byte[] bytes) {
+    static String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException impossible) {

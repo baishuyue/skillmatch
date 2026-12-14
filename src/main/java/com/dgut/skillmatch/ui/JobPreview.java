@@ -1,6 +1,7 @@
 package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.model.JobSkill;
+import com.dgut.skillmatch.recommendation.SkillTaskGuide;
 import com.dgut.skillmatch.model.JobSummary;
 import com.dgut.skillmatch.model.RequirementType;
 import com.dgut.skillmatch.service.JobService.JobDetail;
@@ -54,6 +55,9 @@ final class JobPreview extends VBox {
         body.getChildren().add(text("学历要求：" + job.educationRequirement().label(), "preview-education"));
         skills(detail.skills(), RequirementType.REQUIRED, "必需技能", "preview-required");
         skills(detail.skills(), RequirementType.PREFERRED, "优先技能", "preview-preferred");
+        if (!detail.skills().isEmpty()) {
+            body.getChildren().add(text("技能标注是站内自查提示，查看详情可切换练习示例。", "preview-copy"));
+        }
         String description = job.responsibilities();
         if (description == null || description.isBlank()) description = job.description();
         if (description != null && !description.isBlank()) {
@@ -73,7 +77,7 @@ final class JobPreview extends VBox {
         tags.setPrefWrapLength(240);
         tags.setMinHeight(Region.USE_PREF_SIZE);
         for (JobSkill skill : group.stream().limit(5).toList()) {
-            Label tag = text(skill.skillName() + "  L" + skill.minLevel(), style);
+            Label tag = text(skill.skillName() + "  ·  " + SkillTaskGuide.action(skill.minLevel()), style);
             tag.setPrefWidth(Region.USE_COMPUTED_SIZE);
             tag.setMaxWidth(250);
             tags.getChildren().add(tag);

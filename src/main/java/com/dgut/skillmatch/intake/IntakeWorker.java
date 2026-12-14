@@ -94,7 +94,7 @@ final class IntakeWorker {
         return Receipt.from(source, "READY", id, snapshot);
     }
 
-    private static void insert(Connection c, long runId, IntakeAdapter.Snapshot snapshot) throws SQLException {
+    static void insert(Connection c, long runId, IntakeAdapter.Snapshot snapshot) throws SQLException {
         try (var insert = c.prepareStatement("""
                 INSERT INTO intake_job(run_id,external_id,title,location,source_url,reported_at,fingerprint)
                 VALUES (?,?,?,?,?,?,?)
