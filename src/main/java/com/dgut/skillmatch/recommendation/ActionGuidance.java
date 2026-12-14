@@ -5,6 +5,7 @@ import com.dgut.skillmatch.recommendation.RequirementAudit.Status;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -28,11 +29,20 @@ public final class ActionGuidance {
     /** focus is absent when eligibility or the job description itself needs checking. */
     public record Plan(Kind kind, Skill focus, String reason, String next, String evidence, String check) {}
 
+    private static final Comparator<Skill> PRIORITY = Comparator
+            .comparingInt((Skill s) -> s.level() == null ? 0 : s.met() ? 2 : 1)
+            .thenComparing(Skill::weight, Comparator.reverseOrder())
+            .thenComparingLong(Skill::id);
+
     static Optional<Skill> first(RequirementAudit audit) {
-        return audit.required().stream().min(Comparator
-                .comparingInt((Skill s) -> s.level() == null ? 0 : s.met() ? 2 : 1)
-                .thenComparing(Skill::weight, Comparator.reverseOrder())
-                .thenComparingLong(Skill::id));
+        return audit.required().stream().min(PRIORITY);
+    }
+
+    /** 从完整快照取可练的必需差距，首项须与详情建议一致；不使用截断的评分摘要。 */
+    public static List<Skill> practiceSkills(RequirementAudit audit) {
+        if (plan(audit).kind() != Kind.PRACTICE) return List.of();
+        return audit.required().stream().filter(s -> s.level() != null && !s.met())
+                .sorted(PRIORITY).toList();
     }
 
     public static Plan plan(RequirementAudit audit) {

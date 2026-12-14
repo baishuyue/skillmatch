@@ -17,11 +17,13 @@ import javafx.util.StringConverter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** 注册页(E.2):学生自助注册;本地校验 → 服务端校验(VAL-001) → 创建账号与档案。 */
 public class RegisterController {
     private final AppContext ctx;
     private final SessionManager sessions;
+    private final Supplier<List<Major>> loadMajors;
 
     @FXML
     private TextField usernameField;
@@ -53,6 +55,12 @@ public class RegisterController {
     private ScrollPane formScroll;
 
     public RegisterController(AppContext ctx, SessionManager sessions) {
+        this(ctx, sessions, () -> ctx.dictionaryService().listMajors());
+    }
+
+    // 仅供包内测试注入字典。生产 FXML 仍通过上面的双参数构造器读取真实专业。
+    RegisterController(AppContext ctx, SessionManager sessions, Supplier<List<Major>> loadMajors) {
+        this.loadMajors = loadMajors;
         this.ctx = ctx;
         this.sessions = sessions;
     }
@@ -75,7 +83,7 @@ public class RegisterController {
                 return null;
             }
         });
-        UI.db(() -> ctx.dictionaryService().listMajors(),
+        UI.db(loadMajors::get,
                 majors -> {
                     List<Major> items = new ArrayList<>();
                     items.add(null);

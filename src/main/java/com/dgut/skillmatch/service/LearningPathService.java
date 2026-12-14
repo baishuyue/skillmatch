@@ -12,6 +12,7 @@ import com.dgut.skillmatch.model.PathStatus;
 import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Skill;
+import com.dgut.skillmatch.model.SkillStatus;
 import com.dgut.skillmatch.recommendation.ActionGuidance;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.LearningPathDao;
@@ -30,7 +31,7 @@ import java.util.Map;
 
 /**
  * 学习路径服务(E.14):
- * 从最近一次推荐运行的匹配差距(gaps)生成 4-6 步学习路径 ——
+ * 从最近一次推荐运行的必需练习或差距摘要生成学习路径 ——
  * 差距技能不足 4 个时补巩固步骤(交接包「已知问题 #4」修复);
  * 无差距技能时全部生成巩固路径。
  * 同一学生同时只有一条 ACTIVE 路径(BIZ-005)。
@@ -74,13 +75,13 @@ public class LearningPathService {
 
     /**
      * 针对某岗位生成学习路径:用最近一次推荐运行的差距/优势。
-     * 步骤顺序:差距技能(按权重)→ 巩固步骤,4-6 步。
+     * 步骤顺序:差距技能 → 巩固步骤；资料不足时不虚构技能凑满步数。
      */
     public PathView generateFromLatest(Session session, long studentId, long jobId) {
         return generateFromLatest(session, studentId, jobId, null);
     }
 
-    /** 详情页必须仍是同一条推荐，不能把另一条推荐的差距拿来生成。独立学习路径页沿用原入口。 */
+    /** 详情页必须仍是同一条推荐，不能把另一条推荐的差距拿来生成。独立学习路径页用最新记录。 */
     public PathView generateFromLatest(Session session, long studentId, long jobId, Long expectedRunId) {
         // E.14:生成学习路径只对学生本人开放(老师/管理员只读查看)
         access.requireRole(session, Role.STUDENT);
@@ -100,9 +101,10 @@ public class LearningPathService {
             throw new ValidationException("该岗位不在最近一次推荐结果中");
         }
 
-        RequirementAudit snapshot = expectedRunId == null ? null : RequirementAudit.read(detail)
-                .filter(audit -> ActionGuidance.plan(audit).kind() == ActionGuidance.Kind.PRACTICE)
-                .orElseThrow(() -> new ValidationException("请先核对申请条件和必需技能自评"));
+        var practice = RequirementAudit.read(detail).map(ActionGuidance::practiceSkills).orElse(List.of());
+        if (expectedRunId != null && practice.isEmpty()) {
+            throw new ValidationException("请先核对申请条件和必需技能自评");
+        }
         // 技能名 → 技能(差距/优势 JSON 只带技能名)
         Map<String, Skill> skillsByName = new HashMap<>();
         for (Skill skill : skillDao.list(false)) {
@@ -112,27 +114,29 @@ public class LearningPathService {
         List<StepDraft> steps = new ArrayList<>();
         List<String> usedSkillNames = new ArrayList<>();
 
-        // 1) 差距技能(最多 3 个,JSON 已按权重排序)
-        for (Map<String, Object> gap : JsonUtils.readListOfMaps(detail.gapsJson())) {
-            if (steps.size() >= 3) {
-                break;
+        // 1) 两个入口在可练的 Q1 上遵循同一优先级。评分摘要只有三项，可能全是加分项。
+        if (!practice.isEmpty()) {
+            for (var gap : practice) {
+                if (steps.size() >= 3) break;
+                Skill skill = skillsByName.get(gap.name());
+                if (skill == null || skill.id() != gap.id() || skill.status() != SkillStatus.ACTIVE) {
+                    throw new ValidationException("这次的技能记录与可选资源无法对应，请重新生成推荐");
+                }
+                steps.add(draftOf(skill));
+                usedSkillNames.add(skill.name());
             }
-            String skillName = String.valueOf(gap.get("skill"));
-            Skill skill = skillsByName.get(skillName);
-            if (snapshot != null && (skill == null || snapshot.required().stream().noneMatch(s ->
-                    s.id() == skill.id() && s.name().equals(skillName) && s.level() != null && !s.met()))) {
-                continue;
+        } else {
+            // 独立学习页旧入口：没有可练 Q1 的记录仍支持原来的综合学习路径。
+            for (Map<String, Object> gap : JsonUtils.readListOfMaps(detail.gapsJson())) {
+                if (steps.size() >= 3) break;
+                String skillName = String.valueOf(gap.get("skill"));
+                Skill skill = skillsByName.get(skillName);
+                if (skill == null || usedSkillNames.contains(skillName)) continue;
+                steps.add(draftOf(skill));
+                usedSkillNames.add(skillName);
             }
-            if (skill == null || usedSkillNames.contains(skillName)) {
-                continue;
-            }
-            steps.add(draftOf(skill));
-            usedSkillNames.add(skillName);
         }
 
-        if (snapshot != null && steps.isEmpty()) {
-            throw new ValidationException("这次的技能记录与可选资源无法对应，请重新生成推荐");
-        }
         // 2) 优势技能做巩固步骤(补到 4 步)
         for (Map<String, Object> strength : JsonUtils.readListOfMaps(detail.strengthsJson())) {
             if (steps.size() >= MIN_STEPS) {

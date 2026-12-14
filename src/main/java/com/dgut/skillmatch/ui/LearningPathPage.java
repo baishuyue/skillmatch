@@ -36,8 +36,8 @@ public class LearningPathPage extends Page {
     private final ComboBox<JobOption> jobBox = new ComboBox<>();
     private final Button generateButton = new Button("生成学习路径");
     private final Label generateHint = new Label(
-            "基于最近一次推荐结果中目标岗位的技能差距生成 4-6 步学习路径;"
-                    + "已有进行中路径时需先完结或归档(BIZ-005)。");
+            "按最近一次推荐生成。若详情有「下一步练习」，从该必需项开始；可用优势或已填技能补充巩固，步骤数视资料而定。"
+                    + "已有进行中路径时需先完结或归档。");
     private final Label emptyActiveLabel = new Label(
             "还没有进行中的学习路径;从匹配详情页「生成学习路径」,"
                     + "或在上方选择目标岗位生成。");
