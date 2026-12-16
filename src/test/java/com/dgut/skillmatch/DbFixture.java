@@ -48,9 +48,11 @@ public final class DbFixture {
         }
         return name;
     }
+
+    /** 仅限隔离的本机测试库：要求传输加密，不代替生产环境的证书与主机名校验。 */
+    public static final String TLS_OPTIONS = "?sslMode=REQUIRED";
     private static final String PARAMS =
-            "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
-                    + "&characterEncoding=UTF-8";
+            TLS_OPTIONS + "&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8";
     private static ConnectionManager manager;
     private static boolean ready;
 
@@ -83,6 +85,7 @@ public final class DbFixture {
             return;
         }
         createDatabase();
+        manager().withConn(DbFixture::requireTls);
         SchemaInitializer schemaInitializer = new SchemaInitializer(manager());
         schemaInitializer.initialize();
         // 守门:夹具落成的连接必须真的在 skillmatch_test 上。
@@ -102,6 +105,7 @@ public final class DbFixture {
         String user = EnvLoader.dbUser();
         try (Connection conn = DriverManager.getConnection(HOST + PARAMS, "root", rootPassword);
              Statement st = conn.createStatement()) {
+            requireTls(conn);
             st.execute("CREATE DATABASE IF NOT EXISTS " + TEST_DB
                     + " DEFAULT CHARACTER SET utf8mb4"
                     + " DEFAULT COLLATE utf8mb4_0900_ai_ci");
@@ -121,6 +125,17 @@ public final class DbFixture {
                 st.execute("ALTER USER '" + user + "'@'%' IDENTIFIED BY '"
                         + EnvLoader.dbPassword().replace("'", "''") + "'");
                 st.execute("GRANT ALL PRIVILEGES ON " + TEST_DB + ".* TO '" + user + "'@'%'");
+            }
+        }
+    }
+
+    /** 检查当前 MySQL 会话实际协商出的密码套件，而不是只检查 JDBC 参数。 */
+    public static void requireTls(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SHOW SESSION STATUS WHERE Variable_name = 'Ssl_cipher'")) {
+            String cipher = rs.next() ? rs.getString(2) : null;
+            if (cipher == null || cipher.isBlank()) {
+                throw new SQLException("测试数据库连接未协商 TLS");
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.dgut.skillmatch.database;
 
+import com.dgut.skillmatch.DbFixture;
 import com.dgut.skillmatch.EnvLoader;
 import com.dgut.skillmatch.config.DbConfig;
 import com.dgut.skillmatch.exception.DataAccessException;
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** 仅使用本机新建的独立随机测试库;不会重置应用库或复用既有测试表。 */
 class SchemaBootstrapIntegrationTest {
     private static final String HOST = "jdbc:mysql://127.0.0.1:3307/";
-    private static final String OPTIONS = "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
+    private static final String OPTIONS = DbFixture.TLS_OPTIONS + "&serverTimezone=Asia/Shanghai";
 
     @Test
     void existingDatabaseRequiresExplicitManagedMigrationAndPreservesPolicyOnDemoRestart() throws Exception {
@@ -158,9 +159,11 @@ class SchemaBootstrapIntegrationTest {
         String password = EnvLoader.rootPassword();
         try (var admin = DriverManager.getConnection(HOST + OPTIONS, "root", password);
              var st = admin.createStatement()) {
+            DbFixture.requireTls(admin);
             // 不用 IF NOT EXISTS:若重名必须立即退出,不能清理不是本用例创建的库。
             st.execute("CREATE DATABASE " + name + " DEFAULT CHARACTER SET utf8mb4");
             try (var pool = new ConnectionManager(new DbConfig(HOST + name + OPTIONS, "root", password, 3))) {
+                pool.withConn(DbFixture::requireTls);
                 check.run(pool);
             } finally {
                 assertTrue(name.matches("skillmatch_test_[0-9a-f]{8}"));

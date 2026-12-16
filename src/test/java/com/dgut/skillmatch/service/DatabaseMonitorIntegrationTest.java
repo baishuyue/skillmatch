@@ -92,11 +92,12 @@ class DatabaseMonitorIntegrationTest {
     @Test
     void readOnlyIsRestoredOnReturnAndOutageDoesNotExposeConnectionDetails() throws Exception {
         var single = new ConnectionManager(new DbConfig("jdbc:mysql://127.0.0.1:3307/" + DbFixture.TEST_DB
-                + "?useSSL=false&allowPublicKeyRetrieval=true", EnvLoader.dbUser(), EnvLoader.dbPassword(), 1));
+                + DbFixture.TLS_OPTIONS, EnvLoader.dbUser(), EnvLoader.dbPassword(), 1));
         var service = new DatabaseMonitorService(single);
         try (single) {
             assertTrue(service.inspect(admin, null).baselinePresent());
             try (var c = single.getConnection()) {
+                DbFixture.requireTls(c);
                 DbFixture.guard(c);
                 assertFalse(c.isReadOnly());
                 assertEquals(0, c.getNetworkTimeout());
