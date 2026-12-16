@@ -93,17 +93,25 @@ def main():
     with socket.socket() as reserved:
         reserved.bind((HOST, 0))
         port = reserved.getsockname()[1]
+    # The Windows JDK needs the OS paths even in a minimal child environment.
+    if os.name == "nt":
+        env.update({k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "TEMP", "TMP") if k in os.environ})
     env.update(SKILLMATCH_CATALOG_DB_NAME=DATABASE, SKILLMATCH_CATALOG_DB_USER=USER,
                SKILLMATCH_CATALOG_PORT=str(port))
     print(json.dumps({"jar_sha256": hashlib.sha256(JAR.read_bytes()).hexdigest()}), flush=True)
     process = subprocess.Popen(["java", "-Xms64m", "-Xmx256m", "-cp", str(JAR),
                                 "com.dgut.skillmatch.server.CatalogServer"],
-                               env=env, stdout=subprocess.PIPE, text=True)
+                               env=env, stdout=subprocess.PIPE, text=True, errors="replace")
     try:
         if f"http://{HOST}:{port}" not in process.stdout.readline():
             raise RuntimeError("child catalog did not start")
         probe = http.client.HTTPConnection(HOST, port, timeout=5)
         try:
+            for path, status in (("/healthz", "UP"), ("/readyz", "READY")):
+                probe.request("GET", path)
+                response = probe.getresponse()
+                if response.status != 200 or json.loads(response.read(1024)) != {"status": status}:
+                    raise RuntimeError(f"child catalog failed {path}; verify DB, grant views and TLS")
             if one(probe, 0)[0] != "valid":
                 raise RuntimeError("expected the isolated synthetic catalog; verify DB, grants and TLS")
         finally:

@@ -8,7 +8,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 
-/** 专用只读投影。限于 jobs 的七列，无需访问学生、投递、账号或其他表。 */
+/** 专用只读投影。只授予目录视图的六列 SELECT；视图或授权依赖不可用时不回退。 */
 final class CatalogRepository implements CatalogReads.Source {
     @FunctionalInterface
     interface Connections {
@@ -23,11 +23,11 @@ final class CatalogRepository implements CatalogReads.Source {
 
     @Override
     public CatalogPage page(CatalogPage.Window window) throws SQLException {
-        // 用主键游标而非 OFFSET，下一页前先前的岗位被下架不会跳过后续项。
+        // 先由同一语句内的授权视图过滤，再按主键游标取 limit + 1；探针也走这条路径。
         String sql = """
                 SELECT id, title, company_name, city, employment_type, work_mode
-                FROM jobs
-                WHERE status='PUBLISHED' AND id > ?
+                FROM catalog_public_jobs_v1
+                WHERE id > ?
                 ORDER BY id ASC LIMIT ?
                 """;
         try (var c = connections.open(); var statement = c.prepareStatement(sql)) {

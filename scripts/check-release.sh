@@ -24,7 +24,7 @@ workspace="$(mktemp -d)"
 trap 'rm -rf -- "$workspace"' EXIT
 cp -R src scripts .mvn pom.xml .gitattributes .env.example mvnw mvnw.cmd run.sh run.bat "$workspace/"
 mkdir -p "$workspace/db" "$workspace/docs/pipeline"
-cp db/schema.sql db/seed.sql "$workspace/db/"
+cp db/schema.sql db/seed.sql db/catalog-release.sql db/catalog-public.sql "$workspace/db/"
 cd "$workspace"
 bash scripts/sync-sql.sh
 for path in db/init/{01-schema,02-seed}.sql src/main/resources/sql/{schema,seed}.sql; do

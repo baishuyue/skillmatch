@@ -1,8 +1,41 @@
-# 岗位目录负载与恢复实测（2026-12-14 UTC）
+# 只读目录负载与恢复：授权查询
+
+## 授权视图实测（Windows，隔离合成库）
+
+本轮使用 Windows 11、Temurin 21.0.13.1、MySQL 8.4.3（64 MiB InnoDB 缓冲池）、Python 3.12、本机回环、独立进程和只读 TLS 账号。10,000 个合成岗位中，2,000 个有匹配的模拟授权。授予服务的只有 `catalog_public_jobs_v1` 的 SELECT；直接读取原表、许可、审批和内部摘要视图均被拒绝。**不代表真实岗位数、互联网用户承载能力或整体系统可上线。**
+
+初版授权视图在 32 并发下只有 1,962/2,400 次正确，另 438 次明确 BUSY，未过门槛。固定 `after=5000`、`LIMIT 21` 的 `EXPLAIN ANALYZE` 观察到 2,000 条复核记录扫描、排序前 1,000 条结果；改用复核主键作为投影 ID，配合 `STRAIGHT_JOIN` 后同夹具实际只读 21 条复核记录，单次执行计划测量约 12.7 → 0.35 ms。没有放宽 4 路读库并发、32 路总准入、80 ms 等待预算或校验条件。**这不是一般化加速比**：长期保留失效复核记录、数据稀疏、发行版变化时均需重新检查执行计划。
+
+| 阶段 | 并发 | 正确响应 / 请求 | 明确 BUSY | 正确响应 p95（ms） |
+|---|---:|---:|---:|---:|
+| 预热 | 4 | 200 / 200 | 0 | 8.728 |
+| 稳态 | 8 | 1,000 / 1,000 | 0 | 3.562 |
+| 加压 | 32 | 2,400 / 2,400 | 0 | 9.280 |
+| 突发 | 64 | 2,458 / 3,200 | 742 | 19.451 |
+| 恢复 | 4 | 500 / 500 | 0 | 1.711 |
+
+第二次改用新建实例、相同构建（JAR SHA-256 `4d1881cd65da600d8d0024919aee6237b96b2a51d84960bdf15b266676210f58`），增加存活/就绪预检后，32 并发仍为 2,400/2,400（p95 9.674 ms），64 并发为 2,511/3,200（689 BUSY），恢复为 500/500。两个轮次各阶段的不可用、超时和其他响应均为 0。BUSY 不计成功，也不伪装成空岗位。耗时是客户端读取并核验响应的闭环时间，p95 只统计正确响应。高并发下仍有拒绝，不能按平均成功吞吐量承诺峰值性能。
+
+## 复现当前版本
+
+1. 仅在可丢弃的**独立** MySQL 8.4 本机实例操作。需要 `skillmatch.jobs` 表结构，不需要任何真实数据。管理员执行 [catalog-load.sql](../scripts/fixtures/catalog-load.sql) 新建 `skillmatch_test_catalog_load`，只复制表结构、插入合成岗位；重名即停，不加 `--force`。
+2. 明确选择新测试库，按[目录试点](catalog-pilot.md)安装 [catalog-release.sql](../db/catalog-release.sql)，然后仅在该测试库执行 [catalog-grant.sql](../scripts/fixtures/catalog-grant.sql)。这是**压测专用**的模拟许可和复核，有效期更短的一项为 24 小时。用专用视图所有者安装 [catalog-public.sql](../db/catalog-public.sql)，锁定所有者。示例库名改为 `skillmatch_test_catalog_load`，库级 GRANT/REVOKE 按文档转义每个下划线。服务用户名改为 `skillmatch_catalog_load`，只授予最终视图读取权。检查返回 2,000 条且服务账号不能访问原表。不要在其他数据库套用模拟许可。
+3. 仅通过环境变量提供 `SKILLMATCH_CATALOG_DB_PASSWORD`，按需设置 `SKILLMATCH_CATALOG_DB_PORT`（默认 3307）。Java 21 和 Python 3.12 须在 PATH 中。在项目根目录执行：
+
+   ```sh
+   sh ./mvnw -Dtest=CatalogCapacityTest,CatalogServerTest package
+   python3 scripts/catalog-local-load.py
+   ```
+
+   Windows 使用 `mvnw.cmd` 和 `python`。[固定脚本](../scripts/catalog-local-load.py) 从默认 shaded JAR 新启本机进程，核对存活、就绪、首个合成页面后再压测，不接受外部地址、HTTP 端口或负载参数。各阶段按完整内容、字段、顺序、游标判定，输出 JSON 行。任一阶段没有正确响应、出现不可用/超时/其他错误，或突发以外出现 BUSY 均会非零退出。脚本不清库，结束后销毁独立测试实例。集成测试另按目录试点运行。
+
+## 历史基线（2026-12-14 UTC，未启用授权视图）
+
+以下结果和链接保留原始统计口径，仅供历史核对，不能替代当前版本的验收。早期脚本只有首个页面预检。
 
 **只测独立进程的本机只读目录，不能用来承诺全站容量。** 四轮 32 并发总计 9,600 次都收到了正确页面；提高到 64 并发，12,800 次中 1,959 次被明确告知繁忙，恢复到 4 并发后 2,000 次都成功。过载时服务能保护读库并在负载下降后继续工作，**不是每个人都能马上看到岗位**。
 
-## 请求去向与上限
+### 请求去向与上限
 
 1. 独立 `CatalogServer` 只监听 127.0.0.1。原配置在线程池拒绝时会让调用方执行任务（[CallerRunsPolicy](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.CallerRunsPolicy.html)），接入线程也可能开始取连接。现在 HTTP 处理池固定 40 线程，上游任务队列至多 96，饱和不回退到调用方；[JDK HTTP 实现](https://docs.oracle.com/en/java/javase/21/docs/api/jdk.httpserver/module-summary.html)限制总连接 96（包含空闲）、空闲连接 64，TCP 积压配置 64。TCP、HTTP 线程和读取准入是不同限制。达到传输层限制时连接可能被拒绝或关闭，不能保证返回 JSON。
 2. 校验请求后，只有 `/v1/jobs` 和 `/readyz` 经过 `CatalogReads`。执行和等待合计最多 32，按公平信号量等待读取名额，等待预算 80 ms。最多 4 个读取同时进入 `CatalogRepository`，与本进程专属只读连接池上限一致；其他线程无需因数据库查询而全部堵塞。`/healthz` 不依赖数据库，不保证网络或 HTTP 层耗尽时仍可响应。
@@ -10,7 +43,7 @@
 4. 满额、等待超时或被中断时返回 [503](https://datatracker.ietf.org/doc/html/rfc9110#section-15.6.4) `CATALOG_BUSY`，附 `Retry-After: 1`，客户端提示稍后重试，不自动重发。读库故障为 503 `CATALOG_UNAVAILABLE`，不提供假数据，也不回退至桌面账号。两种 503 都不是成功。
 5. 仅在本进程标准输出每 30 秒和正常关闭时记录 `[catalog-reads]`；没有 HTTP 指标接口。累计成功和失败读取对应 `succeeded/failed`；满额拒绝、等待超时、中断为 `full/timedOut/interrupted`。当前获准数（含等待）、当前执行数及各自峰值是 `admitted/running/peakAdmitted/peakRunning`。包括就绪探针，不含存活探针和非法请求；读取成功不证明响应送达，不能替代客户端指标。重启清零。
 
-## 如何量化
+### 如何量化
 
 [每轮原始阶段计数、耗时、分位数及服务日志快照](pipeline/catalog-capacity.json)来自**同一构建**、四次独立启动 JVM、原有岗位表索引。第 1 轮和其余 3 轮用两个同配置的隔离实例；后 3 轮复用同一实例。Linux x86_64 共享环境可见 9 个 CPU，Corretto 21.0.13.1（64–256 MiB 堆）、Python 3.12.16、MySQL 8.4.13（80 MiB InnoDB 缓冲池、TLS、专用列级只读账号）。10,000 个合成岗位，2,000 个已发布，页面 20 条，游标覆盖 100 页，包含最后一页。无外网、无真实招聘内容。
 
@@ -25,16 +58,3 @@
 - 请求数 = 正确 200 + 正确 BUSY + 不可用 + 客户端超时 + 其他。后 3 类在上表各轮均为 0。只有状态 200 且每条 6 个字段、顺序和下一页游标与夹具完全一致才算有效；BUSY 还须带预期提示头。测量从发请求到读完并解析 JSON；**只对有效响应**用最近秩 `ceil(p × n)` 求分位数，表中是逐轮最小至最大，不平均或合并分位数。吞吐 = 有效数 / 整阶段墙钟时长（含核验），四舍五入到整数。
 - 每轮先在受控子进程校验首个页面，再按表顺序执行。首检不入表，计入进程累计读取，因此每轮 `succeeded` 比表内有效数多 1。四轮读取峰值均为 4，获准峰值均为 32，终态均归零。64 并发单轮有效率从 55.38% 到 97.88% 不等，波动明显；不能用最快一轮替代实测范围。每阶段是**短时、闭环**的本机负载，各工作线程复用连接，上次结束后才发下次请求，不重试。并发数不是用户数，未测长期固定到达率、跨机器网络、真实权限、导入和读写混跑或灾备。
 - 调参依据：第一版仅给 8 个等待位置，32 并发 2,400 次中 990 次 BUSY，所以把读取在途总量提高至 32 并配套调整 HTTP 层，未放大 4 连接数据库池。这个对比包含多个参数与共享主机波动，不能单独归因为某个参数。另在隔离副本上试加 `(status,id)`，同一查询 `status='PUBLISHED' AND id>5000 ORDER BY id LIMIT 21` 的 `EXPLAIN ANALYZE` 前后仍为主键扫描 105 行、输出 21 行，故未将这个额外索引写入部署或计入上表；不代表其他数据分布也不需要索引。
-
-## 复现
-
-1. 仅在可丢弃的**独立**本机 MySQL 8.4 演示环境操作。按[目录试点](catalog-pilot.md)先完成桌面演示库初始化（需要 `skillmatch.jobs` 表结构）。由数据库管理员使用 mysql 批处理执行 [scripts/fixtures/catalog-load.sql](../scripts/fixtures/catalog-load.sql)，遇错即停，禁止 `--force`。脚本新建独立库 `skillmatch_test_catalog_load`，仅复制表结构、插入合成数据，不清空已有库。重跑压测可复用同一夹具，无需再执行 SQL。
-2. 按试点文档另建本机专属账号 `skillmatch_catalog_load`，仅授予上述测试库 `jobs` 的 `id,title,company_name,city,employment_type,work_mode,status` 列 SELECT 权限。不要使用桌面、管理员或生产账号。仅用环境变量提供 `SKILLMATCH_CATALOG_DB_PASSWORD`，需要时设置 `SKILLMATCH_CATALOG_DB_PORT`（默认 3307）。Java 21 和 Python 3.12 须在 PATH 中。
-3. 项目根目录运行（示例为 Linux）：
-
-   ```sh
-   sh ./mvnw -Dtest=CatalogCapacityTest,CatalogServerTest package
-   python3 scripts/catalog-local-load.py
-   ```
-
-   [固定脚本](../scripts/catalog-local-load.py)从默认 shaded JAR 新启本机进程，不接受外部地址、HTTP 端口或负载参数。输出 JSON 行与服务读数。任何阶段没有有效响应、出现不可用/超时/其他错误，或突发以外出现 BUSY 均会非零退出。脚本不清库；结束后销毁独立测试实例。数据库集成回归另按项目测试配置执行 `CatalogMySqlIntegrationTest`。

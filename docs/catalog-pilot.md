@@ -3,19 +3,48 @@
 **本机合成数据试点，不是可对外开放的招聘 API。** 这里有两条不同的路径：
 
 - **原有桌面版**：JavaFX `ui/AppContext` → DAO / `database/ConnectionManager`（HikariCP）→ MySQL。数据实际落库；退出应用不清空数据。`demo` 可为本机空库建表并写入演示数据；`managed` 只校验所需表和 `match_results.rank_no`，不建表、不写入演示数据，也不代表已迁移至托管云。
-- **新目录试点**：不启动 JavaFX，单独启动 `server/CatalogServer` → 只读连接池 → `jobs`。客户端 `catalog/CatalogClient` 只知道本机 HTTP 端口，不需要数据库口令；它是可验证的读取边界，**尚未替换现有桌面功能**。两者共享一个构建产物，不要求同时运行。目录进程没有建库、种子、迁移或管理员接口。
+- **新目录试点**：不启动 JavaFX，单独启动 `server/CatalogServer` → 只读连接池 → `catalog_public_jobs_v1` 授权视图。客户端 `catalog/CatalogClient` 只知道本机 HTTP 端口，不需要数据库口令；它是可验证的读取边界，**尚未替换现有桌面功能**。两者共享一个构建产物，不要求同时运行。目录进程没有建库、种子、迁移或管理员接口。
 
-## 准备与启动
+## 谁能出现在目录
 
-1. JDK 21，带 `jdk.httpserver` 模块。按[发布检查单](release-readiness.md)完成本机隔离演示环境初始化及构建，产物为 `target/skillmatch-1.0.0-shaded.jar`。不要把 `db/schema.sql` 当成现有数据库的升级脚本。
-2. 仅在本机 **合成数据** MySQL 上为目录单独配置一个随机口令账号（例如 `skillmatch_catalog`），只授予下列列级读取权限。不能复用 root、桌面账号或生产中的用户。示例假设 MySQL 从 localhost 接收本机连接且库名为 `skillmatch`；若不同，由数据库管理员按实际隔离库名和受限本机来源调整。不要授予全库访问权。
+`PUBLISHED` 只说明桌面系统发布过。新装目录默认为空，**不会把已有岗位、种子数据或线索自动转成公开岗位**。服务账户无权访问原表。每条查询在同一条 MySQL 语句里检查下列条件，再按 ID 取至多 `limit+1` 条。
+
+- **来源**：岗位上的 `source` 必须逐字节匹配已登记来源和本次复核的来源。标识限小写英文字母开头、最多 50 个小写字母/数字/点/横线/下划线；空值、未登记来源、`SEED`、`unknown` 等占位值无效。登记不等于许可。
+- **授权**：`catalog_source_rights_v1` 每来源一条当前记录。明确允许公开、状态 ACTIVE、凭据引用非空、授权版本与岗位复核一致、授权已生效且未到期，未记撤销。换约必须更换不可重用的 16 字节授权版本（如新 UUID 的二进制值）。不把旧授权改回 ACTIVE 来恢复访问。
+- **岗位**：`catalog_job_releases_v1` 每岗位一条当前记录。只接受 APPROVED、复核凭据非空、核验与批准时间有序、尚在保鲜期且未撤销的记录。即使状态尚未同步，任一撤销时间非空即隐藏。单一主键避免重复输出和撤销后回退到其他历史记录。
+- **内容**：仅内部的 `catalog_versions_v1` 从 `jobs` 当前整行生成带字段顺序、空值和版本标记的 SHA-256。复核时固定当时的摘要，**不可自动随修改刷新**。更改标题、城市、内容、来源等后即使 `updated_at` 未变也不能沿用旧审批。摘要表示内容而非永不重复的事件序号，不涵盖其他表；增加输出字段或调整编码、MySQL 版本时先验证摘要兼容性，再按需重新复核。
+- **时间**：现有 `jobs.published_at` 是北京时间（见 `JdbcTimes`），减 8 小时后比较。新表所有 `*_utc` 都是 UTC 的 `DATETIME(6)`，不取工作站时间。发布时间和许可生效时间均不得晚于核验；核验 ≤ 批准 ≤ 本次语句的 `UTC_TIMESTAMP(6)`，且当前时间严格早于许可到期和岗位保鲜截止，任一到点即消失。跨页请求不共享快照。
+
+这两张表只承载已核实的当前结果，不负责判断证据是否合法，也不是不可篡改的审批历史。目前**没有真实授权、审核写入入口或自动放行流程**。后续接入审核服务时，需由独立角色保留原始凭据与审计历史，原子更新状态、撤销和版本。不要向目录服务授予这些权限。
+
+## 安装：仅供隔离的合成数据环境
+
+1. JDK 21（含 `jdk.httpserver`）、MySQL 8.4。按[发布检查单](release-readiness.md)构建 `target/skillmatch-1.0.0-shaded.jar`。以下以独立的 `skillmatch_pilot` 为例，假设其中已有和本项目相同结构的 `jobs` 表，不能与日常桌面库、生产库共用。不要把 `db/schema.sql` 当升级脚本。
+2. 管理员复核目标库、备份及对象名。在指定库一次执行 [db/catalog-release.sql](../db/catalog-release.sql)，只新建两张空表和一个内部 `SQL SECURITY INVOKER` 视图。不会清空既有对象；DDL 分条提交，遇错即停，核对已建对象后再处理，禁止 `--force`。
+3. 管理员独立创建仅限本机且 `REQUIRE SSL` 的专用视图所有者与运行账号，口令互不相同。以下账号的 host 必须匹配服务器看到的本机来源；不要给 `%` 通配来源。只在专用环境中授予所有者新建视图和读取下列对象的权限（整行参与摘要）：
 
    ```sql
-   GRANT SELECT (id, title, company_name, city, employment_type, work_mode, status)
-     ON skillmatch.jobs TO 'skillmatch_catalog'@'localhost';
+   GRANT CREATE VIEW ON `skillmatch\_pilot`.* TO 'sm_catalog_owner'@'localhost';
+   GRANT SELECT ON skillmatch_pilot.jobs TO 'sm_catalog_owner'@'localhost';
+   GRANT SELECT ON skillmatch_pilot.catalog_versions_v1 TO 'sm_catalog_owner'@'localhost';
+   GRANT SELECT ON skillmatch_pilot.catalog_source_rights_v1 TO 'sm_catalog_owner'@'localhost';
+   GRANT SELECT ON skillmatch_pilot.catalog_job_releases_v1 TO 'sm_catalog_owner'@'localhost';
    ```
 
-3. 在**独立进程环境**里设置下表参数，勿把口令写入代码、命令行参数或版本库。使用 MySQL 自带的连接加密能力（Connector/J `sslMode=REQUIRED`）；不支持 TLS 的实例不会就绪。这里不提供远程服务器身份校验方案。
+4. 用**视图所有者**连接该库执行 [db/catalog-public.sql](../db/catalog-public.sql)，禁止以 root 定义该视图。断开后由管理员收回建视图权限并锁定该账号。运行账号只读取最终六列视图，不能再保留旧版对 `jobs` 的任何授权。核对实际 `SHOW GRANTS` 和视图 DEFINER，使用新建的空权限账号比复用旧账号更安全。
+
+   ```sql
+   REVOKE CREATE VIEW ON `skillmatch\_pilot`.* FROM 'sm_catalog_owner'@'localhost';
+   ALTER USER 'sm_catalog_owner'@'localhost' ACCOUNT LOCK;
+   GRANT SELECT ON skillmatch_pilot.catalog_public_jobs_v1 TO 'skillmatch_catalog'@'localhost';
+   SHOW GRANTS FOR 'skillmatch_catalog'@'localhost';
+   ```
+
+5. 若安装或核验失败，保持目录服务关闭，撤销运行账号视图权限。不得切回只查 `PUBLISHED` 的旧进程兜底。正常启动后，授权表空应为 200 空列表；缺视图、依赖表或权限必须为 503，`/healthz` 仍应可达。
+
+## 启动
+
+在**独立进程环境**里设置下表参数，勿把口令写入代码、命令行参数或版本库。使用 MySQL 自带的连接加密能力（Connector/J `sslMode=REQUIRED`）；不支持 TLS 的实例不会就绪。这里不提供远程服务器身份校验方案。
 
 | 变量 | 值 |
 | --- | --- |
@@ -39,14 +68,14 @@ curl --noproxy '*' http://127.0.0.1:18081/readyz
 curl --noproxy '*' "http://127.0.0.1:18081/v1/jobs?after=0&limit=3"
 ```
 
-先确认 `/readyz` 为 200，再查看目录。只有 `/healthz` 正常时，应检查专用账号的授权、TLS、库名与 `jobs` 结构；不要改用高权限账号兜底。Ctrl+C 停止服务，未改动桌面启动方式、数据库结构和数据。
+先确认 `/readyz` 为 200，再查看目录。只有 `/healthz` 正常时，应检查专用账号的授权、TLS、库名、两层视图和依赖表；不要改用高权限账号兜底。Ctrl+C 停止服务，目录进程本身不会修改数据库。
 
 ## 接口与测试
 
 - `GET /healthz` 返回 `{"status":"UP"}`，只表示进程可响应。`GET /readyz` 使用与目录相同的 SQL 执行一次小查询，成功返回 `{"status":"READY"}`，不要求有岗位。它不是全库完整性检查。
-- `GET /v1/jobs?after=0&limit=20` 只读 `PUBLISHED` 岗位，按主键升序。返回 `items`（字段：`id,title,companyName,city,employmentType,workMode`）和 `nextAfter`；下一次用它作为 `after`，为 `null` 时结束。`after` 为非负 Java long，`limit` 为 1–50；省略时分别为 0 和 20。每页按当前已发布状态读取，不是跨页事务快照。
+- `GET /v1/jobs?after=0&limit=20` 只读这次查询时满足全部授权条件的岗位，按主键升序。返回 `items`（字段：`id,title,companyName,city,employmentType,workMode`）和 `nextAfter`；下一次用它作为 `after`，为 `null` 时结束。`after` 为非负 Java long，`limit` 为 1–50；省略时分别为 0 和 20。每页重新判断资格，不是跨页事务快照。
 - 非法参数 400、非本机 Host 或带 Origin 的请求 403、未定义路径 404、非 GET 方法 405、数据库不可用 503；应用响应带 `X-Request-Id`、`Cache-Control: no-store`。错误只返回稳定错误码，不回传 SQL 或连接信息。连接池上限 4，取连接等待上限 1.8 秒，单条 SQL 超时 2 秒。禁止把这些上限当作吞吐或延迟实测。
-- 运行 `sh ./mvnw -Dtest=CatalogServerTest,CatalogMySqlIntegrationTest test`（Windows 用 `mvnw.cmd`）；沿用项目的守护测试库配置，不会自动创建目录服务账号。单测覆盖配置拒绝、方法、分页校验以及数据库不可用；集成测试通过真实回环 HTTP 和 MySQL 验证输出字段、无重复分页及归档后不可见。独立进程的列级账号和 TLS 需另按上述步骤验收。
+- 运行 `sh ./mvnw -Dtest=CatalogServerTest,CatalogCapacityTest,CatalogMySqlIntegrationTest test`（Windows 用 `mvnw.cmd`）；仅在独立、可丢弃的本机 MySQL 8.4 测试实例中运行。集成测试沿用项目守护测试库配置，另建随机测试库及两个一次性 TLS 账号，验证受限权限、内容变更、撤权、时区和到期边界、满页与空页、依赖缺失；正常结束清理随机库和临时账号。独立进程另按[合成负载](catalog-capacity.md)验收。
 
 ## 突发流量与退避
 
