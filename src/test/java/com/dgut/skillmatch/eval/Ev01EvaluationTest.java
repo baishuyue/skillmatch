@@ -164,8 +164,7 @@ class Ev01EvaluationTest {
         RecommendationService service = recommendationService();
         List<EvalRow> rows = new ArrayList<>();
         for (DemoStudent demo : included) {
-            Session session = new Session(demo.userId(), demo.username(),
-                    demo.role(), demo.realName());
+            Session session = DbFixture.algorithmAdmin();
             // EV-01 是 v2.0 口径的评估,显式指定版本,不随配置默认值漂移
             GenerationResult generation = service.generate(session, demo.studentId(), "2.0");
             assertEquals(publishedCount, generation.candidateCount(),

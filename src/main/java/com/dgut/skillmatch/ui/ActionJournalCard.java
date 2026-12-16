@@ -118,7 +118,7 @@ final class ActionJournalCard extends Card {
         boolean practice = e.kind() == Kind.PRACTICE;
         var work = check("journal-work", practice ? "已保留练习输入和实际结果" : "已留存脱敏的作品片段和结果", e.proof().work());
         var steps = check("journal-steps", practice ? "已写下我完成的关键步骤" : "已注明我独立完成的部分", e.proof().steps());
-        var checked = check("journal-checked", "已对照首项的核对示例复查结果", e.proof().checked());
+        var checked = check("journal-checked", "已按首项的核对方法复查结果", e.proof().checked());
         var save = button("journal-save", "保存自报", () -> {
             var proof = new Proof(work.isSelected(), steps.isSelected(), checked.isSelected());
             load(() -> service.save(session, runId, jobId, e.id(), e.revision(), proof),

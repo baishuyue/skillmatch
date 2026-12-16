@@ -5,6 +5,7 @@ import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.recommendation.SkillEvidence;
 import com.dgut.skillmatch.service.JobInterestService.InterestState;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.recommendation.ActionGuidance;
@@ -12,7 +13,6 @@ import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.recommendation.RequirementGuidance;
 import com.dgut.skillmatch.util.JsonUtils;
 import javafx.collections.FXCollections;
-import javafx.scene.Cursor;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -35,7 +35,8 @@ public class MatchDetailPage extends Page {
     private final long runId;
     private final long jobId;
 
-    private final Label backButton = new Label("← 返回智能推荐");
+    private final VBox advanced = new VBox(12);
+    private final Button toggle = new Button("展开计算依据与技能明细");
     private final Label titleLabel = new Label();
     private final Label companyLine = new Label();
     private final Label scoreValue = new Label();
@@ -50,7 +51,7 @@ public class MatchDetailPage extends Page {
     private final RequirementsReport requirements = new RequirementsReport();
     private final VBox dimBox = new VBox(8);
     private final VBox insightBox = new VBox(8);
-    private final Label emptyInsightLabel = new Label("该版本未提供额外算法洞察。");
+    private final Label emptyInsightLabel = new Label("暂无更多匹配依据。");
     private final TableView<Map<String, Object>> strengthTable = new TableView<>();
     private final TableView<Map<String, Object>> gapTable = new TableView<>();
     private final Label emptyDimLabel =
@@ -67,10 +68,6 @@ public class MatchDetailPage extends Page {
 
     @Override
     protected void build() {
-        backButton.getStyleClass().add("link-button");
-        backButton.setCursor(Cursor.HAND);
-        backButton.setOnMouseClicked(event -> nav.recommendation());
-
         titleLabel.getStyleClass().add("h1");
         companyLine.getStyleClass().add("muted");
         snapshotHint.getStyleClass().add("muted");
@@ -127,7 +124,7 @@ public class MatchDetailPage extends Page {
         Card headerCard = new Card("匹配概览", header, actions);
         Card dimCard = new Card("五维拆解(逐维说明)", dimBox, emptyDimLabel);
         VBox.setVgrow(dimCard, javafx.scene.layout.Priority.ALWAYS);
-        Card insightCard = new Card("算法洞察(反事实 / 图谱路径 / v4 归因)",
+        Card insightCard = new Card("匹配依据与提升建议",
                 insightBox, emptyInsightLabel);
         Card strengthCard = new Card("优势技能", strengthTable);
         VBox.setVgrow(strengthCard, javafx.scene.layout.Priority.ALWAYS);
@@ -135,23 +132,30 @@ public class MatchDetailPage extends Page {
         VBox.setVgrow(gapCard, javafx.scene.layout.Priority.ALWAYS);
         AdaptiveGrid tables = new AdaptiveGrid(490, strengthCard, gapCard);
 
-        VBox advanced = new VBox(12, dimCard, insightCard, tables);
+        advanced.getChildren().addAll(dimCard, insightCard, tables);
         advanced.setId("match-calculation");
         advanced.setVisible(false);
         advanced.managedProperty().bind(advanced.visibleProperty());
-        Button toggle = new Button("展开计算依据与技能明细");
         toggle.setId("match-expand");
         toggle.getStyleClass().add("btn-ghost");
         toggle.setOnAction(event -> {
             advanced.setVisible(!advanced.isVisible());
             toggle.setText(advanced.isVisible() ? "收起计算依据与技能明细" : "展开计算依据与技能明细");
         });
-        getChildren().addAll(backButton, headerCard, requirements);
+        getChildren().addAll(headerCard, requirements);
         if (sessions.role() == Role.STUDENT && viewingOwn()) {
             journal = new ActionJournalCard(this);
             getChildren().add(journal);
         }
         getChildren().addAll(toggle, advanced);
+    }
+
+    @Override
+    java.util.function.Consumer<Page> bookmark() {
+        boolean expanded = advanced.isVisible();
+        return page -> {
+            if (expanded) ((MatchDetailPage) page).toggle.fire();
+        };
     }
 
     @Override
@@ -240,7 +244,7 @@ public class MatchDetailPage extends Page {
 
         Object ltrSummary = explanation == null ? null : explanation.get("ltrSummary");
         if (ltrSummary != null) {
-            addInsightLine("v4.0 学习排序", String.valueOf(ltrSummary));
+            addInsightLine("综合评分", String.valueOf(ltrSummary));
         }
         Object attribution = explanation == null ? null : explanation.get("featureAttribution");
         if (attribution instanceof java.util.List<?> rows && !rows.isEmpty()) {
@@ -258,7 +262,12 @@ public class MatchDetailPage extends Page {
         }
 
         MatchInsights insights = detail.insights();
-        if (insights.effectiveVersion() != null) {
+        SkillEvidence.read(detail).ifPresent(e -> addInsightLine("技能核对", EvidencePreview.summary(e)
+                + "。区间下限不计未填项，上限假设未填项全部达标；这不是综合分或录用概率。"));
+        if (sessions.role() == Role.ADMIN && explanation != null && explanation.get("recommendationPolicy") != null) {
+            addInsightLine("推荐策略", explanation.get("recommendationPolicy").toString());
+        }
+        if (sessions.role() == Role.ADMIN && insights.effectiveVersion() != null) {
             StringBuilder text = new StringBuilder("v").append(insights.effectiveVersion());
             if (insights.requestedVersion() != null
                     && !insights.requestedVersion().equals(insights.effectiveVersion())) {
@@ -287,7 +296,7 @@ public class MatchDetailPage extends Page {
             addInsightLine("技能图谱路径", text.toString());
         }
         if (Boolean.TRUE.equals(insights.mmrApplied())) {
-            addInsightLine("MMR 多样性重排",
+            addInsightLine("岗位多样性调整",
                     "已生效" + (insights.rankBeforeMmr() == null ? ""
                             : ",重排前第 " + insights.rankBeforeMmr() + " 名"));
         }

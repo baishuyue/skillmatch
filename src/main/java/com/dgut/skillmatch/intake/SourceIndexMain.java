@@ -32,8 +32,25 @@ public final class SourceIndexMain {
             "example.org"); // Reserved fixture host for offline validation only.
     private static final Pattern CONTACT = Pattern.compile(
             "(?i)[<>@￥¥$\\p{Cc}\\p{Cf}]|https?://|www\\.|微信|电话|联系人|邮箱|月薪|年薪|\\d(?:[ ()-]*\\d){9}");
-    record Link(String url, String source, String title, String kind, String sector, Instant checked,
+    public record Link(String url, String source, String title, String kind, String sector, Instant checked,
                 String status, String location, LocalDate deadline, String note) { }
+
+    // Immutable, public citations. An old edition may be read, never re-indexed as a new observation.
+    private static final Instant OBSERVED = Instant.parse("2026-12-16T01:49:42Z");
+    private static final String DIGEST = "442291bb4f579d89a735d9bc0305e238ac8451328dd005c4927910203c579bed";
+    private static final Pattern JIACHEN = Pattern.compile("https://weloveinterns[.]org/positions/#[A-Z]{1,2}[0-9]{1,4}");
+
+    public static List<Link> archivedReferences() throws IOException {
+        try (var stream = SourceIndexMain.class.getResourceAsStream("/intake/jiachen-references.json")) {
+            if (stream == null) throw new IOException("Reference file missing");
+            byte[] bytes = stream.readNBytes(512 * 1024 + 1);
+            if (!DIGEST.equals(IntakeAdapter.sha256(bytes))) throw new IOException("Reference digest mismatch");
+            var entries = parse(bytes, OBSERVED);
+            require(entries.stream().allMatch(e -> e.checked.equals(OBSERVED) && JIACHEN.matcher(e.url).matches()
+                    && e.location != null && e.note != null && e.status.equals("UNKNOWN")));
+            return entries;
+        }
+    }
 
     public static void main(String[] args) {
         int code = run(args, System.getenv());
@@ -42,6 +59,12 @@ public final class SourceIndexMain {
 
     static int run(String[] args, Map<String,String> env) {
         try {
+            if (args.length == 1 && "--summary".equals(args[0])) {
+                try (var c=connection(env,true)) {
+                    System.out.println(IntakeAdapter.JSON.writeValueAsString(summary(c)));
+                }
+                return 0;
+            }
             if (args.length == 2 && "--list".equals(args[0])) {
                 require(Set.of("ALL","INTERNET","ROBOTICS","MANUFACTURING","MULTI").contains(args[1]));
                 try (var c=connection(env,true)) {
@@ -58,6 +81,8 @@ public final class SourceIndexMain {
             receipt.put("scope", "REFERENCE_ONLY");
             receipt.put("sha256",pin);
             receipt.put("uniqueLinks",entries.size());
+            receipt.put("byKind", entries.stream().collect(java.util.stream.Collectors.groupingBy(
+                    Link::kind, TreeMap::new, java.util.stream.Collectors.counting())));
             if ("--index".equals(args[0])) {
                 require(pin.equals(env.get("SKILLMATCH_SOURCES_PIN")));
                 require(entries.stream().noneMatch(e -> URI.create(e.url).getHost().equals("example.org")));
@@ -86,6 +111,27 @@ public final class SourceIndexMain {
                 + "?sslMode=REQUIRED&connectionTimeZone=UTC&characterEncoding=UTF-8"
                 + "&connectTimeout=3000&socketTimeout=8000";
         return DriverManager.getConnection(url, reader ? "sm_sources_reader" : DB,password);
+    }
+
+    /** Counts the latest observation per link, independent of the 200-row detail limit. */
+    static Map<String,Object> summary(Connection c) throws SQLException {
+        var groups = new ArrayList<Map<String,Object>>();
+        long total = 0;
+        try (var query = c.prepareStatement("""
+                SELECT reference_kind,sector,timing,COUNT(*) AS n FROM source_index
+                GROUP BY reference_kind,sector,timing ORDER BY reference_kind,sector,timing
+                """)) {
+            query.setQueryTimeout(5);
+            try (var r = query.executeQuery()) {
+                while (r.next()) {
+                    long n = r.getLong("n");
+                    groups.add(Map.of("kind",r.getString("reference_kind"),"sector",r.getString("sector"),
+                            "timing",r.getString("timing"),"count",n));
+                    total += n;
+                }
+            }
+        }
+        return Map.of("scope","REFERENCE_ONLY","uniqueLinks",total,"groups",groups);
     }
 
     static Map<String,Object> list(Connection c,String sector) throws SQLException {
@@ -132,6 +178,10 @@ public final class SourceIndexMain {
             var deadline = row.path("deadline").isNull() || !row.has("deadline") ? null
                     : LocalDate.parse(text(row,"deadline"));
             var note = label(row,"note",120,true);
+            if (JIACHEN.matcher(url).matches()) {
+                // The directory publishes named anchors but no dated application windows.
+                require("POSITION".equals(kind) && !"OPEN".equals(status) && deadline == null);
+            }
             if ("OPEN".equals(status)) {
                 require(!"CHANNEL".equals(kind) && note != null && deadline != null
                         && deadline.isAfter(LocalDate.ofInstant(checked,ZoneOffset.ofHours(8))));
@@ -146,6 +196,8 @@ public final class SourceIndexMain {
 
     /** Preserve hash routes and query order. Do not collapse different job IDs on a single SPA path. */
     static String normalize(String value) {
+        // Only literal first-party vacancy anchors, not arbitrary paths, redirects or queries.
+        if (JIACHEN.matcher(value).matches()) return value;
         URI uri = URI.create(value).normalize();
         String host = uri.getHost();
         require("https".equalsIgnoreCase(uri.getScheme()) && host != null && uri.getUserInfo()==null

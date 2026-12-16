@@ -19,7 +19,7 @@ public record JobSummary(long id, String title, String categoryName, String comp
     }
 
     public String sourceLabel() {
-        return seeded ? "演示样例" : "来源未核验";
+        return seeded ? "演示岗位" : "来源未核验";
     }
 
     public String salaryText() {

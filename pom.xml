@@ -61,6 +61,13 @@
       <version>${jackson.version}</version>
     </dependency>
 
+    <!-- Windows DPAPI 本机账户保管 AI 密钥；非 Windows 不启用远端 AI。 -->
+    <dependency>
+      <groupId>net.java.dev.jna</groupId>
+      <artifactId>jna</artifactId>
+      <version>5.10.0</version>
+    </dependency>
+
     <!-- 测试:JUnit 5 -->
     <dependency>
       <groupId>org.junit.jupiter</groupId>

@@ -4,6 +4,7 @@ import com.dgut.skillmatch.config.DbConfig;
 import com.dgut.skillmatch.database.ConnectionManager;
 import com.dgut.skillmatch.database.SchemaInitializer;
 import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.model.UserStatus;
 
 import java.sql.Connection;
@@ -52,6 +53,12 @@ public final class DbFixture {
                     + "&characterEncoding=UTF-8";
     private static ConnectionManager manager;
     private static boolean ready;
+
+    /** 指定某个引擎复跑金标的专用管理员；保留真实的授权检查和审计。 */
+    public static Session algorithmAdmin() {
+        long id = queryLong("SELECT id FROM users WHERE username='admin' AND role='ADMIN' AND status='ACTIVE'");
+        return new Session(id, "admin", Role.ADMIN, "系统管理员");
+    }
 
     private DbFixture() {
     }

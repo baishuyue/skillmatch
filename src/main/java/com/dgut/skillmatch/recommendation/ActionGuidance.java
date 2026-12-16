@@ -97,7 +97,7 @@ public final class ActionGuidance {
         if (skill.level() == null) {
             return new Plan(Kind.VERIFY_SKILL, skill, name + " 未填自评，不能判断是否有差距。参考目标：「" + goal + "」。",
                     "回想是否用过 " + name + "。哪部分自己完成，哪部分需要帮助？",
-                    "如有记录，可对照这个示例：" + example.proof(),
+                    "如有记录，可这样核对：" + example.proof(),
                     "按实际做过的部分自评，不确定就留空。补充后重新生成推荐。");
         }
         String reason = name + " 的自评是「" + SkillTaskGuide.action(skill.level()) + "」，参考目标是「" + goal + "」。";
@@ -105,7 +105,7 @@ public final class ActionGuidance {
             return new Plan(Kind.PORTFOLIO, skill, reason + "自评已达到参考目标。",
                     "从已有作品中选一个用到 " + name + " 的实例，说清个人贡献和结果。",
                     "保留脱敏的作品片段、输入和结果，注明哪些部分是你独立完成的。",
-                    "对照作品自查示例：" + example.proof());
+                    "作品自查：" + example.proof());
         }
         // One achievable step, not an unsupported jump from introductory use to expert work.
         int step = skill.level() + 1;

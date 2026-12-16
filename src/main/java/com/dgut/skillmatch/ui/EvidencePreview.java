@@ -4,6 +4,7 @@ import com.dgut.skillmatch.SkillMatchApp;
 import com.dgut.skillmatch.recommendation.EvidenceRanker.Assessment;
 import com.dgut.skillmatch.recommendation.EvidenceRanker.Range;
 import com.dgut.skillmatch.recommendation.EvidenceTrial;
+import com.dgut.skillmatch.recommendation.SkillEvidence;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.ui.component.DepartureArt;
 import javafx.event.ActionEvent;
@@ -27,7 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** 仅学生主动打开的只读试排。与生成推荐、历史及当前版本选择完全独立。 */
+/** 本人可通过自评只读核对完整岗位库，临时补评不回写正式推荐。 */
 final class EvidencePreview {
     private final EvidenceTrial trial;
     private final TableView<Assessment> table = new TableView<>();
@@ -39,11 +40,18 @@ final class EvidencePreview {
         this.trial = trial;
     }
 
+    static String summary(SkillEvidence e) {
+        if (e.required() == 0) return "岗位未列出必需技能，暂不评分";
+        String status = "必需技能达标 " + e.met() + "/" + e.required() + "，未填 " + e.unknown() + " 项";
+        if (e.lower() == null) return status + "，超过一半未填，暂不评分";
+        return status + String.format(Locale.ROOT, "，技能分区间 %.1f–%.1f", e.lower(), e.upper());
+    }
+
     static Button button(AppContext ctx, SessionManager sessions) {
-        Button button = new Button("技能试排 · E1");
+        Button button = new Button("核对更多岗位技能");
         button.setId("evidencePreview");
         button.getStyleClass().add("btn-ghost");
-        button.setAccessibleHelp("仅按技能自评试排已发布岗位。实验功能，不保存结果。");
+        button.setAccessibleHelp("仅按技能自评核对已发布岗位。临时试填不会改变档案或历史推荐。");
         button.setOnAction(event -> {
             Session session = sessions.session();
             button.setDisable(true);
@@ -55,7 +63,7 @@ final class EvidencePreview {
             }, error -> {
                 button.setDisable(false);
                 if (button.getScene() != null && sessions.session() == session) {
-                    UI.error("技能试排失败", error);
+                    UI.error("技能核对失败", error);
                 }
             });
         });
@@ -65,7 +73,7 @@ final class EvidencePreview {
     private void show(Button owner, Navigator nav) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(owner.getScene().getWindow());
-        dialog.setTitle("技能试排 · E1 实验版");
+        dialog.setTitle("技能核对");
         dialog.setResizable(true);
         var pane = dialog.getDialogPane();
         // Dialog 属于独立 Scene，必须重用中文字体选择，不仅复制样式表。
@@ -157,7 +165,7 @@ final class EvidencePreview {
         long scored = scoredCount(rows);
         String intro;
         if (temporary.isEmpty()) {
-            title.setText("技能试排  /  " + scored + " 个已评分，共 " + rows.size() + " 个岗位");
+            title.setText("技能核对  /  " + scored + " 个已评分，共 " + rows.size() + " 个岗位");
             intro = trial.prompts().isEmpty() ? "只看技能自评，不保存结果。"
                     : "补评 " + trial.prompts().size() + " 项可再评 " + trial.targets().size() + " 个岗位，不保存结果。";
         } else {

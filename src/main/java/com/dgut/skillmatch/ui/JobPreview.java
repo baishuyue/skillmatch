@@ -56,7 +56,7 @@ final class JobPreview extends VBox {
         skills(detail.skills(), RequirementType.REQUIRED, "必需技能", "preview-required");
         skills(detail.skills(), RequirementType.PREFERRED, "优先技能", "preview-preferred");
         if (!detail.skills().isEmpty()) {
-            body.getChildren().add(text("技能标注是站内自查提示，查看详情可切换练习示例。", "preview-copy"));
+            body.getChildren().add(text("打开岗位详情，按技能查看练习建议。", "preview-copy"));
         }
         String description = job.responsibilities();
         if (description == null || description.isBlank()) description = job.description();

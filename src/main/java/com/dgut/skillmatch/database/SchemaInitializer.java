@@ -37,6 +37,9 @@ public final class SchemaInitializer {
             // F-04 岗位订阅提醒:23→24 张表,同样幂等补建。
             SqlScriptRunner.runResource(conn, "/sql/job_alerts.sql");
         }
+        if (!tableExists(conn, "recommendation_policy")) {
+            SqlScriptRunner.runResource(conn, "/sql/recommendation-policy.sql");
+        }
         if (!tableExists(conn, "application_events")) {
             SqlScriptRunner.runResource(conn, "/sql/application_events.sql");
         }

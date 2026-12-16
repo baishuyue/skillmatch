@@ -27,6 +27,8 @@ import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.model.StudentSkill;
 import com.dgut.skillmatch.recommendation.AlgorithmVersion;
+import com.dgut.skillmatch.recommendation.RecommendationPolicy;
+import com.dgut.skillmatch.recommendation.SkillEvidence;
 import com.dgut.skillmatch.recommendation.CounterfactualAnalyzer;
 import com.dgut.skillmatch.recommendation.EvidenceRanker;
 import com.dgut.skillmatch.recommendation.GraphMatchEngine;
@@ -120,9 +122,38 @@ public class RecommendationService {
         this.auditLogDao = auditLogDao;
     }
 
+    private RecommendationPolicy currentPolicy() {
+        return tx.connectionManager().withConn(RecommendationPolicyStore::current);
+    }
+
+    public RecommendationPolicy policyForAdmin(Session session) {
+        access.requireRole(session, Role.ADMIN);
+        return currentPolicy();
+    }
+
+    /** 修改全局策略与审计同一事务提交。已生成的历史不重算。 */
+    public void savePolicy(Session session, String code) {
+        access.requireRole(session, Role.ADMIN);
+        var policy = RecommendationPolicy.fromCode(code);
+        tx.inTransaction(conn -> {
+            RecommendationPolicyStore.save(conn, session, policy);
+            auditLogDao.insert(conn, session.userId(), "RECOMMENDATION_POLICY_SET",
+                    "recommendation_policy", 1L, JsonUtils.toJson(Map.of(
+                            "policy", policy.code(), "engine", policy.engine().code())));
+            return null;
+        });
+    }
+
+    public boolean canReviewSkills(Session session) {
+        access.requireRole(session, Role.STUDENT);
+        return currentPolicy() == RecommendationPolicy.E1;
+    }
+
     /** 学生本人主动预览 E1，不接受目标学生参数，也不生成运行、历史、审计或申请记录。 */
     public List<EvidenceRanker.Assessment> previewEvidence(Session session) {
-        access.requireRole(session, Role.STUDENT);
+        if (!canReviewSkills(session)) {
+            throw new ValidationException("暂未开放技能核对，请刷新推荐页");
+        }
         var snapshot = new EvidencePreviewDao(tx.connectionManager()).forStudentUser(session.userId());
         return EvidenceRanker.rank(snapshot.levels(), snapshot.jobs());
     }
@@ -132,23 +163,24 @@ public class RecommendationService {
                                     int candidateCount, int topN, List<MatchDetail> results) {
     }
 
-    /** 生成推荐:默认版本 = 配置 recommendation.algorithm_version(当前默认 3.0,预注册闸门结论)。 */
+    /** 正式入口不接收用户指定的引擎；每次重新读取管理员策略，一次运行只取一个快照。 */
     public GenerationResult generate(Session session, long studentId) {
-        return generate(session, studentId, config.algorithmVersion());
+        access.checkStudentAccess(session, studentId, AccessLevel.GENERATE);
+        var policy = currentPolicy();
+        return generateChecked(session, studentId, policy.engine(), policy == RecommendationPolicy.E1);
     }
 
-    /**
-     * 生成推荐(单次运行覆盖算法版本,P9 §3.1 #3):2.0 / 2.1 / 3.0,
-     * 未知版本 IllegalArgumentException(提示可选值)。
-     * v2.1 增强环节(MMR/反事实)内部异常时整体回退 v2.0 引擎 ——
-     * 增强永不让 generate 失败;v3.0 图谱开关关闭/未就绪/加载失败/
-     * 引擎异常同理整体回退 v2.0(设计 §10.2)。
-     */
+    /** 管理员单次复核，不更改全局设置。先鉴权再解析，避免非法参数泄漏版本列表。 */
     public GenerationResult generate(Session session, long studentId, String algorithmVersion) {
-        AlgorithmVersion requested = AlgorithmVersion.fromCode(algorithmVersion);
-        access.requireRole(session, Role.STUDENT, Role.ADVISOR, Role.ADMIN);
+        access.requireRole(session, Role.ADMIN);
         access.checkStudentAccess(session, studentId, AccessLevel.GENERATE);
+        boolean evidence = RecommendationPolicy.E1.code().equals(algorithmVersion);
+        return generateChecked(session, studentId, evidence ? RecommendationPolicy.E1.engine()
+                : AlgorithmVersion.fromCode(algorithmVersion), evidence);
+    }
 
+    private GenerationResult generateChecked(Session session, long studentId, AlgorithmVersion requested,
+                                              boolean evidence) {
         StudentProfile profile = loadProfile(studentId);
         requireNonEmptyProfile(profile);
         List<Job> candidates = jobDao.listPublishedForMatching();
@@ -174,25 +206,27 @@ public class RecommendationService {
 
         // 内存计算(无 I/O,可反复执行);按请求版本分发,2.1 增强异常回退 v2.0
         Computed computed = compute(requested, studentId, profile, requirements, publishedAt);
+        // 把证据和综合排序绑定到同一批岗位/自评。未达可评分门槛时保留岗位，不伪造分数。
+        var display = evidence ? SkillEvidence.attach(profile, requirements, computed.display()) : computed.display();
         String profileHash = ProfileHasher.hash(profile);
 
         long runId = tx.inTransaction(conn -> {
             long id = runDao.insert(conn, new RecommendationRun(0, studentId,
                     computed.effective().code(), profileHash, computed.candidateCount(),
                     computed.topN(), null));
-            List<MatchResult> rows = new ArrayList<>(computed.display().size());
-            for (int i = 0; i < computed.display().size(); i++) {
-                rows.add(computed.display().get(i).withRunAndRank(id, i + 1));
+            List<MatchResult> rows = new ArrayList<>(display.size());
+            for (int i = 0; i < display.size(); i++) {
+                rows.add(display.get(i).withRunAndRank(id, i + 1));
             }
             matchResultDao.insertBatch(conn, rows);
             if (session.role() != Role.STUDENT) {
-                auditGenerate(conn, session, studentId, requested, computed);
+                auditGenerate(conn, session, studentId, requested, computed, evidence);
             }
             return id;
         });
-        return new GenerationResult(runId, computed.effective().code(), profileHash,
+        return new GenerationResult(runId, RecommendationView.version(session, computed.effective().code()), profileHash,
                 computed.candidateCount(), computed.topN(),
-                matchResultDao.listByRun(runId));
+                RecommendationView.results(session, matchResultDao.listByRun(runId)));
     }
 
     // ------------------------------------------------------------ 版本计算(P9)
@@ -536,7 +570,7 @@ public class RecommendationService {
 
     /** 代生成审计(P9 §3.4):记录实际生效版本;回退时另记请求版本与回退原因。 */
     private void auditGenerate(Connection conn, Session session, long studentId,
-                               AlgorithmVersion requested, Computed computed) throws SQLException {
+                               AlgorithmVersion requested, Computed computed, boolean evidence) throws SQLException {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("operator", session.username());
         detail.put("operatorRole", session.role().name());
@@ -545,6 +579,7 @@ public class RecommendationService {
         detail.put("candidateCount", computed.candidateCount());
         detail.put("topN", computed.topN());
         detail.put("algorithmVersion", computed.effective().code());
+        detail.put("policy", evidence ? RecommendationPolicy.E1.code() : requested.code());
         if (computed.fallbackReason() != null) {
             detail.put("requestedVersion", requested.code());
             detail.put("fallbackReason", computed.fallbackReason());
@@ -555,7 +590,7 @@ public class RecommendationService {
     /** 推荐历史(E.9):本人/辅导员(已授权)/管理员可见。 */
     public List<RecommendationRun> listRuns(Session session, long studentId) {
         access.checkStudentAccess(session, studentId, AccessLevel.READ);
-        return runDao.listByStudent(studentId, 50);
+        return runDao.listByStudent(studentId, 50).stream().map(r -> RecommendationView.run(session, r)).toList();
     }
 
     /** 指定运行的完整结果(先校验数据权限)。 */
@@ -565,7 +600,7 @@ public class RecommendationService {
             throw new ValidationException("推荐记录不存在");
         }
         access.checkStudentAccess(session, run.studentId(), AccessLevel.READ);
-        return matchResultDao.listByRun(runId);
+        return RecommendationView.results(session, matchResultDao.listByRun(runId));
     }
 
     /** 最近一次运行的结果(学生首页 E.2 / AI 辅导场景用)。 */
@@ -576,9 +611,9 @@ public class RecommendationService {
             return null;
         }
         RecommendationRun latest = runs.get(0);
-        return new GenerationResult(latest.id(), latest.algorithmVersion(),
+        return new GenerationResult(latest.id(), RecommendationView.version(session, latest.algorithmVersion()),
                 latest.profileHash(), latest.candidateCount(), latest.topN(),
-                matchResultDao.listByRun(latest.id()));
+                RecommendationView.results(session, matchResultDao.listByRun(latest.id())));
     }
 
     /** 匹配详情页(E.8):某次运行内单岗位结果。 */
@@ -595,7 +630,8 @@ public class RecommendationService {
             throw new ValidationException("推荐记录不存在");
         }
         access.checkStudentAccess(session, run.studentId(), AccessLevel.READ);
-        return new MatchSnapshot(matchResultDao.findInRun(runId, jobId).orElse(null), run.createdAt());
+        return new MatchSnapshot(RecommendationView.detail(session,
+                matchResultDao.findInRun(runId, jobId).orElse(null)), run.createdAt());
     }
 
     // ------------------------------------------------------------ 内部

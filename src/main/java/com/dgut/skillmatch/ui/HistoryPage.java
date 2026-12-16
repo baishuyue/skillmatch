@@ -2,6 +2,7 @@ package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchLevel;
+import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.util.CsvExporter;
@@ -41,6 +42,8 @@ public class HistoryPage extends Page {
             new Label("在上方选择一次运行,查看该次推荐结果。");
 
     private long currentRunId;
+    private long restoreRun;
+    private long restoreJob;
 
     public HistoryPage(AppContext ctx, SessionManager sessions) {
         super(ctx, sessions);
@@ -48,15 +51,20 @@ public class HistoryPage extends Page {
 
     @Override
     protected void build() {
+        runTable.setId("history-runs");
+        resultTable.setId("history-results");
         TableColumn<RecommendationRun, String> timeCol = Tables.column("生成时间",
                 150, r -> UI.dateTime(r.createdAt()));
-        TableColumn<RecommendationRun, String> versionCol = Tables.centered(
-                Tables.column("算法版本", 100, r -> "v" + r.algorithmVersion()));
+        runTable.getColumns().add(timeCol);
+        if (sessions.role() == Role.ADMIN) {
+            runTable.getColumns().add(Tables.centered(
+                    Tables.column("综合分引擎", 108, (RecommendationRun r) -> r.algorithmVersion())));
+        }
         TableColumn<RecommendationRun, Integer> candidateCol = Tables.centered(
                 Tables.column("候选岗位数", 100, RecommendationRun::candidateCount));
         TableColumn<RecommendationRun, Integer> topCol = Tables.centered(
                 Tables.column("入榜数(Top-N)", 110, RecommendationRun::topN));
-        runTable.getColumns().addAll(timeCol, versionCol, candidateCol, topCol);
+        runTable.getColumns().addAll(candidateCol, topCol);
         Tables.setup(runTable, "暂无推荐历史,先到「智能推荐」生成第一次推荐");
         runTable.getSelectionModel().selectedItemProperty().addListener(
                 (obs, old, now) -> {
@@ -111,10 +119,25 @@ public class HistoryPage extends Page {
     }
 
     @Override
+    java.util.function.Consumer<Page> bookmark() {
+        long run = currentRunId;
+        Ranked row = resultTable.getSelectionModel().getSelectedItem();
+        long job = row == null ? 0 : row.detail().jobId();
+        return page -> {
+            HistoryPage history = (HistoryPage) page;
+            history.restoreRun = run;
+            history.restoreJob = job;
+        };
+    }
+
+    @Override
     public void refresh() {
-        UI.db(() -> ctx.recommendationService()
-                        .listRuns(sessions.session(), nav.workingStudentId()),
-                this::fill, e -> UI.error("加载失败", e));
+        Session owner = sessions.session();
+        UI.db(() -> ctx.recommendationService().listRuns(owner, nav.workingStudentId()), rows -> {
+            if (nav.isCurrent(this)) fill(rows);
+        }, e -> {
+            if (nav.isCurrent(this)) UI.error("加载失败", e);
+        });
     }
 
     private void fill(List<RecommendationRun> runs) {
@@ -140,7 +163,9 @@ public class HistoryPage extends Page {
         resultHint.setManaged(true);
         emptyResultLabel.setVisible(false);
         emptyResultLabel.setManaged(false);
-        runTable.getSelectionModel().selectFirst();
+        var resume = runs.stream().filter(r -> r.id() == restoreRun).findFirst().orElse(runs.getFirst());
+        runTable.getSelectionModel().select(resume);
+        runTable.scrollTo(resume);
     }
 
     /** 点击某次运行 → 回看该次 Top-N 结果(只读)。 */
@@ -148,8 +173,12 @@ public class HistoryPage extends Page {
         currentRunId = run.id();
         long runId = run.id();
         Session session = sessions.session();
-        UI.db(() -> ctx.recommendationService().getRunResults(session, runId),
-                this::fillResults, e -> UI.error("加载失败", e));
+        resultTable.getItems().clear();
+        UI.db(() -> ctx.recommendationService().getRunResults(session, runId), rows -> {
+            if (nav.isCurrent(this) && currentRunId == runId) fillResults(rows);
+        }, e -> {
+            if (nav.isCurrent(this) && currentRunId == runId) UI.error("加载失败", e);
+        });
     }
 
     private void fillResults(List<MatchDetail> results) {
@@ -160,6 +189,13 @@ public class HistoryPage extends Page {
             }
         }
         resultTable.setItems(FXCollections.observableArrayList(rows));
+        if (currentRunId == restoreRun && restoreJob != 0) {
+            rows.stream().filter(row -> row.detail().jobId() == restoreJob).findFirst().ifPresent(row -> {
+                resultTable.getSelectionModel().select(row);
+                resultTable.scrollTo(row);
+            });
+        }
+        restoreRun = restoreJob = 0;
         resultBanner.setText("运行 #" + currentRunId + " · "
                 + rows.size() + " 条入榜结果(点击左侧运行切换)");
     }

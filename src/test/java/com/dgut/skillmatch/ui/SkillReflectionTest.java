@@ -20,7 +20,9 @@ class SkillReflectionTest {
         }
         String line = SkillReflection.comparison(new Check(redis, null, 1), false);
         assertTrue(line.contains("未填自评，待核对"));
-        assertFalse(line.contains("可对照示例练习"));
+        assertFalse(line.contains("建议继续练习"));
+        assertTrue(line.contains("练习建议："));
+        assertFalse(line.contains("自查示例") || line.contains("非招聘原文"));
         assertFalse(line.contains("已对上"));
     }
 
@@ -43,7 +45,8 @@ class SkillReflectionTest {
     void taskAndProofAreExamplesNotPastClaims() {
         for (int level = 1; level <= 5; level++) {
             var example = SkillReflection.example("Redis", level);
-            assertTrue(example.contains("自查示例"));
+            assertTrue(example.contains("技能自查"));
+            assertFalse(example.contains("示例") || example.contains("非招聘原文"));
             assertTrue(example.contains("可用证据"));
             assertTrue(example.contains("缓存"));
         }

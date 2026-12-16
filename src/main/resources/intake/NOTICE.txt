@@ -1,0 +1,13 @@
+甲辰计划岗位来源索引 / Internship reference list
+文件：jiachen-references.json。原作者：甲辰计划开源实习生联合招聘及培养（lazyparser/weloveinterns）及贡献者。
+原始清单：https://github.com/lazyparser/weloveinterns/blob/83b5f4a21d42851fc1ab933f8944982a355ab95e/open-internships.md
+来源页：https://weloveinterns.org/positions/ ，每条 URL 末尾为该页真实岗位锚点。
+原许可：https://github.com/lazyparser/weloveinterns/blob/83b5f4a21d42851fc1ab933f8944982a355ab95e/LICENSE
+原始文字与本 JSON 改编清单采用 CC BY-SA 4.0（署名-相同方式共享 4.0 国际）。
+https://creativecommons.org/licenses/by-sa/4.0/
+改动：SkillMatch 选取可定位的岗位条目，缩写标题与提供方、概括限制及地点并自行标注行业；移除联系方式和正文。不是雇主背书或合作。
+2026-12-16 01:49:42 UTC 查阅。仅保存来源快照；名额和明确截止日未核实，不可当作持续在招承诺。
+原始 Markdown UTF-8 SHA-256: 598a209144db52e0db438238814f96c778a6f6db3d012944fb229903d5176099
+网站 HTML UTF-8 SHA-256: 82144afef01f85896f6f7503ef0fc4c620189bdf98e3a385a5e8ce8560010424
+JSON UTF-8 LF SHA-256: 442291bb4f579d89a735d9bc0305e238ac8451328dd005c4927910203c579bed
+分发或导出本清单时保留此说明及每条链接。以上许可范围不包括程序代码或链接指向的其他第三方网站。

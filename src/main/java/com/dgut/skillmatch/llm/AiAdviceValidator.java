@@ -1,5 +1,6 @@
 package com.dgut.skillmatch.llm;
 
+import com.dgut.skillmatch.resume.PiiRedactor;
 import com.dgut.skillmatch.util.JsonUtils;
 
 import java.util.ArrayList;
@@ -52,7 +53,7 @@ final class AiAdviceValidator {
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("输出不是合法 JSON 对象");
         }
-        if (!REQUIRED_KEYS.equals(map.keySet())) {
+        if (map == null || !REQUIRED_KEYS.equals(map.keySet())) {
             throw new IllegalArgumentException("字段不完整或包含多余字段");
         }
         String summary = stringField(map, "summary", SUMMARY_MAX);
@@ -65,6 +66,11 @@ final class AiAdviceValidator {
         List<String> learningPlan = listField(map, "learningPlan", PLAN_ITEM_MAX);
         List<String> interviewQuestions = listField(map, "interviewQuestions", PLAN_ITEM_MAX);
         List<String> resumeTips = listField(map, "resumeTips", PLAN_ITEM_MAX);
+        // 检查解码后的字段，不能让 JSON 的 Unicode 转义绕开校验。
+        text = JsonUtils.toJson(map);
+        if (!PiiRedactor.redact(text, null, null).equals(text)) {
+            throw new IllegalArgumentException("输出含联系方式或证件号");
+        }
         for (String word : FORBIDDEN_WORDS) {
             if (text.contains(word)) {
                 throw new IllegalArgumentException("输出包含禁用词");

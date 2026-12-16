@@ -6,15 +6,17 @@
             stylesheets="@../css/skyrail.css" styleClass="main" minWidth="0" minHeight="0"
             fx:controller="com.dgut.skillmatch.ui.MainLayoutController">
     <top>
-        <HBox styleClass="top-bar" spacing="12" minWidth="0">
+        <HBox styleClass="top-bar" spacing="8" minWidth="0">
             <Label text="SkillMatch" styleClass="brand" minWidth="-Infinity">
                 <graphic><SVGPath content="M1 13 L33 2 L21 27 L13 18 L26 8 L10 16 Z M13 20 L17 24 L12 28 Z" fill="#ef522f"/></graphic>
             </Label>
             <Separator orientation="VERTICAL" maxHeight="24"/>
-            <Label fx:id="pageTitle" text="首页" styleClass="page-title" minWidth="-Infinity"/>
+            <Button fx:id="backButton" text="← 返回" styleClass="btn-ghost" minWidth="-Infinity"
+                    onAction="#back" disable="true"/>
+            <Label fx:id="pageTitle" text="首页" styleClass="page-title" minWidth="52"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Label fx:id="modeBanner" styleClass="mode-banner" visible="false"
-                   managed="false" wrapText="true" minWidth="72"/>
+                   managed="false" minWidth="72"/>
             <Button fx:id="exitStudentButton" text="退出学生数据" styleClass="btn-ghost"
                     visible="false" managed="false" minWidth="-Infinity" onAction="#exitStudent"/>
             <Label fx:id="userLabel" styleClass="user-chip" minWidth="40" maxWidth="160"/>

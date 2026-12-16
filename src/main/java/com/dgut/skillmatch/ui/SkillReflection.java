@@ -14,7 +14,7 @@ final class SkillReflection {
             return "还没自评。先选自己实际做过的任务，不确定可暂不填写。";
         }
         var task = SkillTaskGuide.of(skill, level);
-        return "自查示例  ·  " + task.work() + "\n可用证据  ·  " + task.proof();
+        return "技能自查  ·  " + task.work() + "\n可用证据  ·  " + task.proof();
     }
 
     static String numeric(Check check, boolean temporary) {
@@ -34,11 +34,11 @@ final class SkillReflection {
         String source = temporary ? "临时自评：" : "自评：";
         String state = switch (check.state()) {
             case UNKNOWN -> "未填自评，待核对";
-            case BELOW -> source + SkillTaskGuide.action(check.level()) + "，可对照示例练习";
+            case BELOW -> source + SkillTaskGuide.action(check.level()) + "，建议继续练习";
             case MET -> source + SkillTaskGuide.action(check.level()) + "，已对上";
         };
         return skill.importance().label() + "  ·  " + skill.skillName()
                 + "  /  目标：" + SkillTaskGuide.action(skill.minLevel()) + "  /  " + state
-                + "\n自查示例（非招聘原文）：" + SkillTaskGuide.of(skill.skillName(), skill.minLevel()).work();
+                + "\n练习建议：" + SkillTaskGuide.of(skill.skillName(), skill.minLevel()).work();
     }
 }

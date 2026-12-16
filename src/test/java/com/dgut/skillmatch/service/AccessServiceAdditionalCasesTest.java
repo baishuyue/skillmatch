@@ -167,6 +167,11 @@ class AccessServiceAdditionalCasesTest {
         RecommendationService.GenerationResult result =
                 rec.generate(teacherSession(), studentA);
         assertTrue(result.runId() > 0, "老师代生成应放行");
+        org.junit.jupiter.api.Assertions.assertNull(result.algorithmVersion());
+        assertTrue(result.results().stream().allMatch(r -> r.insights().effectiveVersion() == null));
+        assertTrue(rec.listRuns(teacherSession(), studentA).stream().allMatch(r -> r.algorithmVersion() == null));
+        assertTrue(rec.getRunResults(teacherSession(), result.runId()).stream()
+                .noneMatch(r -> r.explanationJson().contains("recommendationPolicy")));
         assertEquals(before + 1, DbFixture.count("audit_logs",
                         "WHERE action = 'RECOMMENDATION_GENERATE' AND entity_id = " + studentA),
                 "代生成恰有一条审计");

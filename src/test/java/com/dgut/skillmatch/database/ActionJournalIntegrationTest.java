@@ -63,7 +63,7 @@ class ActionJournalIntegrationTest {
             assertFalse(f.journal.view(f.me, 1, j).available());
             assertTrue(f.journal.history(f.me, Long.MAX_VALUE).isEmpty());
             assertThrows(ValidationException.class, () -> f.journal.start(f.me, 1, j));
-            assertEquals(27, scalar(db, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"));
+            assertEquals(28, scalar(db, "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"));
             f.install();
             assertTrue(f.journal.view(f.me, 1, j).available());
             assertNull(f.journal.view(f.me, 1, j).entry());

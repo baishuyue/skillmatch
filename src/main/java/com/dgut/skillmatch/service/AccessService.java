@@ -80,8 +80,13 @@ public class AccessService {
         if (current == null) {
             throw new AuthenticationException("AUTH-003", "请先登录");
         }
-        if (current.status() == UserStatus.DISABLED) {
+        if (current.status() != UserStatus.ACTIVE) {
             throw new AuthenticationException("AUTH-002", "账号被禁用");
+        }
+        // 会话角色是快照，不能凭过期的管理员会话读取策略、历史版本或审计记录。
+        if (current.role() != session.role()
+                || (current.role() == Role.ADMIN && !current.username().equals(session.username()))) {
+            throw new AuthorizationException("AUTH-004", "账号权限已变更，请重新登录");
         }
     }
 }

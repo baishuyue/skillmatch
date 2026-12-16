@@ -2,13 +2,12 @@ package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.config.AppConfig;
 import com.dgut.skillmatch.config.DbConfig;
-import com.dgut.skillmatch.config.LlmConfig;
 import com.dgut.skillmatch.database.ConnectionManager;
 import com.dgut.skillmatch.database.SchemaInitializer;
 import com.dgut.skillmatch.database.TransactionManager;
 import com.dgut.skillmatch.llm.LlmService;
 import com.dgut.skillmatch.llm.LocalFallbackLlmClient;
-import com.dgut.skillmatch.llm.OpenAiCompatibleLlmClient;
+import com.dgut.skillmatch.llm.AdminAiService;
 import com.dgut.skillmatch.repository.ApplicationEventDao;
 import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.repository.CareerPreferenceDao;
@@ -63,7 +62,7 @@ public final class AppContext {
     // ------------------------------------------------------------ 配置
     private final AppConfig config;
     private final DbConfig dbConfig;
-    private final LlmConfig llmConfig;
+    private final AdminAiService adminAiService;
 
     // ------------------------------------------------------------ 基础设施
     private final ConnectionManager connectionManager;
@@ -123,7 +122,6 @@ public final class AppContext {
     private AppContext() {
         this.config = AppConfig.load();
         this.dbConfig = config.dbConfig();
-        this.llmConfig = config.llmConfig();
 
         this.connectionManager = new ConnectionManager(dbConfig);
         this.tx = new TransactionManager(connectionManager);
@@ -183,8 +181,8 @@ public final class AppContext {
                 studentDao, majorDao, skillDao, studentSkillDao, projectDao,
                 experienceDao, certificateDao, careerPreferenceDao, jobDao,
                 runDao, matchResultDao, auditLogDao, llmLogDao);
-        this.llmService = new LlmService(accessService, tx, llmConfig,
-                new OpenAiCompatibleLlmClient(llmConfig), new LocalFallbackLlmClient(),
+        this.adminAiService = AdminAiService.forDatabase(dbConfig.url(), accessService, userDao, tx, auditLogDao);
+        this.llmService = new LlmService(accessService, tx, adminAiService, new LocalFallbackLlmClient(),
                 studentDao, userDao, majorDao, skillDao, studentSkillDao, projectDao,
                 experienceDao, certificateDao, jobDao, jobCategoryDao, jobSkillDao,
                 runDao, matchResultDao, llmLogDao, auditLogDao);
@@ -238,8 +236,8 @@ public final class AppContext {
         return dbConfig;
     }
 
-    public LlmConfig llmConfig() {
-        return llmConfig;
+    public AdminAiService adminAiService() {
+        return adminAiService;
     }
 
     public ConnectionManager connectionManager() {

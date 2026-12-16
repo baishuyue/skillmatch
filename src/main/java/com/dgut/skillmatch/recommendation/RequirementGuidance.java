@@ -59,7 +59,7 @@ public final class RequirementGuidance {
         for (Skill skill : audit.required()) {
             if (!skill.met()) {
                 return "先练权重最高的已知缺口「" + skill.name() + "」（自评 " + skill.level()
-                        + " 级，岗位需 " + skill.target() + " 级）。练习示例：" + exercise(skill.name());
+                        + " 级，岗位需 " + skill.target() + " 级）。练习建议：" + exercise(skill.name());
             }
         }
         return "先为「" + audit.required().getFirst().name() + "」准备一份作品证据：说明你独立做了什么、"

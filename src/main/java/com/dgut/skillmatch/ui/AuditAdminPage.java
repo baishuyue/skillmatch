@@ -3,6 +3,8 @@ package com.dgut.skillmatch.ui;
 import com.dgut.skillmatch.model.LlmLog;
 import com.dgut.skillmatch.model.LlmStatus;
 import com.dgut.skillmatch.model.User;
+import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.recommendation.RecommendationPolicy;
 import com.dgut.skillmatch.repository.AuditLogDao.AuditLogFilter;
 import com.dgut.skillmatch.repository.AuditLogDao.AuditLogView;
 import com.dgut.skillmatch.repository.LlmLogDao.LlmDailyUsage;
@@ -97,6 +99,9 @@ public class AuditAdminPage extends Page {
         tabs.getStyleClass().add("audit-tabs");
         tabs.getTabs().add(buildAuditTab());
         tabs.getTabs().add(buildUsageTab());
+        if (sessions.role() == Role.ADMIN && viewingOwn()) {
+            tabs.getTabs().add(buildPolicyTab());
+        }
         VBox.setVgrow(tabs, javafx.scene.layout.Priority.ALWAYS);
         getChildren().add(tabs);
     }
@@ -283,10 +288,63 @@ public class AuditAdminPage extends Page {
         return tab;
     }
 
+    private final ComboBox<RecommendationPolicy> policies = new ComboBox<>();
+    private final Button savePolicy = new Button("保存设置");
+    private final Label policyStatus = new Label();
+    private final Label policyHint = new Label();
+    private long policyRequest;
+
+    private Tab buildPolicyTab() {
+        policies.setId("recommendationPolicy");
+        policies.setDisable(true);
+        savePolicy.setId("saveRecommendationPolicy");
+        savePolicy.setDisable(true);
+        savePolicy.getStyleClass().add("btn-primary");
+        savePolicy.setOnAction(event -> loadPolicy(policies.getValue()));
+        policyStatus.setWrapText(true);
+        policyHint.setText("保存后全员下次生成推荐时生效，历史结果不变。"
+                + "E1 在图谱综合排序上补充技能分区间，必需技能超过一半未填或未列出时不打技能分。"
+                + "综合分引擎在图谱或模型不可用时会回退，可在推荐历史查看实际引擎。");
+        policyHint.setWrapText(true);
+        policyHint.setVisible(false);
+        policyHint.managedProperty().bind(policyHint.visibleProperty());
+        return new Tab("推荐设置", new Card("全局推荐策略",
+                new FlowPane(10, 8, policies, savePolicy), policyStatus, policyHint));
+    }
+
+    private void loadPolicy(RecommendationPolicy change) {
+        Session user = sessions.session();
+        if (user == null || user.role() != Role.ADMIN || !viewingOwn()) return;
+        long request = ++policyRequest;
+        policies.setDisable(true);
+        savePolicy.setDisable(true);
+        policies.getItems().clear();
+        policyHint.setVisible(false);
+        policyStatus.setText(change == null ? "读取中…" : "保存中…");
+        UI.db(() -> {
+            if (change != null) ctx.recommendationService().savePolicy(user, change.code());
+            return ctx.recommendationService().policyForAdmin(user);
+        }, actual -> {
+            if (request != policyRequest || sessions.session() != user || !viewingOwn() || !nav.isCurrent(this)) return;
+            policyHint.setVisible(true);
+            policies.getItems().setAll(RecommendationPolicy.values());
+            policies.setValue(actual);
+            policies.setDisable(false);
+            savePolicy.setDisable(false);
+            policyStatus.setText("当前生效：" + actual);
+        }, error -> {
+            if (request != policyRequest || sessions.session() != user || !viewingOwn() || !nav.isCurrent(this)) return;
+            policies.setValue(null);
+            policyStatus.setText("请重新进入本页核实当前设置。");
+            UI.error("无法确认推荐设置", error);
+        });
+    }
+
     // ------------------------------------------------------------ 数据加载
 
     @Override
     public void refresh() {
+        loadPolicy(null);
         Session session = sessions.session();
         UI.db(() -> {
             List<String> actions = ctx.auditQueryService().listAuditActions(session);

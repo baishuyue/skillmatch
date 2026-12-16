@@ -168,6 +168,10 @@ public record RequirementAudit(String revision, long jobId, Check education, Che
 
     /** 历史记录缺失、未知版本、损坏或串岗时不进行条件重排，不回查当前画像拼接历史。 */
     public static Optional<RequirementAudit> read(MatchDetail detail) {
+        if (detail != null && detail.verifiedRequirements() != null) {
+            var checked = detail.verifiedRequirements();
+            return checked.jobId() == detail.jobId() ? Optional.of(checked) : Optional.empty();
+        }
         if (detail == null || detail.insights() == null || !"3.0".equals(detail.insights().effectiveVersion())) {
             return Optional.empty();
         }

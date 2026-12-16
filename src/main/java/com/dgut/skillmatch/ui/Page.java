@@ -4,6 +4,8 @@ import com.dgut.skillmatch.model.Role;
 import javafx.geometry.Insets;
 import javafx.scene.layout.VBox;
 
+import java.util.function.Consumer;
+
 /**
  * 内容页基类:静态骨架 build() 由 Navigator.swap() 在构造完成后调用
  * (子类字段初始化器此时已执行),切入页面时由 Navigator 调 refresh()
@@ -30,6 +32,12 @@ public abstract class Page extends VBox {
 
     /** 切入本页时调用:发起异步加载。默认无操作。 */
     public void refresh() {
+    }
+
+    /** 离开时仅捕获轻量的浏览条件/编号，返回时在新页面 build 后、refresh 前恢复。
+     * 不捕获 this、页面控件、未提交表单或查询结果。 */
+    Consumer<Page> bookmark() {
+        return page -> {};
     }
 
     /** 是否对当前查看学生有写权限:老师辅导(已授权学生)只读。 */

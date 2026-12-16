@@ -127,6 +127,10 @@ public final class IntentShortlist {
 
     /** 只认绑定到同一岗位的 v3 快照；读失败不得对历史行推测当前偏好。 */
     public static Optional<Snapshot> read(MatchDetail detail) {
+        if (detail != null && detail.verifiedIntent() != null) {
+            var checked = detail.verifiedIntent();
+            return checked.jobId() == detail.jobId() ? Optional.of(checked) : Optional.empty();
+        }
         if (!"3.0".equals(detail.insights().effectiveVersion())) return Optional.empty();
         try {
             var node = JsonUtils.parseTree(detail.explanationJson()).path("enhance").path("intent");

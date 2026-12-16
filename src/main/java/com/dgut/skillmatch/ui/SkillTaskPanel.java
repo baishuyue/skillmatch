@@ -51,7 +51,7 @@ final class SkillTaskPanel extends VBox {
                 proof.setText("拿什么证明  ·  " + task.proof());
             });
         }
-        getChildren().setAll(options, card, note("点击技能切换。练习与作品示例由 SkillMatch 编写，不是用人单位指定的考题。"));
+        getChildren().setAll(options, card, note("点击技能，查看 SkillMatch 的练习建议。"));
     }
 
     SkillTaskPanel(RequirementAudit audit, Plan primary) {
@@ -69,7 +69,7 @@ final class SkillTaskPanel extends VBox {
             addOption(skill.name() + "  " + state, skill.equals(primary.focus()),
                     () -> display(ActionGuidance.inspect(audit, skill)));
         }
-        getChildren().setAll(options, card, note("切换技能只查看该项。任务和作品示例来自 SkillMatch，不是招聘方指定考题。"));
+        getChildren().setAll(options, card, note("切换技能，查看 SkillMatch 的准备建议。"));
     }
 
     private void display(Plan plan) {

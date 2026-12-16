@@ -67,6 +67,24 @@ class SourceIndexTest {
     }
 
     @Test
+    void officialArchiveDoesNotOpenArbitraryUrlsOrExtendFreshness() throws Exception {
+        var checked = Instant.parse("2026-12-16T01:49:42Z");
+        try (var stream = getClass().getResourceAsStream("/intake/jiachen-references.json")) {
+            assertNotNull(stream);
+            byte[] raw = stream.readAllBytes();
+            assertEquals(archivedReferences(), parse(raw,checked));
+            assertThrows(IllegalArgumentException.class, () -> parse(raw,checked.plus(73, ChronoUnit.HOURS)));
+        }
+        String entry = "https://weloveinterns.org/positions/#H178";
+        assertEquals(entry,normalize(entry));
+        for (String invalid : new String[]{entry + "?token=a", entry + "/next",
+                entry.replace("org/","org.example.com/"), entry.replace("/positions/","/other/")}) {
+            assertThrows(IllegalArgumentException.class, () -> normalize(invalid));
+        }
+        assertThrows(IllegalArgumentException.class, () -> parse(rows(sample.replace(url,entry)), now));
+    }
+
+    @Test
     void replayAndMonotonicLatestObservationStaySeparateFromJobs() throws Exception {
         DbFixture.ensureReady();
         try (var c=DbFixture.manager().getConnection(); var s=c.createStatement()) {
@@ -76,6 +94,24 @@ class SourceIndexTest {
                 for (String sql:new String(file.readAllBytes(),UTF_8).replaceAll("(?m)^--.*$","").split(";")) {
                     if (!sql.isBlank()) s.execute(sql);
                 }
+            }
+            // Exercise the actual archived edition in a guarded test schema, not the live CLI.
+            var refs = archivedReferences();
+            String archive = " WHERE source_url LIKE 'https://weloveinterns.org/positions/#%'"
+                    + " AND checked_utc='2026-12-16 01:49:42'";
+            assertEquals(0,CuratedMainTest.count(s,"source_observation"+archive));
+            int before = CuratedMainTest.count(s,"jobs");
+            long references = (long)summary(c).get("uniqueLinks");
+            try {
+                assertEquals(13,index(c,refs));
+                assertEquals(0,index(c,refs));
+                assertEquals(13,CuratedMainTest.count(s,"source_observation"+archive
+                        +" AND observed_status='UNKNOWN' AND deadline_cn IS NULL"));
+                assertEquals(references+13,summary(c).get("uniqueLinks"));
+                assertEquals(before,CuratedMainTest.count(s,"jobs"));
+            } finally {
+                DbFixture.guard(c);
+                s.executeUpdate("DELETE FROM source_observation"+archive);
             }
             var first=parse(rows(sample),now);
             var newer=parse(rows(sample.replace(now.toString(),now.plusSeconds(1).toString())
@@ -87,6 +123,7 @@ class SourceIndexTest {
                 assertEquals(1,index(c,first));
                 assertEquals(0,index(c,first));
                 assertEquals(1,CuratedMainTest.count(s,"source_index"+filter+" AND timing='WINDOW_LISTED'"));
+                assertEquals(references+1,summary(c).get("uniqueLinks"));
                 var snapshot = list(c,"INTERNET");
                 assertEquals("REFERENCE_ONLY",snapshot.get("scope"));
                 assertTrue(snapshot.get("references").toString().contains(url));
@@ -96,6 +133,7 @@ class SourceIndexTest {
                 assertEquals(1,CuratedMainTest.count(s,"source_index"+filter+" AND timing='CLOSED' AND scope='REFERENCE_ONLY'"));
                 assertThrows(SQLException.class,()->index(c,parse(rows(duplicate),now)));
                 assertEquals(2,CuratedMainTest.count(s,"source_observation"+filter));
+                assertEquals(references+1,summary(c).get("uniqueLinks"));
                 assertEquals(jobs,CuratedMainTest.count(s,"jobs"));
             } finally {
                 DbFixture.guard(c);

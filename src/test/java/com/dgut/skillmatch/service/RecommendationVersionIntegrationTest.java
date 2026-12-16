@@ -11,6 +11,10 @@ import com.dgut.skillmatch.model.JobStatus;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.exception.AuthorizationException;
+import com.dgut.skillmatch.exception.AuthenticationException;
+import com.dgut.skillmatch.recommendation.RecommendationPolicy;
+import com.dgut.skillmatch.recommendation.SkillEvidence;
 import com.dgut.skillmatch.repository.AuditLogDao;
 import com.dgut.skillmatch.recommendation.IntentShortlist;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
@@ -54,7 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * P9 §3.4 服务层集成用例:2.0 / 2.1 / 3.0 三版本各生成一次 ——
  * 版本号落库(recommendation_runs.algorithm_version)、rank_no = 1..N 的最终展示序、
  * explanation 的 enhance 键解析为 {@link MatchInsights}(UI 不解析 JSON)、
- * 单次覆盖不影响配置默认(默认仍 2.0)、未知版本 IllegalArgumentException、
+ * 管理员单次覆盖不影响全局策略、未知版本 IllegalArgumentException、
  * 老师/管理员代生成审计 detail 记录版本(回退另记请求版本与原因)。
  * 另含:v2.1/v3.0 四名演示学生 Top-1 不变(J01/J03/J01/J04)、
  * G-07 图谱不可用整体回退 2.0(分数与排序逐位一致)、
@@ -97,7 +101,7 @@ class RecommendationVersionIntegrationTest {
         var service = service();
         var student = demo("student01");
         var session = studentSession(student);
-        var run = service.generate(session, student.studentId(), "3.0");
+        var run = service.generate(session, student.studentId());
         assertFalse(run.results().isEmpty());
         var checks = run.results().stream().collect(Collectors.toMap(MatchDetail::jobId,
                 d -> RequirementAudit.read(d).orElseThrow()));
@@ -136,7 +140,7 @@ class RecommendationVersionIntegrationTest {
     void threeVersionsEachGenerateOnce() {
         RecommendationService service = service();
         DemoStudent zhang = demo("student01");
-        Session session = studentSession(zhang);
+        Session session = DbFixture.algorithmAdmin();
 
         // ---- v2.0:run 落 2.0,Top-1 J01,explanation 无 enhance 键(纯 2.0 逐位兼容)
         RecommendationService.GenerationResult v20 =
@@ -213,8 +217,8 @@ class RecommendationVersionIntegrationTest {
     }
 
     @Test
-    @DisplayName("单次覆盖不影响配置默认:覆盖 2.1 后,默认生成仍落 2.0")
-    void overrideKeepsConfigDefaultAtV20() {
+    @DisplayName("管理员单次覆盖 2.1 后，学生默认仍走 E1，实际综合评分为 3.0")
+    void adminOverrideDoesNotChangeGlobalPolicy() {
         RecommendationService service = service();
         long userId = DbFixture.insertTestUser("t-algver", Role.STUDENT, "版本甲");
         long studentId = DbFixture.insertTestStudent(userId, "2024P9V001", "版本甲", true);
@@ -223,7 +227,7 @@ class RecommendationVersionIntegrationTest {
         Session session = new Session(userId, "t-algver", Role.STUDENT, "版本甲");
 
         RecommendationService.GenerationResult overridden =
-                service.generate(session, studentId, "2.1");
+                service.generate(DbFixture.algorithmAdmin(), studentId, "2.1");
         assertEquals("2.1", overridden.algorithmVersion(), "单次覆盖生效(2.1)");
         assertEquals("2.1", DbFixture.queryString("SELECT algorithm_version"
                         + " FROM recommendation_runs WHERE id = " + overridden.runId()),
@@ -242,7 +246,7 @@ class RecommendationVersionIntegrationTest {
     void illegalVersionRejectedWithValidValues() {
         RecommendationService service = service();
         DemoStudent zhang = demo("student01");
-        Session session = studentSession(zhang);
+        Session session = DbFixture.algorithmAdmin();
         for (String bad : new String[]{"9.9", "v2", ""}) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                     () -> service.generate(session, zhang.studentId(), bad),
@@ -293,7 +297,7 @@ class RecommendationVersionIntegrationTest {
 
         // 基线:删除前先跑一次纯 2.0(v2.0 分数与图谱无关,两边可比)
         RecommendationService.GenerationResult baseline =
-                service.generate(studentSession(zhang), zhang.studentId(), "2.0");
+                service.generate(admin, zhang.studentId(), "2.0");
         List<Relation> relations = snapshotSkillRelations();
         try {
             deleteSkillRelations();
@@ -345,7 +349,7 @@ class RecommendationVersionIntegrationTest {
         long[] expectedTopJobs = {J01, J03, J01, J04};
         for (int i = 0; i < demos.size(); i++) {
             DemoStudent demo = demos.get(i);
-            Session session = studentSession(demo);
+            Session session = DbFixture.algorithmAdmin();
             RecommendationService.GenerationResult v21 =
                     service.generate(session, demo.studentId(), "2.1");
             RecommendationService.GenerationResult v30 =
@@ -373,7 +377,7 @@ class RecommendationVersionIntegrationTest {
         RecommendationService service = service();
         long userId = DbFixture.insertTestUser("t-algempty", Role.STUDENT, "空画像生");
         long studentId = DbFixture.insertTestStudent(userId, "2024P9E001", "空画像生", true);
-        Session session = new Session(userId, "t-algempty", Role.STUDENT, "空画像生");
+        Session session = DbFixture.algorithmAdmin();
         for (String version : new String[]{"2.0", "2.1", "3.0", "4.0"}) {
             BusinessException e = assertThrows(BusinessException.class,
                     () -> service.generate(session, studentId, version),
@@ -415,6 +419,100 @@ class RecommendationVersionIntegrationTest {
                             .compareTo(g2.results().get(i).confidence()),
                     "置信度逐位一致(第 " + (i + 1) + " 位)");
         }
+    }
+
+    @Test
+    void nonAdminsCannotReadSelectOrSpoofEvenViaMalformedOverrides() {
+        var service = service();
+        var student = demo("student01");
+        var me = studentSession(student);
+        var teacher = new Session(DbFixture.insertTestUser("t-policy-teacher", Role.ADVISOR, "教师"),
+                "t-policy-teacher", Role.ADVISOR, "教师");
+        var forged = new Session(me.userId(), me.username(), Role.ADMIN, "伪造角色");
+        int before = DbFixture.count("recommendation_runs", null);
+        var stale = new Session(DbFixture.algorithmAdmin().userId(), "previous-admin-name", Role.ADMIN, "失效会话");
+        for (var denied : List.of(me, teacher, forged, stale)) {
+            assertThrows(AuthorizationException.class, () -> service.policyForAdmin(denied));
+            assertThrows(AuthorizationException.class, () -> service.savePolicy(denied, "4.0"));
+            for (var code : List.of("3.0", "E1", "9.9", "")) {
+                assertThrows(AuthorizationException.class, () -> service.generate(denied, student.studentId(), code));
+            }
+        }
+        var disabled = new Session(DbFixture.insertTestUser("t-policy-admin", Role.ADMIN, "管理员"),
+                "t-policy-admin", Role.ADMIN, "管理员");
+        DbFixture.setUserStatusRaw(disabled.userId(), com.dgut.skillmatch.model.UserStatus.DISABLED);
+        assertThrows(AuthenticationException.class, () -> service.policyForAdmin(disabled));
+        assertThrows(AuthenticationException.class, () -> service.savePolicy(disabled, "3.0"));
+        assertThrows(AuthenticationException.class, () -> service.generate(disabled, student.studentId(), "3.0"));
+        assertThrows(AuthenticationException.class, () -> service.savePolicy(null, "3.0"));
+        assertEquals(before, DbFixture.count("recommendation_runs", null));
+    }
+
+    @Test
+    void defaultRealEvidencePersistedSwitchAndPrivateHistory() {
+        var service = service();
+        var admin = DbFixture.algorithmAdmin();
+        var student = demo("student01");
+        var me = studentSession(student);
+        long id = student.studentId();
+        assertEquals(RecommendationPolicy.E1, service.policyForAdmin(admin));
+        var run = service.generate(me, id);
+        var expected = service.previewEvidence(me).stream().collect(Collectors.toMap(a -> a.opening().jobId(), a -> a));
+        assertNull(run.algorithmVersion());
+        assertNull(service.latestRun(me, id).algorithmVersion());
+        assertTrue(service.listRuns(me, id).stream().allMatch(r -> r.algorithmVersion() == null));
+        assertEquals(run.results(), service.getRunResults(me, run.runId()));
+        var adminRows = service.getRunResults(admin, run.runId());
+        assertTrue(adminRows.stream().allMatch(row -> "E1".equals(
+                JsonUtils.readMap(row.explanationJson()).get("recommendationPolicy"))));
+        assertTrue(service.listRuns(admin, id).stream().anyMatch(r -> r.id() == run.runId() && "3.0".equals(r.algorithmVersion())));
+        int scored = 0;
+        for (var row : run.results()) {
+            assertEquals(row, service.getMatchDetail(me, run.runId(), row.jobId()));
+            assertNull(row.insights().effectiveVersion());
+            assertNull(row.insights().requestedVersion());
+            assertNull(row.insights().fallbackReason());
+            for (var key : List.of("effectiveVersion", "requestedVersion", "fallbackReason", "revision", "recommendationPolicy", "E1")) {
+                assertFalse(row.explanationJson().contains(key));
+            }
+            var actual = SkillEvidence.read(row).orElseThrow();
+            var reference = expected.get(row.jobId());
+            assertEquals(reference.required(), actual.required());
+            assertEquals(reference.unknown(), actual.unknown());
+            if (reference.range().isPresent()) {
+                scored++;
+                assertEquals(reference.range().get().lower(), actual.lower());
+                assertEquals(reference.range().get().upper(), actual.upper());
+            } else {
+                assertNull(actual.lower());
+                assertNull(actual.upper());
+            }
+        }
+        assertTrue(scored > 0 && scored < run.results().size(), "同时覆盖可评分、拒绝评分两种情况");
+        System.out.println("E1 direct comparison: scored=" + scored + ", withheld=" + (run.results().size() - scored));
+        int before = DbFixture.count("audit_logs", "WHERE action='RECOMMENDATION_POLICY_SET'");
+        try {
+            assertThrows(IllegalArgumentException.class, () -> service.savePolicy(admin, "E2"));
+            service.savePolicy(admin, "3.0");
+            assertEquals(RecommendationPolicy.GRAPH, service().policyForAdmin(admin));
+            assertFalse(service.canReviewSkills(me));
+            assertThrows(com.dgut.skillmatch.exception.ValidationException.class, () -> service.previewEvidence(me));
+            var switched = service.generate(me, id);
+            assertTrue(switched.results().stream().noneMatch(r -> SkillEvidence.read(r).isPresent()));
+            assertEquals(run.results().stream().map(MatchDetail::jobId).toList(),
+                    switched.results().stream().map(MatchDetail::jobId).toList());
+            assertEquals(run.results().stream().map(MatchDetail::totalScore).toList(),
+                    switched.results().stream().map(MatchDetail::totalScore).toList());
+            assertEquals(run.results(), service.getRunResults(me, run.runId()), "已保存的技能依据不能随策略改变");
+            service.savePolicy(admin, "2.1");
+            var next = service().generate(me, id);
+            assertNull(next.algorithmVersion());
+            assertEquals("2.1", service.latestRun(admin, id).algorithmVersion());
+            assertEquals(before + 2, DbFixture.count("audit_logs", "WHERE action='RECOMMENDATION_POLICY_SET'"));
+        } finally {
+            service.savePolicy(admin, "E1");
+        }
+        assertTrue(service.canReviewSkills(me));
     }
 
     // ------------------------------------------------------------ 断言与装配

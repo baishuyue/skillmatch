@@ -241,7 +241,7 @@ class Ev02EvaluationTest {
         for (DemoStudent demo : loadDemoStudents()) {
             // 金标固定 v2.0 口径,显式指定版本,不随配置默认值漂移
             GenerationResult generation = service.generate(
-                    new Session(demo.userId(), demo.username(), Role.STUDENT, demo.realName()),
+                    DbFixture.algorithmAdmin(),
                     demo.studentId(), "2.0");
             runIdByUsername.put(demo.username(), generation.runId());
             MatchDetail top = generation.results().get(0);

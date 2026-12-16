@@ -1,5 +1,8 @@
 package com.dgut.skillmatch.model;
 
+import com.dgut.skillmatch.recommendation.IntentShortlist;
+import com.dgut.skillmatch.recommendation.RequirementAudit;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.math.BigDecimal;
 
 /**
@@ -11,7 +14,18 @@ import java.math.BigDecimal;
 public record MatchDetail(long jobId, String jobTitle, String companyName, String city,
                           JobSummary job, BigDecimal totalScore, BigDecimal confidence,
                           MatchLevel matchLevel, String strengthsJson, String gapsJson,
-                          String explanationJson, MatchInsights insights) {
+                          String explanationJson, MatchInsights insights,
+                          @JsonIgnore RequirementAudit verifiedRequirements,
+                          @JsonIgnore IntentShortlist.Snapshot verifiedIntent) {
+
+    /** 原始库行：由读取器核验版本及岗位归属；非管理员投影只带已核验的条件与意向。 */
+    public MatchDetail(long jobId, String jobTitle, String companyName, String city,
+                       JobSummary job, BigDecimal totalScore, BigDecimal confidence,
+                       MatchLevel matchLevel, String strengthsJson, String gapsJson,
+                       String explanationJson, MatchInsights insights) {
+        this(jobId, jobTitle, companyName, city, job, totalScore, confidence, matchLevel,
+                strengthsJson, gapsJson, explanationJson, insights, null, null);
+    }
 
     /** 旧 11 参签名(P8 及之前):既有调用点不改一行仍可编译,洞察为空对象。 */
     public MatchDetail(long jobId, String jobTitle, String companyName, String city,

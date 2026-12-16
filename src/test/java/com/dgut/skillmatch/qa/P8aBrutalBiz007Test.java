@@ -142,7 +142,7 @@ class P8aBrutalBiz007Test {
     void preferenceOnlyProfileGeneratesWithVersion2() {
         RecommendationService.GenerationResult result = assertDoesNotThrow(
                 () -> recommendationService().generate(
-                        session(userPreferenceOnly, "t-p8apref"), studentPreferenceOnly, "2.0"),
+                        DbFixture.algorithmAdmin(), studentPreferenceOnly, "2.0"),
                 "仅偏好的画像应放行生成(四无才拦)");
         assertTrue(result.runId() > 0, "run 行已落库");
         assertEquals("2.0", result.algorithmVersion(), "返回值携带 2.0");
@@ -157,7 +157,7 @@ class P8aBrutalBiz007Test {
     void experiencesOnlyProfileGenerates() {
         RecommendationService.GenerationResult result = assertDoesNotThrow(
                 () -> recommendationService().generate(
-                        session(userExperiencesOnly, "t-p8aexp"), studentExperiencesOnly, "2.0"),
+                        DbFixture.algorithmAdmin(), studentExperiencesOnly, "2.0"),
                 "仅实习的画像应放行生成");
         assertTrue(result.runId() > 0, "run 行已落库");
         assertEquals("2.0", DbFixture.queryString("SELECT algorithm_version"

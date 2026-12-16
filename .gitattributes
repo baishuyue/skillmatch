@@ -9,6 +9,7 @@
 *.cmd text eol=crlf
 *.sh text eol=lf
 *.sql text eol=lf
+src/main/resources/intake/jiachen-references.json text eol=lf
 mvnw text eol=lf
 *.png binary
 *.jpg binary

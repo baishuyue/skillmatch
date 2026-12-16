@@ -149,8 +149,7 @@ class V4GateEvaluationTest {
         List<String> v3Top1 = new ArrayList<>();
         boolean v3NoFallback = true;
         for (Demo demo : demos()) {
-            Session session = new Session(demo.userId(), demo.username(), Role.STUDENT,
-                    demo.realName());
+            Session session = DbFixture.algorithmAdmin();
             var v4Run = service.generate(session, demo.studentId(), "4.0");
             var v2Run = service.generate(session, demo.studentId(), "2.0");
             var v3Run = service.generate(session, demo.studentId(), "3.0");
@@ -175,8 +174,7 @@ class V4GateEvaluationTest {
         System.setProperty(LtrModel.Repository.MODEL_PROPERTY,
                 "target/no-such-ltr-model.json");
         try {
-            var fallback = service.generate(new Session(first.userId(), first.username(),
-                    Role.STUDENT, first.realName()), first.studentId(), "4.0");
+            var fallback = service.generate(DbFixture.algorithmAdmin(), first.studentId(), "4.0");
             fallbackVersion = fallback.algorithmVersion();
             fallbackReason = fallback.results().get(0).insights().fallbackReason();
         } finally {

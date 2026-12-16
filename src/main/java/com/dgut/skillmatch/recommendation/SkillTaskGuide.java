@@ -24,7 +24,7 @@ public final class SkillTaskGuide {
         Task example = example(name);
         return switch (level) {
             case 1 -> new Task("说说为什么要" + example.work() + "。", "举一个适用的场景，说清输入和预期结果。");
-            case 2 -> new Task("参考示例，" + example.work() + "。", "记录关键步骤并对照样例检查结果，标出需要帮助的地方。");
+            case 2 -> new Task("参照教程，" + example.work() + "。", "记录关键步骤并核对预期结果，标出需要帮助的地方。");
             case 3 -> new Task("独立" + example.work() + "。", example.proof() + "。");
             case 4 -> new Task("独立" + example.work() + "，再排查一次异常。", example.proof() + "，说明异常原因并复验。");
             case 5 -> new Task("用两种方法" + example.work() + "，比较各自的代价。", example.proof() + "，解释限制、取舍和适用场景。");
@@ -57,7 +57,7 @@ public final class SkillTaskGuide {
             case "Spring Cloud" -> new Task("让岗位页调用一个独立的目录服务", "展示正常响应和服务不可用时的提示");
             case "Kafka", "RabbitMQ" -> new Task("用消息同步岗位下架状态", "演示重复消息不会重复处理，并保存状态变化记录");
             case "SQL", "MySQL", "PostgreSQL", "Hive" -> new Task("关联岗位与技能表，统计每个岗位的技能数", "用手算结果核对查询，覆盖重复行和零技能岗位");
-            case "数据库设计", "MongoDB" -> new Task("为岗位与技能设计存储结构", "展示样例数据、关联查询和重复记录的处理");
+            case "数据库设计", "MongoDB" -> new Task("为岗位与技能设计存储结构", "展示测试数据、关联查询和重复记录的处理");
             case "SQL优化" -> new Task("缩短一条岗位筛选查询的耗时", "记录同一数据集上改动前后的执行计划、耗时与结果核对");
             case "JavaScript", "TypeScript", "React", "Vue", "小程序开发" ->
                     new Task("做一个输入即刷新的岗位搜索框", "演示连续输入时只显示最后一次查询的结果");
@@ -68,7 +68,7 @@ public final class SkillTaskGuide {
             case "数据可视化" -> new Task("绘制近一周岗位数量变化图", "附上数据来源、日期范围和可复算的原始计数");
             case "深度学习", "机器学习", "PyTorch", "TensorFlow", "scikit-learn", "NLP" ->
                     new Task("在公开样本上训练一个分类模型", "固定验证集，与简单基线比较并解释一条错判");
-            case "计算机视觉" -> new Task("用公开图片做分类实验", "保存验证集结果和一组容易混淆的图片示例");
+            case "计算机视觉" -> new Task("用公开图片做分类实验", "保存验证集结果和一组容易混淆的图片");
             case "C", "C++", "数据结构" -> new Task("实现固定容量的循环队列", "记录空队列、满队列和循环读写的测试结果");
             case "算法" -> new Task("从一组岗位中筛出得分最高的几项", "用手算结果验证排序，说明同分和空列表的处理");
             case "JUnit", "Postman", "自动化测试", "Selenium" ->
@@ -85,7 +85,7 @@ public final class SkillTaskGuide {
             case "PLC" -> new Task("在离线仿真器中按模拟传感器信号统计工件数量", "对照输入时序和计数表，确认持续为高的信号只计一次");
             case "CAD", "AutoCAD", "机械制图" -> new Task("绘制带孔支架的三视图并标注尺寸", "保存图纸，对照基准尺寸检查孔位和三视图是否一致");
             case "机械设计", "SolidWorks" -> new Task("为一个桌面收纳盒设计盒盖和配合结构", "保留装配图，记录开合过程中的干涉检查结果");
-            case "质量管理", "质量控制" -> new Task("按给定公差复核一批模拟尺寸记录", "保留逐件判定表，用上下限及越界样例核对判定结果");
+            case "质量管理", "质量控制" -> new Task("按给定公差复核一批模拟尺寸记录", "保留逐件判定表，用上下限及越界数据核对判定结果");
             case "嵌入式开发" -> new Task("在模拟器中实现按键切换指示灯", "展示连续按键的预期与实际状态记录");
             case "英语" -> new Task("用英文介绍一项自己做过的项目", "保留讲稿，讲清个人贡献与结果");
             case "沟通表达", "团队协作", "项目管理" -> new Task("把一个含糊的功能需求拆成可交付的小任务", "展示责任分工、验收条件与反馈记录");

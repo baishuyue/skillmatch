@@ -58,7 +58,6 @@ public class JobDetailPage extends Page {
     private final Button trackButton = new Button("记录求职进度");
 
     // ------------------------------------------------------------ 岗位信息页签
-    private final Button backButton = new Button("← 返回岗位库");
     private final Label titleLabel = new Label();
     private final Label companyLine = new Label();
     private final FlowPane tagLine = new FlowPane(7, 5);
@@ -104,14 +103,8 @@ public class JobDetailPage extends Page {
     @Override
     protected void build() {
         getStylesheets().add(JobDetailPage.class.getResource("/css/rail-record.css").toExternalForm());
-        // ---- 返回按钮(页级,两页签共用) ----
-        backButton.getStyleClass().add("link-button");
-        backButton.setOnAction(event -> nav.jobs());
-
         // ---- 页签条:两 Button,互斥切换信息 / 竞争分析 ----
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox tabBar = new HBox(0, infoTabButton, competitionTabButton, spacer, backButton);
+        HBox tabBar = new HBox(0, infoTabButton, competitionTabButton);
         tabBar.getStyleClass().add("tab-bar");
         infoTabButton.getStyleClass().addAll("tab-toggle", "active");
         competitionTabButton.getStyleClass().add("tab-toggle");
@@ -264,6 +257,17 @@ public class JobDetailPage extends Page {
         getChildren().addAll(tabBar, infoPane, competitionPane);
     }
 
+    @Override
+    java.util.function.Consumer<Page> bookmark() {
+        boolean competition = competitionPane.isVisible();
+        boolean details = skillTable.isVisible();
+        return page -> {
+            JobDetailPage detail = (JobDetailPage) page;
+            detail.selectTab(competition);
+            if (details) detail.skillDetails.fire();
+        };
+    }
+
     /** 切换页签:未选中侧 visible/managed 关闭,不参与布局与场景查找。 */
     private void selectTab(boolean competition) {
         infoTabButton.getStyleClass().remove("active");
@@ -288,7 +292,11 @@ public class JobDetailPage extends Page {
             CompetitionResult competition =
                     ctx.jobCompetitionService().analyze(session, id);
             return new Loaded(detail, state, competition);
-        }, this::fill, e -> UI.error("加载失败", e));
+        }, loaded -> {
+            if (nav.isCurrent(this)) fill(loaded);
+        }, e -> {
+            if (nav.isCurrent(this)) UI.error("加载失败", e);
+        });
     }
 
     private void fill(Loaded loaded) {
@@ -301,7 +309,7 @@ public class JobDetailPage extends Page {
                 tag(detail.categoryName()),
                 tag(job.employmentType().label()),
                 tag(job.workMode().label()), tag(job.status().label()),
-                tag(Job.isSeeded(job.source()) ? "演示样例 · 非真实招聘" : "来源未核验"),
+                tag(Job.isSeeded(job.source()) ? "演示岗位" : "来源未核验"),
                 eduLine, yearLine);
         salaryLine.setText(salary(job.salaryMin(), job.salaryMax()));
         eduLine.setText("学历要求:" + job.educationRequirement().label());

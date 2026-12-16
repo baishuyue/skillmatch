@@ -55,6 +55,7 @@ public class JobListPage extends Page {
     private final Label status = new Label();
     private final AlertConditions initialFilter;
     private JobSearch applied;
+    private SessionManager.JobBookmark restored;
     private int pages;
     private long request;
     private long rowRequest;
@@ -114,7 +115,26 @@ public class JobListPage extends Page {
         });
         Card card = new Card(filters, status);
         if (student != null) {
-            card.getChildren().add(new JobComparisonTray(ctx, sessions, table, JobSummary::id));
+            Button publicSources = button("official-sources", "官方招聘线索", "btn-ghost");
+            publicSources.setOnAction(e -> {
+                if (!active()) return;
+                publicSources.setDisable(true);
+                UI.db(() -> ctx.jobService().studentPublicReferences(owner), refs -> {
+                    publicSources.setDisable(false);
+                    if (active() && getScene() != null && getScene().getWindow() != null) {
+                        JobSourceDialog.showPublic(getScene().getWindow(), refs);
+                    }
+                }, error -> {
+                    publicSources.setDisable(false);
+                    if (active()) UI.error("无法读取官方招聘线索", error);
+                });
+            });
+            var sourceHint = new Label("独立查阅 · 不计入匹配结果");
+            sourceHint.getStyleClass().add("muted");
+            var publicBar = new javafx.scene.layout.FlowPane(10, 6, publicSources, sourceHint);
+            publicBar.setAlignment(Pos.CENTER_LEFT);
+            publicBar.setMinWidth(0);
+            card.getChildren().addAll(publicBar, new JobComparisonTray(ctx, sessions, table, JobSummary::id));
         }
         card.getChildren().addAll(info, board);
         getChildren().add(card);
@@ -131,10 +151,17 @@ public class JobListPage extends Page {
     }
 
     @Override
+    java.util.function.Consumer<Page> bookmark() {
+        var row = table.getSelectionModel().getSelectedItem();
+        var saved = applied == null ? null : new SessionManager.JobBookmark(applied, row == null ? null : row.id());
+        return page -> ((JobListPage) page).restored = saved;
+    }
+
+    @Override
     public void refresh() {
-        var bookmark = initialFilter == null ? sessions.jobBookmark() : null;
-        JobSearch saved = initialFilter != null ? JobFilters.fromAlert(initialFilter)
-                : bookmark == null ? null : bookmark.search();
+        var bookmark = restored != null ? restored : initialFilter == null ? sessions.jobBookmark() : null;
+        JobSearch saved = bookmark != null ? bookmark.search()
+                : initialFilter == null ? null : JobFilters.fromAlert(initialFilter);
         UI.db(() -> ctx.dictionaryService().listJobCategories(), categories -> {
             if (!active()) return;
             filters.populate(categories, saved);

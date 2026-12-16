@@ -53,7 +53,7 @@ import java.util.concurrent.TimeUnit;
  * 同步到 JavaFX 线程执行并等待完成;PNG 转写不引入新依赖 —— javafx.swing 不在
  * classpath,用 PixelReader 读进 int[] 再 BufferedImage 落盘。
  * 截图连开发库(127.0.0.1:3307/skillmatch);LLM 默认关闭,AI 助手页展示的正是
- * 本地降级建议口径(「本地建议」徽标 + LLM-001)。窗口 1280x780(交付要求
+ * 本地建议的来源标识。窗口 1280x780(交付要求
  * ≥1280x720;场景原本 1200x780,show 后按窗口装饰宽度补偿到 1280,高 780 不动)。
  */
 class ScreenshotHarness {
@@ -245,7 +245,7 @@ class ScreenshotHarness {
         settle(600);
         snap("08-learning-path");
 
-        // ---- 09 AI 助手(带上下文进入,fire「生成建议」出本地降级建议) ----
+        // ---- 09 AI 助手(带上下文进入,点击「本地建议」，不发出外部请求) ----
         fx(() -> {
             nav.aiAssistant(runId, JOB_J01, AiTask.MATCH_EXPLAIN);
             return null;
@@ -253,7 +253,7 @@ class ScreenshotHarness {
         waitLabel("解释你与目标岗位", 10000);
         settle(400);
         fx(() -> {
-            fireButton("生成建议");
+            fireButton("本地建议");
             return null;
         });
         // LLM 默认关闭 → 本地降级「本地建议」徽标(fallback=true 时才可见)。

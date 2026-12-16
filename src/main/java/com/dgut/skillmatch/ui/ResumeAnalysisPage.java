@@ -185,7 +185,7 @@ public class ResumeAnalysisPage extends Page {
             adviceBox.getChildren().add(new Label((i + 1) + ". " + outcome.suggestions().get(i)));
         }
 
-        Label rewriteTitle = new Label("改写示例(本地模板)");
+        Label rewriteTitle = new Label("改写建议");
         rewriteTitle.getStyleClass().add("card-title");
         Label originalLabel = new Label("原句:" + outcome.rewriteOriginal());
         originalLabel.getStyleClass().add("muted");

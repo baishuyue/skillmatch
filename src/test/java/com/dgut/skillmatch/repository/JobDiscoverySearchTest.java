@@ -72,7 +72,7 @@ class JobDiscoverySearchTest {
     void summaryMarksSeededButNeverPromotesUnverifiedRecords() {
         var admin = jobs.listAllForAdmin();
         assertTrue(admin.stream().anyMatch(JobSummary::seeded));
-        assertTrue(admin.stream().filter(JobSummary::seeded).allMatch(s -> "演示样例".equals(s.sourceLabel())));
+        assertTrue(admin.stream().filter(JobSummary::seeded).allMatch(s -> "演示岗位".equals(s.sourceLabel())));
         var published = jobs.searchPublished(new JobSearch(null, null, null, null, null,
                 "published_at", "DESC", 1, 500));
         assertTrue(published.stream().anyMatch(JobSummary::seeded));

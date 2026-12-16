@@ -149,7 +149,7 @@ public final class ShortlistNext {
                     + "按事实自评后重新生成，不确定可留空。";
             case PRACTICE -> {
                 var example = SkillTaskGuide.of(skill.name(), skill.level() + 1);
-                yield "的必需技能「" + skill.name() + "」自评低于目标。下一步练习示例：" + example.work()
+                yield "的必需技能「" + skill.name() + "」自评低于目标。下一步练习建议：" + example.work()
                         + "自查：" + example.proof();
             }
         };

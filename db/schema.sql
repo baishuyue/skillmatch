@@ -24,6 +24,7 @@ DROP TABLE IF EXISTS learning_resources;
 DROP TABLE IF EXISTS job_interests;
 DROP TABLE IF EXISTS action_journal;
 DROP TABLE IF EXISTS match_results;
+DROP TABLE IF EXISTS recommendation_policy;
 DROP TABLE IF EXISTS recommendation_runs;
 DROP TABLE IF EXISTS job_majors;
 DROP TABLE IF EXISTS job_skills;
@@ -338,6 +339,12 @@ CREATE TABLE career_preferences (
 -- ------------------------------------------------------------
 -- 推荐
 -- ------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS recommendation_policy (
+  id TINYINT NOT NULL PRIMARY KEY CHECK (id = 1),
+  policy_code VARCHAR(16) NOT NULL CHECK (policy_code IN ('E1','2.0','2.1','3.0','4.0')),
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE recommendation_runs (
   id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

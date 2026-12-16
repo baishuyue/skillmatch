@@ -80,6 +80,23 @@ public final class ApplicationTrackerPage extends Page {
     }
 
     @Override
+    java.util.function.Consumer<Page> bookmark() {
+        int stageIndex = stages.getToggles().indexOf(stages.getSelectedToggle());
+        int selection = filter.getSelectionModel().getSelectedIndex();
+        String query = search.getText();
+        int position = page;
+        return target -> {
+            ApplicationTrackerPage tracker = (ApplicationTrackerPage) target;
+            // 返回手账只恢复列表状态，不重放从岗位详情触发的“新增记录”操作。
+            tracker.initialJob = null;
+            tracker.search.setText(query);
+            tracker.filter.getSelectionModel().select(selection);
+            if (stageIndex >= 0) tracker.stages.selectToggle(tracker.stages.getToggles().get(stageIndex));
+            tracker.page = position;
+        };
+    }
+
+    @Override
     public void refresh() {
         // 外层 ScrollPane 在下一次布局时才可能挂载内容；快速返回的查询不要丢在挂载前。
         if (getScene() == null) {

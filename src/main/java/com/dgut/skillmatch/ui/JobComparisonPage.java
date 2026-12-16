@@ -44,13 +44,11 @@ final class JobComparisonPage extends Page {
     @Override
     protected void build() {
         getStylesheets().add(getClass().getResource("/css/comparison.css").toExternalForm());
-        Button back = action("return", "返回岗位库", "btn-ghost");
-        back.setOnAction(e -> nav.jobs());
         Button skills = action("skills", "查看技能画像", "btn-ghost");
         skills.setOnAction(e -> nav.skills());
         Label note = text("仅本次登录保留选择，不会自动投递或修改档案。", "compare-note");
         HBox.setHgrow(note, Priority.ALWAYS);
-        HBox toolbar = new HBox(10, back, note, skills);
+        HBox toolbar = new HBox(10, note, skills);
         toolbar.setAlignment(Pos.CENTER_LEFT);
         getChildren().addAll(toolbar, result);
     }
@@ -123,7 +121,7 @@ final class JobComparisonPage extends Page {
             card.getChildren().addAll(more, others);
         }
         card.getChildren().add(text("优先选择每提升一档能补上更多岗位必需项的练习。不计未评和优先项。"
-                + "这是站内示例，不是企业原题；按自评试算，不代表已达标或符合全部条件。", "compare-note"));
+                + "练习建议根据自评推算，不代表已达标或符合全部条件。", "compare-note"));
         return card;
     }
 
@@ -138,7 +136,7 @@ final class JobComparisonPage extends Page {
                         + " 个已选岗位的这一项要求", "compare-goal-note"));
         summary.getStyleClass().add("compare-goal");
         block.getChildren().addAll(summary,
-                text("练习示例  " + exercise.task().work(), "compare-heading"),
+                text("练习建议  " + exercise.task().work(), "compare-heading"),
                 text("如何验收  " + exercise.task().proof(), "compare-goal-note"));
         for (var impact : exercise.impacts()) {
             block.getChildren().add(text(jobName(comparison, impact.jobId()) + "  ·  其余必需技能："

@@ -160,8 +160,7 @@ public class HomePage extends Page {
             latestRunId = latest.runId();
             runBanner.setVisible(true);
             runBanner.setManaged(true);
-            runBanner.setText("算法版本 v" + latest.algorithmVersion()
-                    + " · 候选 " + latest.candidateCount() + " 个岗位"
+            runBanner.setText("候选 " + latest.candidateCount() + " 个岗位"
                     + " · 入榜 Top " + latest.topN());
             latestTable.setVisible(true);
             latestTable.setManaged(true);

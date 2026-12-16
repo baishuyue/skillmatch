@@ -21,6 +21,30 @@ class SchemaBootstrapIntegrationTest {
     private static final String OPTIONS = "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai";
 
     @Test
+    void existingDatabaseRequiresExplicitManagedMigrationAndPreservesPolicyOnDemoRestart() throws Exception {
+        inNewTestDatabase(m -> {
+            m.withConn(conn -> {
+                for (String sql : SqlScriptRunner.readStatements("/sql/schema.sql")) {
+                    if (sql.startsWith("CREATE TABLE ") && !sql.contains("recommendation_policy")) {
+                        SqlScriptRunner.run(conn, sql);
+                    }
+                }
+            });
+            assertThrows(DataAccessException.class, () -> new SchemaInitializer(m, "managed").initialize());
+            assertEquals(0, scalar(m, "SELECT COUNT(*) FROM information_schema.tables "
+                    + "WHERE table_schema=DATABASE() AND table_name='recommendation_policy'"));
+            new SchemaInitializer(m, "demo").initialize();
+            assertEquals(0, scalar(m, "SELECT COUNT(*) FROM recommendation_policy"));
+            m.withConn(conn -> {
+                SqlScriptRunner.run(conn, "INSERT INTO recommendation_policy (id, policy_code) VALUES (1,'2.1')");
+                SqlScriptRunner.runResource(conn, "/sql/recommendation-policy.sql");
+            });
+            new SchemaInitializer(m, "demo").initialize();
+            assertEquals(1, scalar(m, "SELECT COUNT(*) FROM recommendation_policy WHERE id=1 AND policy_code='2.1'"));
+        });
+    }
+
+    @Test
     void managedAndIncompleteDatabasesNeverTriggerReset() throws Exception {
         inNewTestDatabase(m -> {
             assertThrows(DataAccessException.class, () -> new SchemaInitializer(m, "managed").initialize());

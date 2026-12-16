@@ -478,7 +478,8 @@ class P8dQaAdversarialServiceTest {
     // ------------------------------------------------------------ 夹具助手
 
     private static Session sessionOf(long userId, Role role, String realName) {
-        return new Session(userId, "t-p8dqa", role, realName);
+        String username = DbFixture.queryString("SELECT username FROM users WHERE id = " + userId);
+        return new Session(userId, username, role, realName);
     }
 
     private static ResumeAnalysisService resumeAnalysisService() {

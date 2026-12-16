@@ -4,6 +4,7 @@ import com.dgut.skillmatch.database.TransactionManager;
 import com.dgut.skillmatch.exception.BusinessException;
 import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.model.Job;
+import com.dgut.skillmatch.intake.SourceIndexMain;
 import com.dgut.skillmatch.model.JobMajor;
 import com.dgut.skillmatch.model.JobSkill;
 import com.dgut.skillmatch.model.JobStatus;
@@ -93,6 +94,18 @@ public class JobService {
     public List<JobSummary> listAllForAdmin(Session session) {
         access.requireRole(session, Role.ADMIN);
         return jobDao.listAllForAdmin();
+    }
+
+    /** Public-source cross-checks only; these references are not jobs and have no publish action. */
+    public List<SourceIndexMain.Link> sourceReferences(Session session) throws java.io.IOException {
+        access.requireRole(session, Role.ADMIN);
+        return SourceIndexMain.archivedReferences();
+    }
+
+    /** Student references use only the public archive, never private index rows or admin metrics. */
+    public List<SourceIndexMain.Link> studentPublicReferences(Session session) throws java.io.IOException {
+        access.requireRole(session, Role.STUDENT);
+        return SourceIndexMain.archivedReferences();
     }
 
     // ------------------------------------------------------------ 管理员维护

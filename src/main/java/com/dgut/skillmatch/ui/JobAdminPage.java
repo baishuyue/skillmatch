@@ -61,6 +61,7 @@ public class JobAdminPage extends Page {
     private Button archiveButton;
     private Button deleteButton;
     private TableView<JobSummary> table;
+    private Label inventory;
 
     /** 已加载的全量岗位与字典选项(build() 不读取,refresh 后才用)。 */
     private List<JobSummary> all = List.of();
@@ -129,6 +130,28 @@ public class JobAdminPage extends Page {
         actionsBar.getChildren().addAll(addButton, editButton, publishButton,
                 archiveButton, deleteButton);
 
+        Button sources = new Button("来源核对");
+        sources.getStyleClass().add("btn-ghost");
+        sources.setOnAction(event -> {
+            Session actor = sessions.session();
+            if (sessions.targetStudentId() != null) return;
+            sources.setDisable(true);
+            UI.db(() -> ctx.jobService().sourceReferences(actor), refs -> {
+                sources.setDisable(false);
+                if (sessions.session() == actor && sessions.targetStudentId() == null
+                        && getScene() != null && getScene().getWindow() != null) {
+                    JobSourceDialog.show(getScene().getWindow(), refs);
+                }
+            }, e -> {
+                sources.setDisable(false);
+                if (sessions.session() == actor) UI.error("无法读取来源清单", e);
+            });
+        });
+        filterBar.getChildren().add(sources);
+        inventory = new Label();
+        inventory.getStyleClass().add("muted");
+        inventory.setWrapText(true);
+
         table = new TableView<>();
         TableColumn<JobSummary, String> titleCol =
                 Tables.column("岗位名称", 180, s -> s.sourceLabel() + " · " + s.title());
@@ -169,12 +192,11 @@ public class JobAdminPage extends Page {
             }
         });
 
-        Label hint = new Label("发布需至少 1 个必需技能(BIZ-002);发布/下架/删除"
-                + "均写入审计日志;下架后历史推荐快照仍可查看(AC-20)。");
+        Label hint = new Label("发布前至少填写一项必需技能。发布、下架和删除均有操作记录。");
         hint.getStyleClass().add("muted");
         hint.setWrapText(true);
 
-        Card card = new Card("岗位列表", filterBar, actionsBar, table);
+        Card card = new Card("岗位列表", filterBar, inventory, actionsBar, table);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().addAll(card, hint);
     }
@@ -214,6 +236,12 @@ public class JobAdminPage extends Page {
             }
             filtered.add(job);
         }
+        long published = all.stream().filter(j -> j.status() == JobStatus.PUBLISHED).count();
+        long draft = all.stream().filter(j -> j.status() == JobStatus.DRAFT).count();
+        long archived = all.stream().filter(j -> j.status() == JobStatus.ARCHIVED).count();
+        long demo = all.stream().filter(JobSummary::seeded).count();
+        inventory.setText("库内 %d 条（含演示 %d 条）  ·  已发布 %d  ·  草稿 %d  ·  已归档 %d  ·  当前显示 %d"
+                .formatted(all.size(), demo, published, draft, archived, filtered.size()));
         table.setItems(FXCollections.observableArrayList(filtered));
         updateActions(table.getSelectionModel().getSelectedItem());
     }

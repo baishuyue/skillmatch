@@ -2,21 +2,25 @@ package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.llm.AiTask;
 import com.dgut.skillmatch.llm.LlmAdvice;
+import com.dgut.skillmatch.llm.LlmService;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.service.RecommendationService.GenerationResult;
 import com.dgut.skillmatch.service.Session;
 import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * AI 求职助手页(E.15):四类场景(匹配解释/简历建议/模拟面试/求职问答)
@@ -40,8 +44,11 @@ public class AiAssistantPage extends Page {
     private final Label runSourceLabel = new Label();
     private final TextArea questionArea = new TextArea();
     private final Label privacyHint = new Label(
-            "不要在问题里填写姓名、学号、手机号、邮箱等个人信息;问题 500 字以内。");
-    private final Button generateButton = new Button("生成建议");
+            "问题限 500 字。请不要输入姓名、学号、联系方式或其他隐私。");
+    private final Button generateButton = new Button("本地建议");
+    private final Button askButton = new Button();
+    private final Label status = new Label();
+    private static final String PROVIDER = "DeepSeek";
 
     private final Label fallbackBadge = new Label("本地建议");
     private final Label fallbackHint = new Label();
@@ -58,10 +65,10 @@ public class AiAssistantPage extends Page {
     private final VBox resumeList = new VBox(4);
     private final Label adviceDisclaimer = new Label();
     private final Label fixedDisclaimer = new Label(
-            "AI 建议由模型生成,仅供参考,不构成录用承诺。");
+            "建议仅供参考，不代表录用结果。");
     private final VBox adviceBox = new VBox(10);
     private final Label emptyAdviceLabel = new Label(
-            "选择 AI 场景与目标岗位后,点击「生成建议」。");
+            "选择场景后，可以先看本地建议，或预览这次要发送的内容。");
 
     public AiAssistantPage(AppContext ctx, SessionManager sessions,
                            Long runId, Long jobId, AiTask task) {
@@ -117,14 +124,17 @@ public class AiAssistantPage extends Page {
         privacyHint.getStyleClass().add("muted");
         privacyHint.setWrapText(true);
 
-        generateButton.getStyleClass().add("btn-primary");
-        generateButton.setOnAction(event -> generate());
-
-        HBox taskRow = new HBox(10, taskBox, generateButton);
-        taskRow.getStyleClass().add("toolbar");
-        VBox formBox = new VBox(10, taskRow, taskHint, caption("目标岗位"), jobBox,
+        askButton.setText("请 " + PROVIDER + " 分析");
+        askButton.getStyleClass().add("btn-primary");
+        askButton.setOnAction(event -> generate(true));
+        generateButton.setOnAction(event -> generate(false));
+        status.setWrapText(true);
+        status.getStyleClass().add("muted");
+        ready();
+        FlowPane actions = new FlowPane(10, 8, askButton, generateButton);
+        VBox formBox = new VBox(10, taskBox, taskHint, caption("目标岗位"), jobBox,
                 jobHint, runSourceLabel, caption("补充问题"), questionArea,
-                privacyHint);
+                privacyHint, actions, status);
         getChildren().add(new Card("AI 场景", formBox));
 
         fallbackBadge.getStyleClass().add("fallback-badge");
@@ -151,7 +161,7 @@ public class AiAssistantPage extends Page {
         emptyAdviceLabel.getStyleClass().add("muted");
         adviceBox.setVisible(false);
         adviceBox.setManaged(false);
-        getChildren().add(new Card("AI 建议", adviceBox, emptyAdviceLabel));
+        getChildren().add(new Card("求职建议", adviceBox, emptyAdviceLabel));
     }
 
     @Override
@@ -200,19 +210,16 @@ public class AiAssistantPage extends Page {
             jobBox.getSelectionModel().selectFirst();
         }
         taskBox.setItems(FXCollections.observableArrayList(AiTask.values()));
-        if (initialTask != null) {
-            taskBox.getSelectionModel().select(initialTask);
-        }
+        taskBox.getSelectionModel().select(initialTask == null ? AiTask.JOB_QA : initialTask);
         updateTaskHint(taskBox.getValue());
         runSourceLabel.setText(activeRunId != null
-                ? "「匹配解释」将基于运行 #" + activeRunId
-                        + " 落库的匹配快照生成。"
+                ? "匹配解释以本次推荐时保存的结果为准。"
                 : "暂无推荐结果:先在「智能推荐」生成结果,才能使用「匹配解释」。");
     }
 
     // ------------------------------------------------------------ 生成
 
-    private void generate() {
+    private void generate(boolean external) {
         AiTask task = taskBox.getValue();
         if (task == null) {
             UI.warn("请选择 AI 场景", "请先选择一个 AI 场景。");
@@ -240,31 +247,98 @@ public class AiAssistantPage extends Page {
         Long job = option == null ? null : option.jobId();
         Long run = task == AiTask.MATCH_EXPLAIN ? activeRunId : null;
         String trimmed = question.isEmpty() ? null : question;
+        Session owner = sessions.session();
+        Long target = sessions.targetStudentId();
+        busy(external ? "正在整理发送前预览，尚未联网。" : "正在生成本地建议…");
+        if (!external) {
+            UI.db(() -> ctx.llmService().generate(owner, nav.workingStudentId(), task, run, job, trimmed),
+                    advice -> { if (current(owner, target)) fillAdvice(advice); else ready(); },
+                    error -> failed(owner, target, error));
+            return;
+        }
+        UI.db(() -> ctx.llmService().prepare(owner, nav.workingStudentId(), task, run, job, trimmed),
+                preview -> {
+                    if (!current(owner, target)) { ready(); return; }
+                    if (!preview.available()) {
+                        ready();
+                        UI.warn("DeepSeek 未启用", "目前只能使用本地建议。启用外部 AI 请联系管理员。");
+                        return;
+                    }
+                    if (!confirm(preview) || !current(owner, target)) { ready(); return; }
+                    busy("正在等待 " + PROVIDER + " 返回，请勿重复提交。");
+                    UI.db(() -> preview.sendConfirmed(sessions.session()),
+                            advice -> { if (current(owner, target)) fillAdvice(advice); else ready(); },
+                            error -> failed(owner, target, error));
+                }, error -> failed(owner, target, error));
+    }
+
+    private boolean current(Session owner, Long target) {
+        return nav.isCurrent(this) && owner == sessions.session() && Objects.equals(target, sessions.targetStudentId());
+    }
+
+    private void failed(Session owner, Long target, Throwable error) {
+        ready();
+        if (current(owner, target)) UI.error("生成失败", error);
+    }
+
+    private void busy(String text) {
         generateButton.setDisable(true);
-        UI.db(() -> ctx.llmService().generate(sessions.session(),
-                nav.workingStudentId(), task, run, job, trimmed),
-                this::fillAdvice, e -> {
-                    generateButton.setDisable(false);
-                    UI.error("生成失败", e);
-                });
+        askButton.setDisable(true);
+        taskBox.setDisable(true);
+        jobBox.setDisable(true);
+        questionArea.setDisable(true);
+        status.setText(text);
+    }
+
+    private void ready() {
+        generateButton.setDisable(false);
+        askButton.setDisable(false);
+        taskBox.setDisable(false);
+        jobBox.setDisable(false);
+        questionArea.setDisable(false);
+        status.setText("外部 AI 由管理员启用。每次发送前都要确认，本地建议不联网。");
+    }
+
+    private boolean confirm(LlmService.Preview preview) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(getScene().getWindow());
+        dialog.setTitle("确认发送至 " + PROVIDER);
+        dialog.setHeaderText("请检查这次要交给 " + PROVIDER + " 的内容");
+        dialog.setResizable(true);
+        var pane = dialog.getDialogPane();
+        pane.setPrefWidth(520);
+        ButtonType send = new ButtonType("同意并发送一次", ButtonBar.ButtonData.OTHER);
+        ButtonType cancel = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        pane.getButtonTypes().addAll(cancel, send);
+        ((Button) pane.lookupButton(cancel)).setDefaultButton(true);
+        Label endpoint = new Label("接收地址：" + preview.destination());
+        endpoint.setWrapText(true);
+        TextArea previewText = new TextArea(preview.text());
+        previewText.setEditable(false);
+        previewText.setWrapText(true);
+        previewText.setPrefColumnCount(40);
+        previewText.setPrefRowCount(9);
+        Label note = new Label("请勿发送隐私信息。服务商可能按用量收费。取消不会发送，你可以修改问题或选择本地建议。");
+        note.setWrapText(true);
+        pane.setContent(new VBox(10, endpoint, previewText, note));
+        return dialog.showAndWait().orElse(cancel) == send;
     }
 
     private void fillAdvice(LlmAdvice advice) {
-        generateButton.setDisable(false);
+        ready();
         adviceBox.setVisible(true);
         adviceBox.setManaged(true);
         emptyAdviceLabel.setVisible(false);
         emptyAdviceLabel.setManaged(false);
 
         boolean fallback = advice.fallback();
-        fallbackBadge.setVisible(fallback);
-        fallbackBadge.setManaged(fallback);
+        fallbackBadge.setText(fallback ? "本地建议" : PROVIDER + " 生成");
+        fallbackBadge.setVisible(true);
+        fallbackBadge.setManaged(true);
         fallbackHint.setVisible(fallback);
         fallbackHint.setManaged(fallback);
-        if (fallback) {
-            fallbackHint.setText("远端模型未就绪或输出不合法,已切换本地模板建议"
-                    + "(降级原因 " + advice.fallbackCode() + ")。");
-        }
+        fallbackHint.setText(fallback ? sourceHint(advice.fallbackCode()) : "");
+        fixedDisclaimer.setText(fallback ? "本地规则整理，仅供参考。" : "AI 可能出错，请核对岗位要求和个人经历。");
 
         summaryLabel.setText(advice.summary() == null ? "" : advice.summary());
         fillTags(strengthsTags, advice.strengths());
@@ -283,6 +357,24 @@ public class AiAssistantPage extends Page {
 
     // ------------------------------------------------------------ 展示助手
 
+    private String sourceHint(String code) {
+        if ("LLM-001".equals(code)) {
+            return "DeepSeek 已停用或暂不可用。本次没有发送，以下是本地建议。";
+        }
+        if (code == null || code.equals("LOCAL")) {
+            return "本次只使用本地规则，没有调用 AI 接口。";
+        }
+        return PROVIDER + switch (code) {
+            case "LLM-AUTH" -> " 身份验证未通过，请联系管理员。";
+            case "LLM-BALANCE" -> " 可用额度不足。";
+            case "LLM-RATE" -> " 请求过于频繁，请稍后再试。";
+            case "LLM-CONFIG" -> " 未接受请求，请联系管理员。";
+            case "LLM-TIMEOUT" -> " 响应超时，没有自动重试。";
+            case "LLM-003" -> " 返回内容未通过格式或隐私检查。";
+            default -> " 暂时不可用。";
+        } + "下面展示的是本地建议。";
+    }
+
     private void updateTaskHint(AiTask task) {
         if (task == null) {
             taskHint.setText("请选择 AI 场景。");
@@ -290,7 +382,7 @@ public class AiAssistantPage extends Page {
         }
         switch (task) {
             case MATCH_EXPLAIN -> taskHint.setText(
-                    "解释你与目标岗位的匹配结果(总分、五维拆解、优势、缺口),"
+                    "结合匹配分、技能优势和待核对项，解释你与岗位的匹配情况，"
                             + "并给出学习建议。");
             case RESUME_ADVICE -> taskHint.setText(
                     "针对目标岗位给出简历优化建议。");
@@ -308,6 +400,7 @@ public class AiAssistantPage extends Page {
         }
         for (String item : items) {
             Label tag = new Label(item);
+            tag.setWrapText(true);
             tag.getStyleClass().add("tag");
             box.getChildren().add(tag);
         }

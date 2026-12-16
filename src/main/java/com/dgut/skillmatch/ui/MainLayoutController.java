@@ -36,6 +36,9 @@ public class MainLayoutController {
     @FXML
     private Label pageTitle;
     @FXML
+    private Button backButton;
+    private ScrollPane pageScroll;
+    @FXML
     private Label modeBanner;
     @FXML
     private Button exitStudentButton;
@@ -78,7 +81,12 @@ public class MainLayoutController {
     }
 
     /** 标题 + 内容 + 导航高亮(由 Navigator 调用)。 */
-    public void setPage(String title, String route, Page page) {
+    public void setPage(String title, String route, Page page, double scroll) {
+        String target = nav.backTitle();
+        backButton.setDisable(target == null);
+        String hint = target == null ? "已经是起始页" : "返回" + target + "（Alt + ←）";
+        backButton.setTooltip(new Tooltip(hint));
+        backButton.setAccessibleText(hint);
         pageTitle.setText(title);
         pageTitle.setTooltip(new Tooltip(title));
         if (!"home".equals(route)) {
@@ -89,8 +97,19 @@ public class MainLayoutController {
             }
             page.getChildren().add(0, Skyrail.chapter(title, route, station));
         }
-        contentPane.getChildren().setAll(Navigator.scrollable(page));
+        pageScroll = Navigator.scrollable(page);
+        pageScroll.setVvalue(scroll);
+        contentPane.getChildren().setAll(pageScroll);
         highlight(route);
+    }
+
+    double scrollPosition() {
+        return pageScroll == null ? 0 : pageScroll.getVvalue();
+    }
+
+    @FXML
+    private void back() {
+        nav.back();
     }
 
     /** 导航按钮高亮(由 Navigator 调用)。 */
@@ -127,6 +146,7 @@ public class MainLayoutController {
             // F-01:审计与 AI 用量(管理员专用,页面 Tabs:审计日志/AI 用量)。
             addNav("audit-usage", "审计与 AI 用量", nav::auditUsage);
             if (role == Role.ADMIN) {
+                addNav("ai-settings", "AI 服务配置", nav::adminAi);
                 Button monitor = new Button("数据库监控", station("admin-db"));
                 monitor.setId("route-admin-db");
                 monitor.getStyleClass().add("nav-item");

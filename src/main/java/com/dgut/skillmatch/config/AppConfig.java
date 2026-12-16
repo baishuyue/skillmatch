@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /**
  * 应用配置加载器(12.4):读 app.properties,
  * 支持 ${ENV_VAR:defaultValue} 占位符 —— 先取进程环境变量,取不到用默认值。
- * 敏感值(口令、API Key)永远来自 .env → 进程环境变量,不写入配置文件。
+ * 数据库口令来自进程环境变量，不写入配置文件；AI 密钥由系统保管。
  */
 public final class AppConfig {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([A-Za-z0-9_]+):([^}]*)}");
@@ -91,12 +91,6 @@ public final class AppConfig {
     public DbConfig dbConfig() {
         return new DbConfig(get("db.url"), get("db.user"), get("db.password"),
                 getInt("db.pool.max_size", 10));
-    }
-
-    public LlmConfig llmConfig() {
-        return new LlmConfig(getBool("llm.enabled", false),
-                get("llm.base_url", ""), get("llm.api_key", ""), get("llm.model", ""),
-                getInt("llm.timeout_seconds", 8), getInt("llm.daily_limit", 20));
     }
 
     /** 配置默认算法版本(P9 预注册闸门结论:默认 3.0;load 时已验证为可选值之一)。 */

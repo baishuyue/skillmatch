@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -78,16 +79,12 @@ class AppConfigTest {
     }
 
     @Test
-    @DisplayName("llmConfig:组件非 null,超时/限额经 compact 构造修正后恒为正数")
-    void llmConfigNotNullSafe() {
+    @DisplayName("普通应用配置不再包含 AI 密钥或启用开关")
+    void noLegacyAiEnvironmentKeyRoute() {
         AppConfig config = AppConfig.load();
-        LlmConfig llm = config.llmConfig();
-        assertNotNull(llm.baseUrl(), "null 经 compact 构造变为空串");
-        assertNotNull(llm.apiKey());
-        assertNotNull(llm.model());
-        assertTrue(llm.timeoutSeconds() > 0,
-                "占位默认 8 或环境变量覆盖值,经修正恒为正: " + llm.timeoutSeconds());
-        assertTrue(llm.dailyLimit() > 0, "dailyLimit 恒为正: " + llm.dailyLimit());
+        assertNull(config.get("llm.api_key"));
+        assertNull(config.get("llm.enabled"));
+        assertNull(config.get("llm.base_url"));
     }
 
     @Test
