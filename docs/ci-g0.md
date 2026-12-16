@@ -34,7 +34,7 @@ SM_MVN="$PWD/scripts/ci/verify-maven.sh" xvfb-run -a bash scripts/check-release.
 随后原脚本仍须完成 shaded JAR、必需资源、配置排除和评估产物检查。**以最外层命令的退出码为准**，
 不能只看中间的 `reports_verified`，失败后不能分发残留旧制品。
 
-旧夹具中仍有连接指定 `useSSL=false`，个别权限测试依赖本机账号来源；上面的 TLS 导航 URL 不会改写这些夹具。
+数据库测试夹具要求加密连接，共用夹具还校验该会话的 TLS 密码套件；上述本地 URL 的 `sslMode=REQUIRED` 不验证服务器身份。部分权限测试仍依赖本机账号来源，容器 NAT 的客户端地址不一定等同于回环。
 不要关闭服务器安全要求或扩大授权来换绿灯。数据库或 Docker 网络不兼容时保留失败，另案修复。
 `-o` 只约束 Maven 依赖下载，不能替代宿主网络隔离。不要向环境注入业务凭据或外部服务密钥。
 
@@ -57,6 +57,16 @@ try {
   Remove-Item -LiteralPath $marker.FullName
 }
 ```
+
+## 托管 CI 配方（未启用）
+
+[企业分支 CI 示例](ci/enterprise-checks.yml.example) 不在 `.github/workflows/`，不会触发任何任务，也不能作为分支保护的通过证据。本地复现使用上面的命令，不需要启用工作流。
+
+经仓库维护者审核并确认有工作流写入权限后，才在 `feat/enterprise-foundation` 上单独评审启用；不要写入 `main`。配方仅匹配指定公开仓库和分支的 push，使用 GitHub 托管 runner、只读仓库权限，不部署、不上传原始报告、不需要业务密钥，也不使用自托管 runner。
+
+- Ubuntu 检查报告契约、启动器和 SQL 镜像，不启动 MySQL、不运行 JavaFX。Windows 从 Maven Central 下载固定 Maven ZIP，核对 SHA-256 后才解压；用独立缓存预热，再离线执行两个原生 DPAPI 测试。仓库的 Maven Wrapper 不变。
+- 检查 Actions 运行对应的提交是否等于待验收 SHA，以及 **同一运行及重跑序号下两个任务的最终检查步骤均实际执行成功、没有跳过**。Ubuntu 需出现 `report_contract_passed` 不少于 16 项与 `release_gate=partial`，Windows 需有同一提交的 `reports_verified`，两项原生测试通过、零跳过。只看绿色状态不能证明工作跑过；失败请在隔离的本地环境按同一提交排查。
+- 即使这两个托管任务全部成功，也只是部分验收。仍需另跑上面的 Linux 全量发布命令，不能替代完整 G0、回滚演练或生产放行。
 
 ## 复核规则
 

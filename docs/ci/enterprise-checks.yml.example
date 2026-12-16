@@ -1,0 +1,133 @@
+name: Enterprise | CI checks (partial)
+
+'on':
+  push:
+    branches: ['feat/enterprise-foundation']
+
+permissions:
+  contents: read
+concurrency:
+  group: skillmatch-enterprise-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    if: >-
+      github.repository_id == '1490606868' &&
+      github.repository == 'baishuyue/skillmatch' &&
+      github.ref == 'refs/heads/feat/enterprise-foundation' &&
+      github.event.deleted == false && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Report contracts, launchers and SQL copies (not a DB run)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          dirty="$(git status --porcelain)"
+          [[ -z "$dirty" && ! -e .env && ! -L .env && ! -e target && ! -L target ]]
+          test -x scripts/ci/verify-maven.sh
+          [[ ! -L scripts/ci/verify-maven.sh ]]
+          for f in scripts/ci/check_reports.py scripts/ci/test_check_reports.py scripts/sync-sql.sh scripts/test-launchers.sh; do
+            [[ -f "$f" && ! -L "$f" ]]
+          done
+          mirrors=(db/init/{01-schema,02-seed}.sql src/main/resources/sql/{schema,seed}.sql)
+          for f in "${mirrors[@]}"; do [[ -f "$f" && ! -L "$f" ]]; done
+          git ls-files --error-unmatch -- "${mirrors[@]}" >/dev/null
+          bash scripts/sync-sql.sh >/dev/null
+          git diff --exit-code --quiet -- "${mirrors[@]}"
+          bash scripts/test-launchers.sh >/dev/null 2>&1 || { echo LAUNCHERS; exit 1; }
+          python3 -IB - <<'PY'
+          import io, sys, unittest
+          if sys.version_info < (3, 10):
+              raise SystemExit("PYTHON")
+          suite = unittest.defaultTestLoader.discover("scripts/ci", pattern="test_*.py")
+          r = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+          if not r.wasSuccessful() or r.testsRun < 16 or r.skipped or r.expectedFailures:
+              raise SystemExit("REPORT_CONTRACT")
+          print(f"report_contract_passed={r.testsRun} release_gate=partial")
+          PY
+
+  windows-dpapi:
+    if: >-
+      github.repository_id == '1490606868' &&
+      github.repository == 'baishuyue/skillmatch' &&
+      github.ref == 'refs/heads/feat/enterprise-foundation' &&
+      github.event.deleted == false && github.event.repository.private == false
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21.0.13+1.2'
+          architecture: x64
+          force-download: true
+          verify-signature: true
+          cache-jdk: false
+      - name: Bootstrap without secrets; prove two native DPAPI tests offline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$IsWindows) { throw 'PLATFORM' }
+          $sha = git rev-parse --verify HEAD
+          if ($LASTEXITCODE -ne 0 -or $sha -cne $env:GITHUB_SHA) { throw 'REVISION' }
+          $dirty = git status --porcelain
+          if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'DIRTY' }
+          foreach ($p in '.env','target','.mvn/maven.config','.mvn/jvm.config','.mvn/extensions.xml') {
+            if (Test-Path -LiteralPath $p) { throw 'WORKSPACE' }
+          }
+          if (Get-ChildItem Env: | Where-Object { $_.Name -match '^(SKILLMATCH_|MVNW_|MAVEN_ARGS$|MAVEN_OPTS$|MAVEN_PROJECTBASEDIR$|JAVA_TOOL_OPTIONS$|JDK_JAVA_OPTIONS$|_JAVA_OPTIONS$)' -and $_.Value }) {
+            throw 'OVERRIDES'
+          }
+          python -IB -c 'import sys;sys.exit(sys.version_info < (3,10))'
+          if ($LASTEXITCODE -ne 0) { throw 'PYTHON' }
+          if (!(Select-String -Quiet -Path "$env:JAVA_HOME\release" -Pattern '^JAVA_RUNTIME_VERSION="21\.0\.13\.1\+2(-LTS)?"$')) { throw 'JDK' }
+          $f = '.mvn/wrapper/maven-wrapper.properties'
+          foreach ($path in $f,'mvnw.cmd','scripts/ci/check_reports.py') {
+            $item=Get-Item -LiteralPath $path -Force
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'INPUT' }
+          }
+          $props = Get-Content -Raw -LiteralPath $f | ConvertFrom-StringData
+          $url = 'https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.zip'
+          $expected = '4ec3f26fb1a692473aea0235c300bd20f0f9fe741947c82c1234cefd76ac3a3c'
+          if ($props.wrapperVersion -cne '3.3.4' -or $props.distributionType -cne 'only-script' -or
+              $props.distributionUrl -cne $url -or
+              ($props.ContainsKey('distributionSha256Sum') -and $props.distributionSha256Sum -cne $expected)) {
+            throw 'WRAPPER_POLICY'
+          }
+          # Only CI pins the ZIP. Do not change the POSIX wrapper's tar fallback.
+          $ci = Join-Path $env:RUNNER_TEMP "sm-$([guid]::NewGuid().ToString('N'))"
+          $null = New-Item -ItemType Directory -Path $ci
+          $zip = Join-Path $ci 'maven.zip'
+          try {
+            Invoke-WebRequest -Uri $url -OutFile $zip -MaximumRedirection 0 -TimeoutSec 90 -ErrorAction Stop
+          } catch { throw 'MAVEN_DOWNLOAD' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) {
+            throw 'MAVEN_CHECKSUM'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $ci
+          $mvn = Join-Path $ci 'apache-maven-3.9.9\bin\mvn.cmd'
+          if (!(Test-Path -LiteralPath $mvn -PathType Leaf)) { throw 'MAVEN_LAYOUT' }
+          $env:MAVEN_SKIP_RC = '1'
+          $v = & $mvn -B -ntp --version 2>$null
+          if ($LASTEXITCODE -ne 0 -or !($v -match 'Apache Maven 3\.9\.9(?:\s|$)')) { throw 'MAVEN_VERSION' }
+          $opts = @('-B','-ntp','-C',"-Dmaven.repo.local=$ci\repo",'-DfailIfNoTests=true','-Dtest=WindowsDpapiVaultTest','clean','test')
+          & $mvn @opts *> $null
+          if ($LASTEXITCODE -ne 0) { throw 'PRIME_DPAPI' }
+          $marker = New-TemporaryFile
+          try {
+            & $mvn -o @opts *> $null
+            if ($LASTEXITCODE -ne 0) { throw 'MAVEN_TEST' }
+            python -IB scripts/ci/check_reports.py windows-dpapi $marker.FullName $sha
+            if ($LASTEXITCODE -ne 0) { throw 'REPORT_CHECK' }
+          } finally { Remove-Item -LiteralPath $marker.FullName }
