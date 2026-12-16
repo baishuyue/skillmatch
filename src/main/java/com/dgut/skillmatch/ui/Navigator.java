@@ -308,6 +308,7 @@ public final class Navigator {
     }
 
     private void resetHistory() {
+        if (currentPage != null) currentPage.onLeave();
         previous.clear();
         current = null;
         currentPage = null;
@@ -359,6 +360,7 @@ public final class Navigator {
         Page page = route.create().get();
         page.build();
         restore.accept(page);
+        if (currentPage != null) currentPage.onLeave();
         current = route;
         currentPage = page;
         main.setPage(route.title(), route.section(), page, scroll);

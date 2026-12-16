@@ -34,6 +34,10 @@ public abstract class Page extends VBox {
     public void refresh() {
     }
 
+    /** 页面被替换或会话改变时，及时撤掉与该页上下文绑定的显示。 */
+    void onLeave() {
+    }
+
     /** 离开时仅捕获轻量的浏览条件/编号，返回时在新页面 build 后、refresh 前恢复。
      * 不捕获 this、页面控件、未提交表单或查询结果。 */
     Consumer<Page> bookmark() {

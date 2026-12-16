@@ -1,5 +1,7 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.exception.DataAccessException;
+import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.model.CareerPreference;
 import com.dgut.skillmatch.model.InterestStatus;
 import com.dgut.skillmatch.model.InterestType;
@@ -76,6 +78,8 @@ public class RecommendationPage extends Page {
     private final VBox shortlistNext = new VBox(5);
     private IntentShortlist.Result<Ranked> groups;
     private final Label requirementsSummary = new Label();
+    private final Label selectedGuidance = new Label();
+    private Session boardOwner;
     private final Label conditions = new Label();
     private long refreshId;
     private final Button requirementsDetail = new Button("核对详情");
@@ -260,10 +264,30 @@ public class RecommendationPage extends Page {
     }
 
     @Override
+    void onLeave() {
+        ++refreshId;
+        invalidateGuidance();
+    }
+
+    private void invalidateGuidance() {
+        boardOwner = null;
+        requirementsSummary.setText("");
+        clearSelectionAdvice();
+    }
+
+    @Override
     public void refresh() {
+        if (!nav.isCurrent(this) || generateButton.isDisable()) return;
+        invalidateGuidance();
         long request = ++refreshId;
         Session session = sessions.session();
-        long id = nav.workingStudentId();
+        final long id;
+        try {
+            id = nav.workingStudentId();
+        } catch (DataAccessException | ValidationException e) {
+            UI.error("加载失败", e);
+            return;
+        }
         UI.db(() -> {
             ProfileView view = ctx.studentService().getProfileView(session, id);
             Student student = view.student();
@@ -292,7 +316,8 @@ public class RecommendationPage extends Page {
                     ? ctx.interestService().listInterests(session, id)
                     : List.of();
             return new Loaded(completeness, direction, latestTime, latest,
-                    interests, session.role() == Role.STUDENT && ctx.recommendationService().canReviewSkills(session));
+                    interests, session.role() == Role.STUDENT && ctx.recommendationService().canReviewSkills(session),
+                    student.id() == id && student.userId() == session.userId() ? session : null);
         }, result -> {
             if (request == refreshId && sessions.session() == session && nav.isCurrent(this)) {
                 fill(result);
@@ -311,7 +336,7 @@ public class RecommendationPage extends Page {
         directionValue.setText(loaded.direction());
         latestTimeValue.setText(loaded.latestTime() == null
                 ? "暂无" : UI.date(loaded.latestTime().toLocalDate()));
-        fillTable(loaded.latest());
+        fillTable(loaded.latest(), loaded.owner());
         Resume saved = resume;
         resume = null;
         if (saved != null && currentRunId != 0 && saved.runId() == currentRunId) {
@@ -321,6 +346,7 @@ public class RecommendationPage extends Page {
                 intentFirst.setSelected(saved.intent() && groups != null);
                 displayOrder();
             }
+            table.getSelectionModel().clearSelection();
             table.getItems().stream().filter(row -> row.detail().jobId() == saved.jobId()).findFirst()
                     .ifPresent(row -> {
                         table.getSelectionModel().select(row);
@@ -337,6 +363,13 @@ public class RecommendationPage extends Page {
         requirementsSummary.setWrapText(true);
         requirementsSummary.setMinWidth(0);
         requirementsSummary.setMinHeight(USE_PREF_SIZE);
+        selectedGuidance.setId("selectedJobGuidance");
+        selectedGuidance.getStyleClass().add("advice-row");
+        selectedGuidance.setWrapText(true);
+        selectedGuidance.setMinWidth(0);
+        selectedGuidance.setMaxWidth(Double.MAX_VALUE);
+        selectedGuidance.setMinHeight(USE_PREF_SIZE);
+        selectedGuidance.managedProperty().bind(selectedGuidance.visibleProperty());
         intentFirst.setId("intentFirst");
         intentFirst.setVisible(false);
         intentFirst.managedProperty().bind(intentFirst.visibleProperty());
@@ -361,12 +394,11 @@ public class RecommendationPage extends Page {
         shortlistNext.managedProperty().bind(shortlistNext.visibleProperty());
         requirementsDetail.setId("requirementsDetail");
         requirementsDetail.getStyleClass().add("btn-ghost");
-        requirementsDetail.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
+        clearSelectionAdvice();
         requirementsDetail.setOnAction(event -> {
             Ranked row = table.getSelectionModel().getSelectedItem();
-            if (row != null && currentRunId > 0) {
-                nav.matchDetail(currentRunId, row.detail().jobId());
-            }
+            if (canDescribe(row)) nav.matchDetail(row.runId(), row.detail().jobId());
+            else clearSelectionAdvice();
         });
         Label note = new Label("仅调整本次入榜岗位的查看顺序：条件已对上 → 待核对 → 学历或毕业年份不符。"
                 + "同组保留原排名，不改变分数。");
@@ -382,7 +414,8 @@ public class RecommendationPage extends Page {
         conditions.visibleProperty().bind(intentFirst.selectedProperty().not());
         conditions.managedProperty().bind(conditions.visibleProperty());
         requirementsBox.getChildren().addAll(new FlowPane(16, 6, requirementsFirst, intentFirst,
-                intentGroup, requirementsDetail), conditions, note, intentSummary, shortlistNext, requirementsSummary);
+                intentGroup, requirementsDetail), conditions, note, intentSummary, shortlistNext,
+                requirementsSummary, selectedGuidance);
         requirementsBox.setVisible(false);
         requirementsBox.managedProperty().bind(requirementsBox.visibleProperty());
         requirementsFirst.setOnAction(event -> {
@@ -397,7 +430,28 @@ public class RecommendationPage extends Page {
         intentGroup.setOnAction(event -> {
             if (intentFirst.isSelected()) displayOrder();
         });
-        table.getSelectionModel().selectedItemProperty().addListener((obs, previous, row) -> describe(row));
+        var selection = table.getSelectionModel();
+        selection.selectedItemProperty().addListener(obs -> describe(selection.getSelectedItem()));
+        selection.selectedIndexProperty().addListener(obs -> describe(selection.getSelectedItem()));
+    }
+
+    private void clearSelectionAdvice() {
+        selectedGuidance.setText("");
+        selectedGuidance.setVisible(false);
+        requirementsDetail.setDisable(true);
+    }
+
+    /** 选中对象必须同时属于本轮原榜和当前分组，不能按相同岗位号复用上一轮依据。 */
+    private boolean canDescribe(Ranked row) {
+        var selection = table.getSelectionModel();
+        int index = selection.getSelectedIndex();
+        return boardOwner != null && boardOwner == sessions.session() && sessions.role() == Role.STUDENT
+                && viewingOwn() && nav.isCurrent(this) && requirementsBox.isVisible() && table.isVisible()
+                && row != null && row == selection.getSelectedItem()
+                && index >= 0 && index < table.getItems().size() && table.getItems().get(index) == row
+                && row.rank() > 0 && row.rank() <= originalRows.size() && originalRows.get(row.rank() - 1) == row
+                && row.runId() == currentRunId && currentRunId > 0 && row.detail().jobId() > 0
+                && row.audit() != null && row.audit().jobId() == row.detail().jobId();
     }
 
     private void describe(Ranked row) {
@@ -406,7 +460,8 @@ public class RecommendationPage extends Page {
         skillEvidence.setVisible(evidence != null);
         skillEvidence.setText(evidence == null ? "" : focus.detail().jobTitle() + " ｜ "
                 + EvidencePreview.summary(evidence) + "。技能自评仅供核对，列表默认按综合匹配排序。");
-        if (row == null || row.audit() == null) {
+        if (!canDescribe(row)) {
+            clearSelectionAdvice();
             requirementsSummary.setText(intentFirst.isSelected()
                     ? "可切换分组，或取消「按意向筛选」查看原榜。"
                     : "选择岗位，查看本次生成时的条件依据。");
@@ -431,6 +486,9 @@ public class RecommendationPage extends Page {
             text += "\n生成时：" + String.join("、", signals) + "。";
         }
         requirementsSummary.setText(text);
+        selectedGuidance.setText(SelectedJobGuidance.summary(row.audit()));
+        selectedGuidance.setVisible(true);
+        requirementsDetail.setDisable(false);
     }
 
     private static String evidence(IntentShortlist.Signal signal) {
@@ -452,6 +510,7 @@ public class RecommendationPage extends Page {
     }
 
     private void displayOrder() {
+        clearSelectionAdvice();
         boolean filtering = intentFirst.isSelected() && groups != null;
         var rows = filtering ? selectedGroup() : requirementsFirst.isSelected()
                 ? RequirementAudit.prioritize(originalRows, Ranked::audit) : originalRows;
@@ -567,7 +626,8 @@ public class RecommendationPage extends Page {
                 && nav.isCurrent(this) && runId == currentRunId && shortlistNext.isVisible();
     }
 
-    private void fillTable(GenerationResult latest) {
+    private void fillTable(GenerationResult latest, Session owner) {
+        invalidateGuidance();
         shortlistNext.getChildren().clear();
         requirementsFirst.setSelected(false);
         intentFirst.setSelected(false);
@@ -604,11 +664,14 @@ public class RecommendationPage extends Page {
             var audit = RequirementAudit.read(detail).orElse(null);
             var intent = audit != null && sessions.role() == Role.STUDENT
                     ? IntentShortlist.read(detail).orElse(null) : null;
-            rows.add(new Ranked(i + 1, detail, audit, intent));
+            rows.add(new Ranked(i + 1, currentRunId, detail, audit, intent));
         }
         originalRows = List.copyOf(rows);
-        boolean available = sessions.role() == Role.STUDENT && !rows.isEmpty()
-                && rows.stream().allMatch(r -> r.audit() != null);
+        boolean available = owner != null && owner == sessions.session() && viewingOwn()
+                && owner.role() == Role.STUDENT && currentRunId > 0 && !rows.isEmpty()
+                && rows.size() == latest.topN() && rows.stream().allMatch(r -> r.audit() != null && r.detail().jobId() > 0)
+                && rows.stream().map(r -> r.detail().jobId()).distinct().count() == rows.size();
+        if (available) boardOwner = owner;
         requirementsBox.setVisible(available);
         if (available) {
             if (rows.stream().allMatch(r -> r.intent() != null)) {
@@ -631,9 +694,18 @@ public class RecommendationPage extends Page {
     }
 
     private void generate() {
-        generateButton.setDisable(true);
+        if (!nav.isCurrent(this) || generateButton.isDisable()) return;
+        ++refreshId;
+        invalidateGuidance();
         Session session = sessions.session();
-        long id = nav.workingStudentId();
+        final long id;
+        try {
+            id = nav.workingStudentId();
+        } catch (DataAccessException | ValidationException e) {
+            UI.error("生成失败", e);
+            return;
+        }
+        generateButton.setDisable(true);
         UI.db(() -> ctx.recommendationService().generate(session, id), result -> {
             if (sessions.session() != session || !nav.isCurrent(this)) return;
             generateButton.setDisable(false);
@@ -695,12 +767,12 @@ public class RecommendationPage extends Page {
 
     // ------------------------------------------------------------ 数据
 
-    private record Ranked(int rank, MatchDetail detail, RequirementAudit audit,
+    private record Ranked(int rank, long runId, MatchDetail detail, RequirementAudit audit,
                           IntentShortlist.Snapshot intent) {
     }
 
     private record Loaded(double completeness, String direction,
                           LocalDateTime latestTime, GenerationResult latest,
-                          List<InterestItem> interests, boolean canReviewSkills) {
+                          List<InterestItem> interests, boolean canReviewSkills, Session owner) {
     }
 }
