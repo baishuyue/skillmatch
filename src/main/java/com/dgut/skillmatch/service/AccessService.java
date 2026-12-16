@@ -1,5 +1,6 @@
 package com.dgut.skillmatch.service;
 
+import com.dgut.skillmatch.access.StudentAccessPolicy;
 import com.dgut.skillmatch.exception.AuthenticationException;
 import com.dgut.skillmatch.exception.AuthorizationException;
 import com.dgut.skillmatch.model.AccessLevel;
@@ -54,24 +55,14 @@ public class AccessService {
     public void checkStudentAccess(Session session, long studentId, AccessLevel level) {
         requireLogin(session);
         Student student = studentDao.findById(studentId).orElse(null);
-        if (student == null) {
+        // 仅在目标存在且访问者是学生时读取本人档案，不使用目标的 userId 推断归属。
+        boolean owner = student != null && session.role() == Role.STUDENT
+                && studentDao.findByUserId(session.userId()).filter(own -> own.id() == studentId).isPresent();
+        var target = new StudentAccessPolicy.Target(student != null, owner,
+                student != null && student.shareWithAdvisor());
+        if (!StudentAccessPolicy.allows(session.role(), level, target)) {
             throw new AuthorizationException("AUTH-005", "你没有权限查看该学生的信息");
         }
-        if (session.role() == Role.STUDENT) {
-            Student own = studentDao.findByUserId(session.userId()).orElse(null);
-            if (own != null && own.id() == studentId) {
-                return;
-            }
-        }
-        if (session.role() == Role.ADMIN) {
-            return;
-        }
-        if (session.role() == Role.ADVISOR
-                && level != AccessLevel.EDIT
-                && student.shareWithAdvisor()) {
-            return;
-        }
-        throw new AuthorizationException("AUTH-005", "你没有权限查看该学生的信息");
     }
 
     private void requireActive(Session session) {
