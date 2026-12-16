@@ -55,7 +55,7 @@ def check_text(obj, key, maximum=1000):
     check(isinstance(value, str) and 1 <= len(value.strip()) <= maximum, "缺少或超长字段: " + key)
 
 
-def validate(data):
+def validate(data, *, today=None):
     mode = data["mode"]
     check(mode in MODES, "未知样本类型")
     snapshot = date.fromisoformat(data["as_of"])
@@ -65,8 +65,8 @@ def validate(data):
         check_text(data, "job_rights_ref")
         if mode == "holdout":
             check_text(data, "consent_ref")
-        now = datetime.now(timezone.utc).date()
-        check(snapshot <= now <= date.fromisoformat(data["review_until"]), "评审授权窗口外")
+        day = datetime.now(timezone.utc).date() if today is None else today
+        check(snapshot <= day <= date.fromisoformat(data["review_until"]), "评审授权窗口外")
     check(type(data.get("unranked", False)) is bool, "预审模式需用布尔值")
     jobs, people = data["jobs"], data["profiles"]
     check(jobs and people, "缺岗位或画像")
@@ -154,7 +154,8 @@ def ballot(manifest, role, pairs, obj):
     return values
 
 
-def ranking(data, final, name):
+def profile_metrics(data, final, name):
+    """One row per participant in frozen input order; do not export these rows."""
     idx = {j["id"]: i for i, j in enumerate(data["jobs"])}
     values = []
     for i, person in enumerate(data["profiles"]):
@@ -173,6 +174,10 @@ def ranking(data, final, name):
                        "top3_unknown": sum(r["constraint"] == "unknown" for r in top),
                        "top3_useful": sum(r["action"] == "useful" for r in top),
                        "top3_action_unknown": sum(r["action"] == "unknown" for r in top)})
+    return values
+
+
+def summarize(values):
     # Preserve the project's E1 protocol; separately report valid-only denominators.
     result = {k: (statistics.mean(row[k] for row in values) if "@" in k else
                   sum(row[k] for row in values)) for k in values[0]}
@@ -182,9 +187,14 @@ def ranking(data, final, name):
     return result
 
 
-def compare(obj, a, b, c=None):
+def ranking(data, final, name):
+    return summarize(profile_metrics(data, final, name))
+
+
+def resolve(obj, a, b, c=None, *, today=None):
+    """Validate ballots and adjudicate once for both comparison and offline checks."""
     data = obj["input"]
-    validate(data)
+    validate(data, today=today)
     pairs = all_pairs(obj)
     check(a["reviewer"] != b["reviewer"], "两份表不能由同一匿名码提交")
     va, vb = ballot(obj, "A", pairs, a), ballot(obj, "B", pairs, b)
@@ -199,7 +209,7 @@ def compare(obj, a, b, c=None):
         report["same_before_resolution"].pop("action")
     if disagreements and c is None:
         report["status"] = "awaiting_third_review"
-        return report, disagreements
+        return report, disagreements, None
     final = {p: dict(va[p]) for p in pairs}
     if c is not None:
         check(disagreements and c["reviewer"] not in (a["reviewer"], b["reviewer"]), "无需仲裁或仲裁码重复")
@@ -215,9 +225,17 @@ def compare(obj, a, b, c=None):
     elif unknown:
         report["status"] = "insufficient_evidence"
     else:
-        report["rankings"] = {name: ranking(data, final, name) for name in ("baseline", "alternative")}
         report["status"] = "descriptive_only"
-    return report, []
+        return report, [], final
+    return report, [], None
+
+
+def compare(obj, a, b, c=None):
+    report, pending, final = resolve(obj, a, b, c)
+    if final is not None:
+        report["rankings"] = {name: ranking(obj["input"], final, name)
+                              for name in ("baseline", "alternative")}
+    return report, pending
 
 
 def main():
