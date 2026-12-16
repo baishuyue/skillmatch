@@ -12,10 +12,7 @@ import com.dgut.skillmatch.repository.JobComparisonDao.Requirement;
 import com.dgut.skillmatch.repository.JobComparisonDao.Snapshot;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /** 只读、自评驱动的岗位对比；不推断未填技能，也不调用推荐、意向或投递接口。 */
 public final class JobComparisonService {
@@ -115,36 +112,19 @@ public final class JobComparisonService {
         return data;
     }
 
-    /** 每项技能枚举能跨过的必需门槛，保留单位等级增益最大的一个目标。 */
     static List<TrainingTarget> targets(List<ComparedJob> jobs) {
-        Map<Long, Map<Long, SkillCheck>> gaps = new HashMap<>();
+        var gaps = new ArrayList<SharedTrainingTargets.Gap>();
         for (ComparedJob job : jobs) {
             for (SkillCheck skill : job.skills()) {
                 if (skill.importance() == RequirementType.REQUIRED && skill.status() == Status.BELOW) {
-                    gaps.computeIfAbsent(skill.skillId(), ignored -> new LinkedHashMap<>())
-                            .put(job.jobId(), skill);
+                    gaps.add(new SharedTrainingTargets.Gap(job.jobId(), skill.skillId(), skill.skillName(),
+                            skill.currentLevel(), skill.requiredLevel()));
                 }
             }
         }
-        List<TrainingTarget> best = new ArrayList<>();
-        for (var required : gaps.values()) {
-            required.values().stream().map(SkillCheck::requiredLevel).distinct().map(target -> {
-                SkillCheck skill = required.values().iterator().next();
-                List<Long> ids = required.entrySet().stream()
-                        .filter(entry -> entry.getValue().requiredLevel() <= target)
-                        .map(Map.Entry::getKey).toList();
-                return new TrainingTarget(skill.skillId(), skill.skillName(), skill.currentLevel(), target, ids);
-            }).filter(goal -> goal.jobIds().size() >= 2).min(JobComparisonService::priority).ifPresent(best::add);
-        }
-        return best.stream().sorted(JobComparisonService::priority).limit(3).toList();
-    }
-
-    /** 使用交叉乘法精确比较 B/Δ，平局依次按受益岗位数、等级跨度、技能编号。 */
-    private static int priority(TrainingTarget a, TrainingTarget b) {
-        int order = Integer.compare(b.jobIds().size() * a.delta(), a.jobIds().size() * b.delta());
-        if (order == 0) order = Integer.compare(b.jobIds().size(), a.jobIds().size());
-        if (order == 0) order = Integer.compare(a.delta(), b.delta());
-        if (order == 0) order = Long.compare(a.skillId(), b.skillId());
-        return order;
+        return SharedTrainingTargets.select(gaps).stream()
+                .map(goal -> new TrainingTarget(goal.skillId(), goal.skillName(), goal.currentLevel(),
+                        goal.targetLevel(), goal.jobIds()))
+                .toList();
     }
 }
