@@ -12,9 +12,11 @@ import com.dgut.skillmatch.service.JobPreparationPlan.Exercise;
 import com.dgut.skillmatch.service.JobComparisonService.UnavailableJobsException;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.recommendation.SkillTaskGuide;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TitledPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -75,7 +77,12 @@ final class JobComparisonPage extends Page {
         });
     }
 
-    private Card targets(Comparison comparison) {
+    @Override
+    void onLeave() {
+        result.getChildren().clear();
+    }
+
+    static Card targets(Comparison comparison) {
         JobPreparationPlan plan = comparison.preparation();
         Card card = new Card("先练哪一项？");
         card.setId("compare-targets");
@@ -106,14 +113,14 @@ final class JobComparisonPage extends Page {
             return card;
         }
 
-        card.getChildren().add(exercise(comparison, plan.exercises().getFirst(), plan.selected()));
+        card.getChildren().add(exercise(comparison, plan, plan.exercises().getFirst()));
         if (plan.exercises().size() > 1) {
             Button more = action("more-practice", "查看其他练习", "btn-ghost");
             VBox others = new VBox(10);
             others.setVisible(false);
             others.managedProperty().bind(others.visibleProperty());
             plan.exercises().stream().skip(1).forEach(ex ->
-                    others.getChildren().add(exercise(comparison, ex, plan.selected())));
+                    others.getChildren().add(exercise(comparison, plan, ex)));
             more.setOnAction(e -> {
                 others.setVisible(!others.isVisible());
                 more.setText(others.isVisible() ? "收起其他练习" : "查看其他练习");
@@ -125,14 +132,14 @@ final class JobComparisonPage extends Page {
         return card;
     }
 
-    private VBox exercise(Comparison comparison, Exercise exercise, int selected) {
+    private static VBox exercise(Comparison comparison, JobPreparationPlan plan, Exercise exercise) {
         var goal = exercise.target();
         VBox block = new VBox(6);
         block.setId("compare-practice-" + goal.skillId());
         VBox summary = new VBox(3,
                 text(goal.skillName() + "   " + SkillTaskGuide.action(goal.currentLevel())
                         + " → " + SkillTaskGuide.action(goal.targetLevel()), "compare-goal-skill"),
-                text("若达到目标，可补上 " + exercise.impacts().size() + " / " + selected
+                text("若达到目标，可补上 " + exercise.impacts().size() + " / " + plan.selected()
                         + " 个已选岗位的这一项要求", "compare-goal-note"));
         summary.getStyleClass().add("compare-goal");
         block.getChildren().addAll(summary,
@@ -142,7 +149,38 @@ final class JobComparisonPage extends Page {
             block.getChildren().add(text(jobName(comparison, impact.jobId()) + "  ·  其余必需技能："
                     + impact.remainingGaps() + " 项待提升，" + impact.unassessed() + " 项未评", "compare-note"));
         }
+        block.getChildren().add(thresholdDetails(comparison, plan, exercise));
         return block;
+    }
+
+    private static TitledPane thresholdDetails(Comparison comparison, JobPreparationPlan plan, Exercise exercise) {
+        VBox content = new VBox(5);
+        content.setMinWidth(0);
+        content.setPadding(new Insets(8, 12, 10, 12));
+        JobThresholdDetails.from(comparison, plan, exercise).ifPresentOrElse(details -> {
+            content.getChildren().addAll(
+                    text("本人自评：" + level(details.selfLevel()), "compare-note"),
+                    text("共同练习目标：" + level(details.targetLevel()), "compare-heading"));
+            for (var row : details.thresholds()) {
+                content.getChildren().add(text(letter(row.selectionIndex()) + "  " + row.title() + "（"
+                        + row.company() + "） · 此项最低要求：" + level(row.minimum()), "compare-note"));
+            }
+            content.getChildren().add(text("岗位条件按站内量表展示，具体要求请查看岗位详情。"
+                    + "达到这一项不代表符合全部条件。", "compare-note"));
+        }, () -> content.getChildren().add(text("暂时无法核对各岗门槛，请查看岗位详情。", "compare-note")));
+
+        var details = new TitledPane("查看各岗门槛", content);
+        details.getStyleClass().add("compare-thresholds");
+        details.setAccessibleText(exercise.target().skillName() + " · 查看各岗门槛");
+        details.setAnimated(false);
+        details.setExpanded(false);
+        details.setMinWidth(0);
+        details.setMaxWidth(Double.MAX_VALUE);
+        return details;
+    }
+
+    private static String level(int value) {
+        return SkillTaskGuide.action(value) + "（第 " + value + " 档）";
     }
 
     private static String jobName(Comparison comparison, long id) {

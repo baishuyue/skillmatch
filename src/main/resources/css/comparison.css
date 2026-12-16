@@ -30,3 +30,13 @@
 .compare-below { -fx-background-color: #ffeadf; -fx-text-fill: #963f20; }
 .compare-unknown { -fx-background-color: #eff0fc; -fx-text-fill: #434c78; }
 .compare-section { -fx-background-color: #fbd57d; -fx-font-weight: bold; }
+
+/* 始终保留同样的边框占位，键盘切换焦点时不挤动标题或内容。 */
+.compare-thresholds > .title {
+    -fx-border-width: 2;
+    -fx-border-radius: 3;
+    -fx-border-color: transparent;
+}
+.compare-thresholds:focused > .title {
+    -fx-border-color: #153563;
+}
