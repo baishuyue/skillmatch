@@ -49,6 +49,12 @@ public final class OfflineIssuer {
         return issue(header(), claims());
     }
 
+    /** The integration fixture registers the same UTC second before signing. */
+    public static String issueAt(Instant issued, String tokenRef) {
+        return issue(header(), claims().jwtID(tokenRef).issueTime(Date.from(issued))
+                .notBeforeTime(Date.from(issued)).expirationTime(Date.from(issued.plusSeconds(120))));
+    }
+
     public static String issueWithUnrelatedProfileClaims() {
         return issue(header(), claims().claim("role", "ADMIN").claim("profileId", 999)
                 .claim("tenantId", 9).claim("userId", 99));

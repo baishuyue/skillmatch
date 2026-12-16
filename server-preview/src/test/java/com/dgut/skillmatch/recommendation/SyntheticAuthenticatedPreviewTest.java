@@ -48,7 +48,7 @@ class SyntheticAuthenticatedPreviewTest {
     private static final Map<Long, Member> APPROVED =
             SyntheticPreviewSource.read(1, START, null, ABDE).facts().allMatches();
 
-    private static Approval receipt(Member member) {
+    static Approval receipt(Member member) {
         var p = member.receipt();
         return new Approval(p.jobId(), p.source(), p.grant(), p.content(), p.release(), p.released(),
                 p.matchRights(), p.review(), p.approved(), p.requirements());
@@ -64,7 +64,7 @@ class SyntheticAuthenticatedPreviewTest {
 
     // The sole bridge to the package-private M1b types. Bound comes from the
     // independent registration, never the snapshot or user-selected job ids.
-    private static List<Row> preview(SelfScopeGuard.Bound bound, SelfScopeGuard.Source<Member> source,
+    static List<Row> preview(SelfScopeGuard.Bound bound, SelfScopeGuard.Source<Member> source,
                                      List<Long> selected) {
         var request = new SelectedMatchPreview.Request(bound.sessionRef(), bound.userId(), bound.tenantId(),
                 SelectedMatchPreview.Purpose.SELF_SKILL_COMPARE);
