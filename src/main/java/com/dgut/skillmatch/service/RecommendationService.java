@@ -211,6 +211,7 @@ public class RecommendationService {
         String profileHash = ProfileHasher.hash(profile);
 
         long runId = tx.inTransaction(conn -> {
+            GenerationWriteGuard.check(conn, session, studentId);
             long id = runDao.insert(conn, new RecommendationRun(0, studentId,
                     computed.effective().code(), profileHash, computed.candidateCount(),
                     computed.topN(), null));
