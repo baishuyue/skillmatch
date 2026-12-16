@@ -7,9 +7,15 @@ import java.util.Map;
 import java.util.Set;
 
 /** 仅供本机合成数据试点，不继承桌面端、测试库 root 或 .env 的连接选项。 */
-record CatalogConfig(int port, int databasePort, String database, String user, String password) {
+record CatalogConfig(int port, int databasePort, String database, String user, String password,
+                     boolean browseEnabled) {
     private static final String PREFIX = "SKILLMATCH_CATALOG_";
-    private static final Set<String> KEYS = Set.of("PORT", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD");
+    private static final Set<String> KEYS = Set.of("PORT", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD",
+            "BROWSE_ENABLED");
+
+    CatalogConfig(int port, int databasePort, String database, String user, String password) {
+        this(port, databasePort, database, user, password, false);
+    }
 
     static CatalogConfig from(Map<String, String> env) {
         // 无主机、监听地址、完整 JDBC URL 或命令行覆盖入口；错误配置不静默忽略。
@@ -20,12 +26,20 @@ record CatalogConfig(int port, int databasePort, String database, String user, S
         }
         return new CatalogConfig(port(env, "PORT", "18081"), port(env, "DB_PORT", "3307"),
                 env.getOrDefault(PREFIX + "DB_NAME", ""), env.getOrDefault(PREFIX + "DB_USER", ""),
-                env.getOrDefault(PREFIX + "DB_PASSWORD", ""));
+                env.getOrDefault(PREFIX + "DB_PASSWORD", ""),
+                switch (env.getOrDefault(PREFIX + "BROWSE_ENABLED", "false")) {
+                    case "true" -> true;
+                    case "false" -> false;
+                    default -> throw new IllegalArgumentException(PREFIX + "BROWSE_ENABLED 只接受 true 或 false");
+                });
     }
 
     CatalogConfig {
         if (!database.matches("skillmatch(?:_(?:ui|(?:test|demo|pilot)[a-z0-9_]{0,32}))?")) {
             throw new IllegalArgumentException("请指定本机合成数据的 SKILLMATCH_CATALOG_DB_NAME");
+        }
+        if (browseEnabled && !database.matches("skillmatch_(?:pilot|test)(?:_[a-z0-9]+)*")) {
+            throw new IllegalArgumentException("浏览器试点仅限隔离的 skillmatch_pilot 或 skillmatch_test 库");
         }
         if (!user.matches("skillmatch_catalog(?:_[a-z0-9_]{1,12})?") || password.isBlank()) {
             throw new IllegalArgumentException("请提供目录专用只读账号 SKILLMATCH_CATALOG_DB_USER 和 DB_PASSWORD");

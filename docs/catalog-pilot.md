@@ -53,8 +53,9 @@
 | `SKILLMATCH_CATALOG_DB_PASSWORD` | 必填：上述专用账号口令，仅由服务进程获取 |
 | `SKILLMATCH_CATALOG_DB_PORT` | 默认 3307 |
 | `SKILLMATCH_CATALOG_PORT` | 默认 18081；与数据库端口不同，两个端口均限 1024–65535 |
+| `SKILLMATCH_CATALOG_BROWSE_ENABLED` | 默认 `false`，只接受小写 `true` 或 `false`；开启时限 `skillmatch_pilot`、`skillmatch_test`，可追加以单个下划线分隔的小写字母数字段，仍受原库名长度限制 |
 
-目录服务只接受这五个 `SKILLMATCH_CATALOG_*` 参数，不自动读取桌面的 `.env`、数据库 URL 或账号。HTTP、MySQL 均固定为 `127.0.0.1`。本机其他进程也可读取目录，因此**不要**使用真实数据、端口转发或反向代理。
+目录服务只接受这六个 `SKILLMATCH_CATALOG_*` 参数，不自动读取桌面的 `.env`、数据库 URL 或账号。HTTP、MySQL 均固定为 `127.0.0.1`。本机其他进程也可读取目录，因此**不要**使用真实数据、端口转发或反向代理。
 
 ```sh
 java -cp target/skillmatch-1.0.0-shaded.jar com.dgut.skillmatch.server.CatalogServer
@@ -70,12 +71,28 @@ curl --noproxy '*' "http://127.0.0.1:18081/v1/jobs?after=0&limit=3"
 
 先确认 `/readyz` 为 200，再查看目录。只有 `/healthz` 正常时，应检查专用账号的授权、TLS、库名、两层视图和依赖表；不要改用高权限账号兜底。Ctrl+C 停止服务，目录进程本身不会修改数据库。
 
+## 浏览器入口（默认关闭）
+
+在确认**只含合成数据**的隔离实例上，先按上面的步骤建视图和只读账号。库名符合规则不代表内容已核实。再为目录服务进程单独设置 `SKILLMATCH_CATALOG_BROWSE_ENABLED=true`，重新运行上面的 Java 命令。浏览器打开 `http://127.0.0.1:18081/catalog/`（含末尾斜杠，端口以实际配置为准）。不用 JavaFX、数据库口令、登录或外部网页。这里只能查看岗位名称、单位、城市、用工类型和办公方式，不能搜索、申请、访问简历或查看推荐。无需生成新桌面安装包。
+
+- 页面、`app.css`、`app.js` 是三个固定打包资源，加载不查数据库；没有目录遍历、文件下载或客户端读取配置的入口。页面端只请求同源 `GET /catalog/jobs?after=0&limit=20`。两个目录接口和就绪探针共用一个准入控制器、连接池与授权视图，不按入口扩容。
+- 浏览器接口返回同样的六个字段和分页结构，但 **`id` 和非空 `nextAfter` 都是十进制字符串**，范围为 1 至 9223372036854775807；第一页请求使用 `after=0`。不使用 JavaScript Number 保存游标。旧 `/v1/jobs` 保留 JSON 数字。浏览器只接受带 `X-SkillMatch-Catalog-Policy: public-jobs-v1` 的有效成功响应，遇到未知字段、顺序或游标异常、缺少标记等不显示结果，不降级调用旧接口。标记是兼容性检查，不是身份验证。
+- 使用 Tab 和 Enter 可跳到翻页区。重新读取或离开页面会清除旧列表，只在当前页面内存里记住翻页位置。上一页、刷新、重新显示时重新读取。**改动或撤权在下一次读取时反映，不会向已经打开的标签页推送。** 当前页读空可返回首页；首页读空不表示离线。繁忙至少等一秒后手动重试；服务不可用、连接失败和超时分别提示，不自动轮询。
+- **回退**：停进程，取消开关或设为 `false` 后重启；确认 `/catalog/` 和 `/catalog/jobs` 均为 404。不会更改视图权限、桌面库或目录 API；若要同时停用目录读取，应关闭整个服务并按需撤销读取授权。
+
+### 复现打包页验收
+
+1. 在**全新可丢弃本机 MySQL 8.4** 上先准备空的 `skillmatch_test_catalog_web` 库，并以 `CREATE TABLE skillmatch_test_catalog_web.jobs LIKE skillmatch.jobs` 仅复制同实例项目表的定义。源表须来自该隔离环境的 schema；不连接日用库。按安装说明在新库执行 `db/catalog-release.sql`，再由安装人员在批处理模式执行 [合成岗位夹具](../scripts/fixtures/catalog-browse.sql) 一次，遇错即停。21 行均为虚构，授权仅有效一天，ID 超过 JavaScript 的安全整数上限。服务账号只读最终视图，不得执行夹具。
+2. 按上文完成视图安装、锁定专用所有者、授予运行账号最终视图查询权限，确认唯一的合成数据集共 21 行。使用当前构建的 shaded JAR 启动，先检查开关关闭时四个路径均返回 404，开启后再测。服务不可用时先检查 `/readyz`，不要提权。
+3. 在**另一干净终端**中用 Node 22 和独立安装的测试依赖 `playwright-core@1.51.1`（例如 `npm install --prefix <临时目录> --ignore-scripts --no-audit --no-fund playwright-core@1.51.1`，将该目录下的 `node_modules` 设为 `NODE_PATH`），不要给浏览器进程注入任何 `SKILLMATCH_*` 变量。已有 Edge 时在仓库根运行 `node scripts/catalog-browser-smoke.cjs 18081 msedge`，也可使用 `chrome`。脚本不安装浏览器、不启动数据库或服务。截图仅存于 `target/catalog-browser/`。
+4. 脚本先以 1280×900 和 390×844 请求真实页面、键盘翻页、刷新并用浏览器后退，再单独模拟生命周期和异常响应，验证空页、契约、超时及退避。模拟网络异常不代表生产故障或性能测试。实际改动、撤权、缺授权表和受限权限用下面的 MySQL 集成测试核实。完成后停止临时服务和数据库，销毁隔离实例。
+
 ## 接口与测试
 
 - `GET /healthz` 返回 `{"status":"UP"}`，只表示进程可响应。`GET /readyz` 使用与目录相同的 SQL 执行一次小查询，成功返回 `{"status":"READY"}`，不要求有岗位。它不是全库完整性检查。
 - `GET /v1/jobs?after=0&limit=20` 只读这次查询时满足全部授权条件的岗位，按主键升序。返回 `items`（字段：`id,title,companyName,city,employmentType,workMode`）和 `nextAfter`；下一次用它作为 `after`，为 `null` 时结束。`after` 为非负 Java long，`limit` 为 1–50；省略时分别为 0 和 20。每页重新判断资格，不是跨页事务快照。
 - 非法参数 400、非本机 Host 或带 Origin 的请求 403、未定义路径 404、非 GET 方法 405、数据库不可用 503；应用响应带 `X-Request-Id`、`Cache-Control: no-store`。错误只返回稳定错误码，不回传 SQL 或连接信息。连接池上限 4，取连接等待上限 1.8 秒，单条 SQL 超时 2 秒。禁止把这些上限当作吞吐或延迟实测。
-- 运行 `sh ./mvnw -Dtest=CatalogServerTest,CatalogCapacityTest,CatalogMySqlIntegrationTest test`（Windows 用 `mvnw.cmd`）；仅在独立、可丢弃的本机 MySQL 8.4 测试实例中运行。集成测试沿用项目守护测试库配置，另建随机测试库及两个一次性 TLS 账号，验证受限权限、内容变更、撤权、时区和到期边界、满页与空页、依赖缺失；正常结束清理随机库和临时账号。独立进程另按[合成负载](catalog-capacity.md)验收。
+- 运行 `sh ./mvnw -Dtest=CatalogServerTest,CatalogBrowseTest,CatalogCapacityTest,CatalogMySqlIntegrationTest test`（Windows 用 `mvnw.cmd`）；仅在独立、可丢弃的本机 MySQL 8.4 测试实例中运行。集成测试沿用项目守护测试库配置，另建随机测试库及两个一次性 TLS 账号，验证受限权限、内容变更、撤权、时区和到期边界、满页与空页、依赖缺失；正常结束清理随机库和临时账号。独立进程另按[合成负载](catalog-capacity.md)验收。
 
 ## 突发流量与退避
 

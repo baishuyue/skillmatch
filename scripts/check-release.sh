@@ -38,7 +38,9 @@ fi
 jars=(target/*-shaded.jar)
 [[ "${#jars[@]}" == 1 && -f "${jars[0]}" ]]
 jar tf "${jars[0]}" | tr -d '\r' > entries.txt
-for entry in META-INF/MANIFEST.MF com/dgut/skillmatch/Launcher.class META-INF/services/java.sql.Driver sql/schema.sql css/app.css; do
+for entry in META-INF/MANIFEST.MF com/dgut/skillmatch/Launcher.class META-INF/services/java.sql.Driver sql/schema.sql css/app.css \
+    com/dgut/skillmatch/server/CatalogServer.class com/dgut/skillmatch/server/CatalogBrowse.class \
+    catalog/index.html catalog/app.css catalog/app.js; do
   grep -Fxq "$entry" entries.txt || { echo "缺少打包项：$entry" >&2; exit 1; }
 done
 if grep -Eq '(^|/)\.env($|\.)' entries.txt; then echo "制品中包含环境配置，停止。" >&2; exit 1; fi

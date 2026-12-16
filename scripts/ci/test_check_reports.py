@@ -246,6 +246,11 @@ echo com/dgut/skillmatch/Launcher.class
 echo META-INF/services/java.sql.Driver
 echo sql/schema.sql
 echo css/app.css
+echo com/dgut/skillmatch/server/CatalogServer.class
+echo com/dgut/skillmatch/server/CatalogBrowse.class
+echo catalog/index.html
+echo catalog/app.css
+if [ "${MISSING_CATALOG_JS:-}" != 1 ]; then echo catalog/app.js; fi
 if [ "${BAD_PACKAGE:-}" = 1 ]; then echo .env; fi""",
             "mvn": """if [ "$1" = --version ]; then echo "Apache Maven 3.9.9 (stub)"; exit 0; fi
 echo "$SKILLMATCH_TEST_DB $*" >> "$HOME/calls"
@@ -278,6 +283,7 @@ touch target/skillmatch-shaded.jar docs/pipeline/eval-report.md""",
             "skillmatch_test_ci -o -DfailIfNoTests=true -B -ntp clean verify",
         ])
         self.launch(1, BAD_PACKAGE="1")
+        self.assertIn("catalog/app.js", self.launch(1, MISSING_CATALOG_JS="1"))
 
     def test_failure_status_and_missing_report(self):
         self.assertIn("NAV_SEED", self.launch(11, SEED_STATUS="11"))

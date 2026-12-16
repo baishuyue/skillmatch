@@ -92,7 +92,7 @@ class CatalogMySqlIntegrationTest {
     }
 
     private static CatalogServer start() throws Exception {
-        return new CatalogServer(0, new CatalogRepository(pool::getConnection));
+        return new CatalogServer(0, new CatalogRepository(pool::getConnection), true);
     }
 
     @BeforeEach
@@ -165,11 +165,42 @@ class CatalogMySqlIntegrationTest {
     }
 
     @Test
+    void webPageUsesTheSameReleasedRowsAndRechecksOnEveryRead() throws Exception {
+        jobs(4);
+        sql("""
+            UPDATE jobs SET id = 9007199254740993 WHERE id = 3;
+            UPDATE jobs SET id = 9007199254740994 WHERE id = 4;
+            """);
+        try (var api = start(); var http = HttpClient.newHttpClient()) {
+            var empty = JSON.readTree(get(http, api, "/catalog/jobs", 200).body());
+            assertTrue(empty.at("/items").isEmpty());
+            assertTrue(empty.at("/nextAfter").isNull());
+            approve();
+            sql("""
+                UPDATE jobs SET title='复核后改动' WHERE id = 1;
+                UPDATE catalog_job_releases_v1 SET revoked_at_utc=UTC_TIMESTAMP(6) WHERE job_id = 2;
+                """);
+            var page = JSON.readTree(get(http, api, "/catalog/jobs?after=0&limit=1", 200).body());
+            assertEquals(1, page.at("/items").size());
+            assertEquals("9007199254740993", page.at("/items/0/id").textValue());
+            assertEquals("9007199254740993", page.at("/nextAfter").textValue());
+            var path = "/catalog/jobs?after=9007199254740993&limit=1";
+            var end = JSON.readTree(get(http, api, path, 200).body());
+            assertEquals("9007199254740994", end.at("/items/0/id").textValue());
+            assertTrue(end.at("/nextAfter").isNull());
+            sql("UPDATE catalog_source_rights_v1 SET revoked_at_utc=UTC_TIMESTAMP(6)");
+            assertEquals(empty, JSON.readTree(get(http, api, path, 200).body()));
+            assertEquals(empty, JSON.readTree(get(http, api, "/catalog/jobs", 200).body()));
+            assertTrue(ids(new CatalogClient(api.port())).isEmpty());
+        }
+    }
+
+    @Test
     void missingAuthorizationDependencyFailsClosedEvenWithNoJobs() throws Exception {
         sql("RENAME TABLE catalog_source_rights_v1 TO suspended_rights");
         try (var api = start(); var http = HttpClient.newHttpClient()) {
             get(http, api, "/healthz", 200);
-            for (var path : List.of("/readyz", "/v1/jobs")) {
+            for (var path : List.of("/readyz", "/v1/jobs", "/catalog/jobs")) {
                 assertEquals(Map.of("error", "CATALOG_UNAVAILABLE"),
                         JSON.readValue(get(http, api, path, 503).body(), Map.class));
             }

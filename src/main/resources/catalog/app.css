@@ -1,0 +1,129 @@
+:root {
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #193631;
+  background: #f7f8f4;
+  line-height: 1.55;
+  --pine: #104b40;
+  --muted: #526761;
+  --line: #dbe3dc;
+  --paper: #fff;
+}
+
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, ul { margin: 0; }
+.wrap { width: min(70rem, 92%); margin-inline: auto; }
+:focus-visible { outline: .2rem solid #875900; outline-offset: .25rem; }
+.skip { position: absolute; top: -10rem; left: 1rem; padding: .6rem 1rem; z-index: 1; }
+.skip:focus { top: .8rem; background: var(--paper); color: var(--pine); }
+.mast, .brand, .toolbar, .button, #pages, .meta { display: flex; align-items: center; }
+.mast, .toolbar { justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.mast { padding-block: 1.6rem; }
+.brand { font-size: 1.35rem; font-weight: 760; letter-spacing: -.045em; gap: .6rem; }
+.mode { font-size: .875rem; font-weight: 560; color: var(--muted); }
+.cover {
+  position: relative;
+  isolation: isolate;
+  background: #e3efe4;
+  color: var(--pine);
+  border-radius: 1.25rem;
+  overflow: hidden;
+}
+.intro { padding: 2.3rem 0 2.6rem 3rem; max-width: 52%; }
+.print { position: absolute; right: 0; bottom: 0; width: 52%; z-index: -1; }
+h1 { font-size: clamp(2rem, 4vw, 2.8rem); letter-spacing: .05em; line-height: 1.25; }
+.intro p { margin-top: .8rem; line-height: 1.8; }
+.toolbar { margin-top: 2rem; }
+h2 { font-size: 1.27rem; scroll-margin-top: 1.6rem; }
+h2:focus:not(:focus-visible) { outline: none; }
+.button {
+  justify-content: center;
+  gap: .45rem;
+  min-height: 2.8rem;
+  padding: .46rem 1rem;
+  border-radius: .64rem;
+  border: 1px solid #99afa6;
+  background: var(--paper);
+  color: var(--pine);
+  font: inherit;
+  font-size: .94rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.primary, .button:not(:disabled):hover { background: var(--pine); border-color: var(--pine); color: white; }
+.primary:not(:disabled):hover { background: #07332c; }
+.button:disabled { cursor: default; color: #68766e; background: #edf0eb; border-color: var(--line); }
+#status { font-size: .94rem; color: var(--muted); margin: .25rem 0 1.25rem; }
+#status.notice {
+  margin: 1rem 0 0;
+  padding: 2rem 1.5rem;
+  background: var(--paper);
+  border-radius: .9rem;
+  border: 1px solid var(--line);
+  color: var(--pine);
+}
+#status.failure { border-color: #d8bf96; color: #76401b; background: #fff8eb; }
+#jobs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+  gap: 1rem;
+  list-style: none;
+}
+.job {
+  display: flex;
+  flex-direction: column;
+  padding: 1.35rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+  box-shadow: 0 .2rem .4rem #104b4004;
+}
+.job h3 { font-size: 1.2rem; line-height: 1.5; }
+.company { color: var(--muted); margin-block: .35rem 1.4rem; }
+.meta {
+  margin-top: auto;
+  padding-top: 1rem;
+  border-top: 1px solid #e9eee9;
+  gap: .5rem;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.city { display: flex; gap: .35rem; align-items: baseline; margin-right: auto; min-width: 0; }
+.city::before {
+  flex: none;
+  content: "";
+  align-self: flex-start;
+  margin: .34rem .12rem .1rem .1rem;
+  height: .48rem;
+  width: .48rem;
+  border-radius: 50% 50% 50% 0;
+  border: 2px solid #537a6e;
+  transform: rotate(-45deg);
+}
+.tag { padding: .14rem .52rem; background: #f0f3ee; border-radius: .4rem; color: #36554c; }
+.tag.kind { background: #e4f2eb; color: #175546; }
+#pages { flex-wrap: wrap; gap: .6rem; margin-block: 1.65rem 2.25rem; }
+#first { margin-right: auto; }
+footer { padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .875rem; }
+
+@media (max-width: 66rem) {
+  #jobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intro { padding-left: 2rem; }
+}
+
+@media (max-width: 45rem) {
+  .mast { padding-block: 1.12rem; }
+  .brand { font-size: 1.16rem; }
+  .mode { font-size: .8rem; }
+  .intro { padding: 1.55rem 1.35rem 0; max-width: none; }
+  .intro p { font-size: .92rem; margin-top: .55rem; }
+  .print { position: static; display: block; width: min(100%, 19rem); margin: .2rem 0 0 auto; }
+  .toolbar { margin-top: 1.5rem; }
+  #jobs { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .job { padding: 1.1rem; }
+  .company { margin-bottom: 1rem; }
+  .button { padding-inline: .8rem; }
+  #pages { gap: .45rem; }
+}

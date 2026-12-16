@@ -45,20 +45,22 @@ class CatalogCapacityTest {
     @Test
     void slowQueriesDoNotBlockLivenessOrLeakMetricsAndCapacityRecovers() throws Exception {
         var blocked = new Blocked();
-        try (var api = new CatalogServer(0, blocked); var http = HttpClient.newHttpClient();
+        try (var api = new CatalogServer(0, blocked, true); var http = HttpClient.newHttpClient();
              var tasks = Executors.newFixedThreadPool(CatalogReads.PARALLEL)) {
             var callers = new ArrayList<Future<?>>();
             try {
                 for (int i = 0; i < CatalogReads.PARALLEL; i++) {
-                    callers.add(tasks.submit(() -> get(http, api, "/v1/jobs", 200)));
+                    var endpoint = i % 2 == 0 ? "/v1/jobs" : "/catalog/jobs";
+                    callers.add(tasks.submit(() -> get(http, api, endpoint, 200)));
                 }
                 assertTrue(blocked.started.await(8, SECONDS));
                 get(http, api, "/healthz", 200);
                 get(http, api, "/metrics", 404);
                 get(http, api, "/v1/jobs?limit=0", 400);
-                for (String path : List.of("/v1/jobs", "/readyz")) {
+                for (String path : List.of("/v1/jobs", "/readyz", "/catalog/jobs")) {
                     var busy = get(http, api, path, 503);
                     assertEquals("{\"error\":\"CATALOG_BUSY\"}", busy.body());
+                    assertTrue(busy.headers().firstValue("X-SkillMatch-Catalog-Policy").isEmpty());
                     assertEquals("1", busy.headers().firstValue("Retry-After").orElseThrow());
                 }
                 var error = assertThrows(IOException.class, () -> new CatalogClient(api.port()).page(FIRST));
@@ -70,7 +72,8 @@ class CatalogCapacityTest {
             for (var caller : callers) caller.get(8, SECONDS);
             get(http, api, "/readyz", 200);
             assertEquals(EMPTY, new CatalogClient(api.port()).page(FIRST));
-            assertEquals(CatalogReads.PARALLEL + 2, blocked.calls.get());
+            get(http, api, "/catalog/jobs", 200);
+            assertEquals(CatalogReads.PARALLEL + 3, blocked.calls.get());
         }
     }
 

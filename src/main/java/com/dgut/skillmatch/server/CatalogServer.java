@@ -21,10 +21,16 @@ public final class CatalogServer implements AutoCloseable {
     private static final int MAX_CONNECTIONS = 96;
     private static final int HTTP_THREADS = 40;
     private final CatalogReads reads;
+    private final Map<String, CatalogBrowse.Asset> assets;
     private final HttpServer http;
     private final ThreadPoolExecutor workers;
 
     CatalogServer(int port, CatalogReads.Source repository) throws IOException {
+        this(port, repository, false);
+    }
+
+    CatalogServer(int port, CatalogReads.Source repository, boolean browseEnabled) throws IOException {
+        assets = browseEnabled ? CatalogBrowse.load() : Map.of();
         reads = new CatalogReads(repository);
         http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 64);
         // 不在接入线程回退执行 SQL。HTTP 工作线程多于准入数，保留处理存活探针和快速拒绝的空间。
@@ -51,7 +57,8 @@ public final class CatalogServer implements AutoCloseable {
             System.setProperty("sun.net.httpserver.maxReqHeaderSize", "8192");
             var pool = config.open();
             try {
-                var server = new CatalogServer(config.port(), new CatalogRepository(pool::getConnection));
+                var server = new CatalogServer(config.port(), new CatalogRepository(pool::getConnection),
+                        config.browseEnabled());
                 var monitor = Executors.newSingleThreadScheduledExecutor(
                         Thread.ofPlatform().daemon().name("catalog-monitor").factory());
                 monitor.scheduleWithFixedDelay(server::logReads, 30, 30, TimeUnit.SECONDS);
@@ -93,7 +100,8 @@ public final class CatalogServer implements AutoCloseable {
             headers.set("X-Content-Type-Options", "nosniff");
             var request = exchange.getRequestHeaders();
             var host = request.getFirst("Host");
-            if (!("127.0.0.1:" + port()).equals(host) && !("localhost:" + port()).equals(host)
+            if (host == null || request.get("Host").size() != 1
+                    || (!("127.0.0.1:" + port()).equals(host) && !("localhost:" + port()).equals(host))
                     || request.containsKey("Origin")) {
                 send(exchange, 403, Map.of("error", "LOCAL_ONLY"));
                 return;
@@ -106,10 +114,21 @@ public final class CatalogServer implements AutoCloseable {
             var uri = exchange.getRequestURI();
             String path = uri.getRawPath();
             String query = uri.getRawQuery();
-            if (uri.isAbsolute() || uri.getRawAuthority() != null
+            if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getRawFragment() != null
                     || request.containsKey("Transfer-Encoding")
-                    || (request.containsKey("Content-Length") && !"0".equals(request.getFirst("Content-Length")))
-                    || (query != null && (!"/v1/jobs".equals(path) || query.length() > 64))) {
+                    || (request.containsKey("Content-Length") && !"0".equals(request.getFirst("Content-Length")))) {
+                send(exchange, 400, Map.of("error", "INVALID_REQUEST"));
+                return;
+            }
+            boolean browserJobs = "/catalog/jobs".equals(path);
+            if (path.startsWith("/catalog/")) {
+                CatalogBrowse.protect(headers);
+                if (assets.isEmpty() || (!browserJobs && !assets.containsKey(path))) {
+                    send(exchange, 404, Map.of("error", "NOT_FOUND"));
+                    return;
+                }
+            }
+            if (query != null && (query.length() > 64 || (!browserJobs && !"/v1/jobs".equals(path)))) {
                 send(exchange, 400, Map.of("error", "INVALID_REQUEST"));
                 return;
             }
@@ -120,7 +139,7 @@ public final class CatalogServer implements AutoCloseable {
                         reads.page(new CatalogPage.Window(0, 1));
                         send(exchange, 200, Map.of("status", "READY"));
                     }
-                    case "/v1/jobs" -> {
+                    case "/v1/jobs", "/catalog/jobs" -> {
                         CatalogPage.Window window;
                         try {
                             window = parse(query);
@@ -128,9 +147,20 @@ public final class CatalogServer implements AutoCloseable {
                             send(exchange, 400, Map.of("error", "INVALID_PAGE"));
                             return;
                         }
-                        send(exchange, 200, reads.page(window));
+                        var page = reads.page(window);
+                        if (browserJobs) {
+                            var result = CatalogBrowse.asWebPage(page);
+                            headers.set("X-SkillMatch-Catalog-Policy", "public-jobs-v1");
+                            send(exchange, 200, result);
+                        } else {
+                            send(exchange, 200, page);
+                        }
                     }
-                    default -> send(exchange, 404, Map.of("error", "NOT_FOUND"));
+                    default -> {
+                        var asset = assets.get(path);
+                        if (asset == null) send(exchange, 404, Map.of("error", "NOT_FOUND"));
+                        else asset.send(exchange);
+                    }
                 }
             } catch (CatalogReads.Busy e) {
                 headers.set("Retry-After", "1");
