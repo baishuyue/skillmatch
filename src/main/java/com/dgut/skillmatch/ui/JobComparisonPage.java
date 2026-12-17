@@ -8,6 +8,7 @@ import com.dgut.skillmatch.service.JobComparisonService.ComparedJob;
 import com.dgut.skillmatch.service.JobComparisonService.Comparison;
 import com.dgut.skillmatch.service.JobComparisonService.SkillCheck;
 import com.dgut.skillmatch.service.JobPreparationPlan;
+import com.dgut.skillmatch.service.IndividualPreparation;
 import com.dgut.skillmatch.service.JobPreparationPlan.Exercise;
 import com.dgut.skillmatch.service.JobComparisonService.UnavailableJobsException;
 import com.dgut.skillmatch.service.Session;
@@ -104,12 +105,28 @@ final class JobComparisonPage extends Page {
             if (plan.selected() - plan.notices().size() < 2) {
                 reason = "可一起规划的岗位不足两个。先看岗位详情核对条件，或换一个岗位对比。";
             } else if (!plan.missingSkills().isEmpty()) {
-                reason = "已自评的必需项里没有共同差距。先到技能画像补评："
+                reason = "已自评的必需项里没有共同差距。还可到技能画像补评："
                         + String.join("、", plan.missingSkills().stream().limit(3).toList()) + "。未评不代表不会。";
             } else {
-                reason = "暂无两个岗位都需要补的必需技能。请按下表分别准备，不必为了共用一份作品而额外练习。";
+                reason = "暂无两个岗位都需要补的必需技能，不必为了共用一份作品额外练习。";
             }
             card.getChildren().add(text(reason, "compare-note"));
+            if (comparison.profile().present()) {
+                var perJob = new VBox(8);
+                perJob.setId("compare-individual-next");
+                perJob.getChildren().add(text("分别准备这几个岗位", "compare-heading"));
+                for (var step : IndividualPreparation.fallback(comparison)) {
+                    var entry = new VBox(3);
+                    entry.setMinWidth(0);
+                    entry.getChildren().addAll(
+                            text(jobName(comparison, step.jobId()), "compare-heading"),
+                            text(step.reason(), "compare-note"),
+                            text(step.action(), "compare-goal-note"));
+                    if (!step.proof().isEmpty()) entry.getChildren().add(text("验收：" + step.proof(), "compare-note"));
+                    perJob.getChildren().add(entry);
+                }
+                card.getChildren().add(perJob);
+            }
             return card;
         }
 

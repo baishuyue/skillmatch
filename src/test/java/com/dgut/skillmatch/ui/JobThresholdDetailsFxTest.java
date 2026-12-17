@@ -68,6 +68,34 @@ class JobThresholdDetailsFxTest {
     }
 
     @Test
+    void disjointStudentSelectionRendersActionsAndProofAtRealComparisonEntry() throws Exception {
+        var snapshot = comparison(job(A, ANY, need(2, "Redis", 3)), job(B, ANY,
+                new SkillCheck(5, "SQL", RequirementType.REQUIRED, 4, null, Status.UNKNOWN)));
+        fx(() -> {
+            Platform.setImplicitExit(false);
+            var card = JobComparisonPage.targets(snapshot);
+            var window = new Stage();
+            try {
+                var root = new VBox(card);
+                window.setScene(new Scene(Navigator.scrollable(root), 480, 600));
+                window.show(); root.applyCss(); root.layout();
+                var fallback = (VBox) card.lookup("#compare-individual-next");
+                assertNotNull(fallback);
+                var first = (VBox) fallback.getChildren().get(1);
+                var second = (VBox) fallback.getChildren().get(2);
+                assertTrue(((Label) first.getChildren().getFirst()).getText().contains("单位甲"));
+                assertTrue(((Label) first.getChildren().getLast()).getText().contains("下架"));
+                assertTrue(((Label) second.getChildren().getFirst()).getText().contains("单位乙"));
+                assertTrue(((Label) second.getChildren().getLast()).getText().contains("未评不代表不会"));
+                assertTrue(fallback.lookupAll(".label").stream().map(Label.class::cast).allMatch(Label::isWrapText));
+                assertNull(JobComparisonPage.targets(comparison(job(A, ANY, need(2, "Redis", 3)),
+                        job(B, ANY, need(2, "Redis", 3)))).lookup("#compare-individual-next"));
+                return null;
+            } finally { window.close(); }
+        });
+    }
+
+    @Test
     void actualStudentCardKeepsQualificationAndDisplaysEachThresholdWithNativeKeyboard() throws Exception {
         var sql = need(1, "SQL", 3);
         var redis = need(10, "Redis", 5);

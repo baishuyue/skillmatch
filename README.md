@@ -1,5 +1,7 @@
 # SkillMatch 学生能力画像与人岗智能匹配平台
 
+[商业试点：岗位对比与准备建议](docs/commercial-complement.md) · 当前仅隔离验证，尚未开放公网。
+
 《Java 程序设计》期末作业 —— 学生能力画像与人岗智能匹配平台。
 技术栈:Java 21 + JavaFX 21(UI)+ MySQL 8.4(JDBC + HikariCP 连接池)+ Maven(便携版 3.9.9,Wrapper 备用)。
 
