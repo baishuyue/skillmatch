@@ -49,8 +49,20 @@ public final class SelfScopeGuard<M, R> {
 
     public SelfScopeGuard(RSAPublicKey trustedKey, Clock clock, ScopeReader<M> reader,
                           Comparison<M, R> comparison, ToLongFunction<R> rowId) {
-        this.clock = Objects.requireNonNull(clock);
-        this.gate = new ResourceSubjectGate(trustedKey, clock);
+        this(new ResourceSubjectGate(trustedKey, Objects.requireNonNull(clock)), clock, reader, comparison, rowId);
+    }
+
+    /** Synthetic proof only: an already pinned public key from trusted test startup. */
+    SelfScopeGuard(RSAPublicKey trustedKey, Clock clock, int proofPort, ScopeReader<M> reader,
+                   Comparison<M, R> comparison, ToLongFunction<R> rowId) {
+        this(new ResourceSubjectGate(trustedKey, Objects.requireNonNull(clock), proofPort),
+                clock, reader, comparison, rowId);
+    }
+
+    private SelfScopeGuard(ResourceSubjectGate gate, Clock clock, ScopeReader<M> reader,
+                           Comparison<M, R> comparison, ToLongFunction<R> rowId) {
+        this.clock = clock;
+        this.gate = gate;
         this.reader = Objects.requireNonNull(reader);
         this.comparison = Objects.requireNonNull(comparison);
         this.rowId = Objects.requireNonNull(rowId);

@@ -15,7 +15,7 @@ python3 server-preview/verify_boundary.py
 
 离线缓存不全时应先补齐，不要跳过编译、测试或改成仅设置 source/target。独立 POM 使用 Spring Boot parent 4.2.0 管理 Spring Security 7.2.0 和 JUnit Jupiter 6.1.3，显式指定 Nimbus JOSE JWT 10.9.1。BOM 和 Maven 严格校验选项不等同于传递依赖锁定、签名认证或许可证审核。
 
-- 预期 2 组 94 项：35 项认证约束、59 项授权与原推荐核心联测。错误、失败、跳过均须为 0。这不是桌面端回归数，也不能代替真实登录或数据库测试。
+- 保留原版 35 项认证约束、59 项授权与原推荐核心联测；另有 10 项合成发行方受信启动配置测试。错误、失败、跳过均须为 0。这不是桌面端回归数，也不能代替真实登录或数据库测试。
 - 生成测试源时，仅复制 POM 逐项列出的 9 个主源和 2 个合成测试源。脚本核对路径、逐字节内容、测试类、报告分母，以及主输出和薄 JAR 的精确白名单（25 个身份包类和 3 个元数据文件）。它不负责检查生产部署或桌面制品。
 - 合成签名材料只在测试进程内生成。不要使用真实密钥或令牌。不要上传本地报告、调试输出或构建目录。
 
@@ -29,7 +29,7 @@ python3 server-preview/verify_boundary.py
 
 ## 可选：隔离 MySQL 联测
 
-只验证合成身份、本人自评、**预先固定**的 AB / ABD / ABDE 岗位收据。完整批次与独立批准元组必须相符；不使用真实岗位、生产 DAO 或 `MatchScopeSql`。默认 94 项不启动数据库，也不计入以下 35 项。不要在已有实例、应用库或包含真实数据的环境运行。
+只验证合成身份、本人自评、**预先固定**的 AB / ABD / ABDE 岗位收据。完整批次与独立批准元组必须相符；不使用真实岗位、生产 DAO 或 `MatchScopeSql`。上述默认 104 项不启动数据库，也不计入以下 35 项。不要在已有实例、应用库或包含真实数据的环境运行。
 
 1. 独立验收方新建一次性 MySQL 8.4 实例，仅监听 `127.0.0.1` 随机高端口，关闭名称解析，使用临时 CA 和含该 IP 的服务证书。核实进程、启动时间、数据目录、端口、UUID 和事务事件采集。新建空库 `m1d_case`（utf8mb4_0900_bin），创建本机限定、口令独立、强制 TLS 的 `m1d_reader`、`m1d_writer`、`m1d_observer`。管理员仅在该空库载入一次 [合成表及列授权](src/test/resources/joint-snapshot.sql)。测试没有删表或重置逻辑。
 2. 观察账号仅能读取验收方的 `m1d_watch.reader_transactions` 安全定义者视图：限定 `performance_schema.threads` 中 `PROCESSLIST_USER='m1d_reader'` 的前台连接，按 THREAD_ID 左联 events_transactions_current，返回 PROCESSLIST_ID、THREAD_ID、EVENT_ID、STATE、ACCESS_MODE、ISOLATION_LEVEL、AUTOCOMMIT。读、写、观察账号都不直授观察底表。无正向事务证据不能算通过。
@@ -41,6 +41,12 @@ mvn -o -C -B -ntp -f server-preview/pom.xml -DfailIfNoTests=true -Dtest=JdbcJoin
 ```
 
 先独立核签发登记，再以两条新只读连接分帧读取。每帧首条 InnoDB 一致读取得批次世代与 UTC；授权及延迟自评必须是同一事务事件。显式回滚并断开后才计算或返回。数据库世代按写入协议推进，不能代替新读取序号。覆盖拒绝先于自评、同量换岗、并发改分、撤回和恢复、上游到期、查询故障与回调生命周期。回滚前、回滚后、关闭后报错是测试注入；回滚前报错只核实断开，不声称观察到显式回滚。验收后销毁隔离实例、临时身份与密钥。
+
+## 隔离发行方验证配置
+
+原版配置不变。另有仅包内装配方能设定的实验配置，以明确的回环 HTTPS 端口确定完整 issuer，不允许调用方选择发行方或密钥。仅该配置要求原始 scope 同时且仅有 `openid`、`skillmatch:self:compare`，以单个空格分隔。构造器仍使用已受信的公开 RSA 密钥；默认构建及运行不执行网络发现，也不接受生产身份。
+
+另有 [实际协议同链验收](protocol-proof/README.md)：用本机 HTTPS 的合成授权服务器完成授权码与 S256 交换，再将访问令牌交给实际两份薄 JAR。单独运行，不改变默认构建或桌面登录。
 
 ## 尚未验证
 

@@ -24,6 +24,7 @@ OWN_CLASSES = {
 }
 TESTS = {
     "com.dgut.skillmatch.server.identity.ResourceSubjectGateTest": 35,
+    "com.dgut.skillmatch.server.identity.PinnedProofProfileTest": 10,
     "com.dgut.skillmatch.recommendation.SyntheticAuthenticatedPreviewTest": 59,
 }
 

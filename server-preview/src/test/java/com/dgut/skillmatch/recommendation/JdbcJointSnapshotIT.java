@@ -118,7 +118,7 @@ class JdbcJointSnapshotIT implements JdbcScopeReader.Probe {
         try (var reader = reader()) {
             int startFrame = frames;
             var guard = new SelfScopeGuard<Member, Row>(OfflineIssuer.PUBLIC, clock, reader, (bound, source, ids) -> {
-                var rows = SyntheticAuthenticatedPreviewTest.preview(bound, () -> {
+                var rows = SyntheticComparisonBridge.preview(bound, () -> {
                     var frame = source.readFresh();
                     assertEquals(0, id, "ranking must hold no session");
                     assertEquals(frames - startFrame, frame.serial());
