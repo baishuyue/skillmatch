@@ -91,7 +91,7 @@ public class JobDetailPage extends Page {
     private final StatCard coverageCard = new StatCard(Icon.SQUARE,
             Icon.ACCENT, "—", "平均覆盖率");
     private final StatCard rankCard = new StatCard(Icon.TRIANGLE,
-            Icon.SUCCESS, "—", "你的排名");
+            Icon.SUCCESS, "—", "模拟样本内排名");
     private final FlowPane hotSkillsBox = new FlowPane(8, 6);
     private final Label salaryCompareLabel = new Label();
     private final Label sampleLabel = new Label("加载中…");
@@ -253,7 +253,7 @@ public class JobDetailPage extends Page {
         salaryCompareLabel.setMaxWidth(Double.MAX_VALUE);
         Card salaryCard = new Card("薪资对比(模拟)", salaryCompareLabel);
 
-        Card adviceCard = new Card("准备建议(模拟)", adviceBox);
+        Card adviceCard = new Card("下一步怎么准备", adviceBox);
 
         competitionPane = new VBox(14, indexCard, statRow, hotCard, salaryCard,
                 adviceCard);
@@ -553,10 +553,9 @@ public class JobDetailPage extends Page {
         }
 
         salaryCompareLabel.setText(salaryComparisonText(competition));
-        sampleLabel.setText(competition.insufficient()
-                ? "候选人样本不足,仅供参考"
-                : "以上为模拟口径:演示学生 + " + PeerPool.SYNTHETIC_COUNT
-                        + " 名合成同伴聚合,非真实申请人统计");
+        String sample = competition.insufficient() ? "模拟样本不足。"
+                : "模拟样本含 " + PeerPool.SYNTHETIC_COUNT + " 名合成同伴，不是真实申请人统计。";
+        sampleLabel.setText(sample + "样本内排名不代表招聘方排名；投递时间请核对招聘方公告。");
 
         adviceBox.getChildren().clear();
         for (int i = 0; i < competition.suggestions().size(); i++) {

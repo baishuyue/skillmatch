@@ -164,7 +164,7 @@ public class JobCompetitionService {
         int unratedRequired = subjectLevels == null ? required.size()
                 : (int) required.stream().filter(js -> !subjectLevels.containsKey(js.skillId())).count();
         List<String> suggestions = suggestions(subjectLevels, requiredByWeight, byWeightDesc(preferred),
-                index, hotSkills);
+                hotSkills);
         boolean insufficient = pool.size() < JobCompetitionCalculator.MIN_CANDIDATES;
         return new CompetitionResult(index, level, pool.size(),
                 aggregates.matchedCount(), aggregates.matchRate(),
@@ -240,7 +240,7 @@ public class JobCompetitionService {
     private static List<String> suggestions(Map<Long, Integer> subjectLevels,
                                              List<JobSkill> requiredByWeight,
                                              List<JobSkill> preferredByWeight,
-                                             double index, List<String> hotSkills) {
+                                             List<String> hotSkills) {
         List<String> result = new ArrayList<>();
         boolean missingRequired = requiredByWeight.isEmpty();
         if (missingRequired) {
@@ -252,9 +252,9 @@ public class JobCompetitionService {
         }
         if (subjectLevels == null) {
             if (!missingRequired) {
-                result.add("岗位核心技能:「" + String.join("、", hotSkills)
-                        + "」为权重最高的必需技能,可优先准备。");
-                result.add(levelAdvice(index));
+                result.add("当前岗位记录将「" + String.join("、", hotSkills) + "」列为必需技能。");
+                result.add("可用项目或练习说明你如何使用「" + hotSkills.getFirst()
+                        + "」：写清你做了什么，以及怎样验证结果。");
             }
             return result;
         }
@@ -289,17 +289,6 @@ public class JobCompetitionService {
             result.add("按已填自评，所有已列必需技能均达到参考要求；可准备项目作品用于说明。");
         }
         return result;
-    }
-
-    /** 竞争等级 → 准备节奏建议(正向措辞,不做负向评价)。 */
-    private static String levelAdvice(double index) {
-        if (index > JobCompetitionCalculator.HIGH_LOWER_BOUND) {
-            return "模拟竞争度较高:可尽早投递,并在简历中突出项目与实习经历。";
-        }
-        if (index >= JobCompetitionCalculator.LOW_UPPER_BOUND) {
-            return "模拟竞争度中等:按既定节奏准备即可,可适当突出差异化技能。";
-        }
-        return "模拟竞争度较低:可把握窗口期投递,同时补齐岗位核心技能。";
     }
 
     private static String firstNames(List<JobSkill> skills) {

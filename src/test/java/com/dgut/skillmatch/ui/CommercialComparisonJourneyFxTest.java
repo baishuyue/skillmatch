@@ -1,5 +1,6 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.competition.PeerPool;
 import com.dgut.skillmatch.model.*;
 import com.dgut.skillmatch.repository.*;
 import com.dgut.skillmatch.repository.JobComparisonDao.*;
@@ -18,6 +19,8 @@ import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.function.Executable;
 import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -33,6 +36,8 @@ class CommercialComparisonJourneyFxTest {
     private final AtomicBoolean preferredOnly = new AtomicBoolean();
     private final AtomicBoolean unlisted = new AtomicBoolean();
     private final AtomicBoolean withdrawn = new AtomicBoolean();
+    private final AtomicReference<Double> forcedPeerCoverage = new AtomicReference<>();
+    private final List<Executable> competitionChecks = new ArrayList<>();
     private Stage stage; private Parent root; private Navigator nav;
     private static Listing listing(long id,String title,String company) {
         return new Listing(id,title,company,"广州",null,null,EmploymentType.BOTH,WorkMode.ONSITE,
@@ -108,7 +113,7 @@ class CommercialComparisonJourneyFxTest {
     private void showCompetition() throws Exception {
         run(()->root.lookupAll(".tab-toggle").stream().map(Button.class::cast)
                 .filter(btn->"竞争分析".equals(btn.getText())).findFirst().orElseThrow().fire());
-        await("competition analysis tab visible",()->visibleText("准备建议(模拟)"));
+        await("competition analysis tab visible",()->visibleText("竞争分析(模拟)"));
     }
     private String cardValue(String id) {
         return ((Label) root.lookup("#competition-"+id+" .stat-value")).getText();
@@ -148,6 +153,32 @@ class CommercialComparisonJourneyFxTest {
     private void compare() throws Exception {
         run(()->{assertFalse(button("compare-open").isDisabled()); button("compare-open").fire();});
         await("fresh comparison",()->root.lookup("#compare-matrix")!=null);
+    }
+    /** Two controlled peer populations; each screen still uses the real service and scoring formula. */
+    private void comparePeerExtremes(Listing role, String evidence, boolean allRequiredRated) throws Exception {
+        try {
+            for (boolean high : List.of(false, true)) {
+                forcedPeerCoverage.set(high ? 1.0 : 0.0);
+                openDetail(role); showCompetition();
+                var labels=fx(()->root.lookupAll(".label").stream().map(Label.class::cast)
+                        .filter(CommercialComparisonJourneyFxTest::visible).map(Label::getText)
+                        .filter(Objects::nonNull).toList());
+                var rank=fx(()->cardValue("rank"));
+                var index=fx(()->((Label)root.lookup("#competition-index")).getText());
+                var expectedRank=allRequiredRated ? (high ? "121 / 121" : "1 / 121") : "—";
+                String id=sessions.session().username()+" "+role.title()+" "+(high?"high":"low");
+                competitionChecks.add(()->assertAll(id,
+                    ()->assertEquals(high ? "81.7" : "21.7",index,"raw simulation index unchanged"),
+                    ()->assertTrue(labels.contains(high ? "高竞争" : "低竞争")),
+                    ()->assertEquals(expectedRank,rank),
+                    ()->assertTrue(labels.stream().anyMatch(x->x.contains(evidence))),
+                    ()->assertFalse(labels.stream().anyMatch(x->x.contains("尽早投递") || x.contains("把握窗口期")
+                            || x.contains("按既定节奏")),"simulation is not evidence of a real hiring window"),
+                    ()->assertTrue(labels.contains("模拟样本内排名")),
+                    ()->assertTrue(labels.stream().anyMatch(x->x.contains("不代表招聘方排名")))));
+                backToComparison();
+            }
+        } finally { forcedPeerCoverage.set(null); }
     }
     private void checkUnprofiledMissingSkillsInDetail() throws Exception {
         unlisted.set(true);
@@ -210,8 +241,20 @@ class CommercialComparisonJourneyFxTest {
         when(students.findByUserId(alice.userId())).thenReturn(Optional.of(new Student(701,alice.userId(),
                 "test-only",alice.realName(),null,null,EducationLevel.BACHELOR,2028,null,false)));
         when(studentSkills.listByStudent(701)).thenReturn(List.of(new StudentSkill(701,1,1,null)));
-        when(ctx.jobCompetitionService()).thenReturn(new JobCompetitionService(new AccessService(users,students),
+        var competition=spy(new JobCompetitionService(new AccessService(users,students),
                 jobDao,skillDao,students,majors,studentSkills,categories));
+        doAnswer(invocation->{
+            Double coverage=forcedPeerCoverage.get();
+            if (coverage==null) return invocation.callRealMethod();
+            var peers=java.util.stream.IntStream.range(0,PeerPool.SYNTHETIC_COUNT)
+                    .mapToObj(i->new PeerPool.Peer("QA"+i,1L,1L,"测试",coverage,0,0,false,0,0)).toList();
+            // Static fixtures are scoped to this analysis call on the JavaFX worker thread.
+            try (var fixture=mockStatic(PeerPool.class)) {
+                fixture.when(()->PeerPool.syntheticPeers(anyList(),anyList())).thenReturn(peers);
+                return invocation.callRealMethod();
+            }
+        }).when(competition).analyze(any(),anyLong());
+        when(ctx.jobCompetitionService()).thenReturn(competition);
         when(interests.getInterestState(any(),anyLong())).thenReturn(new JobInterestService.InterestState(false,false));
         // The real service enforces roles and computes unknown/gap/qualification from one DAO snapshot.
         JobComparisonService service;
@@ -268,6 +311,8 @@ class CommercialComparisonJourneyFxTest {
                 assertEquals(expectedRank+" / 121",cardValue("rank"),"an optional unknown does not suppress a valid rank");
             });
             backToComparison();
+            comparePeerExtremes(a,"已填自评中，「Redis」低于该岗位要求",true);
+            comparePeerExtremes(b,"必需技能「SQL」尚未自评",false);
             mixed.set(true);
             openDetail(b); showCompetition();
             run(()->{
@@ -340,7 +385,9 @@ class CommercialComparisonJourneyFxTest {
             add(0,1); add(1,2); compare();
             run(()->{assertTrue(text("暂无学生档案")); assertTrue(text("不能判断个人练习需求")); assertNull(root.lookup("#compare-individual-next"));
                 assertFalse(text("Redis是该岗位必需项"));});
+            comparePeerExtremes(b,"可用项目或练习说明你如何使用「SQL」",false);
             checkUnprofiledMissingSkillsInDetail();
+            assertAll("actual detail tab: three evidence states × two simulation populations",competitionChecks);
             // Explicit synthetic boundary: all job/interest/dictionary access is read-only. No JDBC claim.
             verify(jobs,atLeastOnce()).searchPublishedJobs(any(),any());
             verify(jobs,atLeastOnce()).getJobDetail(any(),eq(b.id()));
