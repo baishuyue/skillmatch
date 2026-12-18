@@ -17,11 +17,23 @@ public final class SessionManager {
     private Long targetStudentId;
     private String targetStudentNo;
     private String targetStudentName;
+    private final java.util.Set<Runnable> scopedViewClosers = new java.util.LinkedHashSet<>();
     private Runnable clearIndependentViews = () -> {};
 
     /** 独立窗口不在主场景树内，切换账号或工作区时必须主动清空。 */
     void onContextChange(Runnable clearViews) {
         clearIndependentViews = clearViews;
+    }
+
+    /** Keep short-lived private dialogs scoped to their original session/workspace. FX thread only. */
+    Runnable whileContextActive(Runnable closeView) {
+        scopedViewClosers.add(closeView);
+        return () -> scopedViewClosers.remove(closeView);
+    }
+
+    private void clearViews() {
+        for (Runnable close : java.util.List.copyOf(scopedViewClosers)) close.run();
+        clearIndependentViews.run();
     }
 
     public void login(Session session) {
@@ -70,14 +82,14 @@ public final class SessionManager {
 
     /** 打开学生工作区(老师辅导 / 管理员测试)。 */
     public void openStudent(long studentId, String studentNo, String name) {
-        clearIndependentViews.run();
+        clearViews();
         this.targetStudentId = studentId;
         this.targetStudentNo = studentNo;
         this.targetStudentName = name;
     }
 
     public void clearTarget() {
-        clearIndependentViews.run();
+        clearViews();
         this.targetStudentId = null;
         this.targetStudentNo = null;
         this.targetStudentName = null;

@@ -1,5 +1,6 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.exception.BusinessException;
 import com.dgut.skillmatch.model.ApplicationEvent;
 import com.dgut.skillmatch.model.ApplicationStage;
 import com.dgut.skillmatch.model.Job;
@@ -348,6 +349,8 @@ public final class ApplicationTrackerPage extends Page {
                 label("下次跟进（首页提醒，结束时清除）", "form-label"), dateRow,
                 label("个人备注 · 最多 " + ApplicationTrackerService.NOTE_LIMIT + " 字", "form-label"),
                 reflect, note, practice, error);
+        VBox conflict = conflictRecovery(dialog, session, jobId);
+        body.getChildren().add(conflict);
         pane.setContent(body);
         pane.getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         Button ok = (Button) pane.lookupButton(ButtonType.OK);
@@ -369,6 +372,7 @@ public final class ApplicationTrackerPage extends Page {
                 dialog.close();
                 return;
             }
+            if (saving || conflict.isVisible()) return; // Never retry a superseded revision.
             String text;
             if (reflect.isSelected()) {
                 String actionText = trimReflectionInput(practiced.getText());
@@ -402,11 +406,78 @@ public final class ApplicationTrackerPage extends Page {
                         }
                     }, failure -> {
                         saving = false;
+                        if (!active(session)) {
+                            dialog.close();
+                            return;
+                        }
                         pane.setDisable(false);
-                        error.setText(UI.text(failure));
+                        if (failure instanceof BusinessException ex && "BIZ-TRACK-STALE".equals(ex.getErrorCode())) {
+                            ok.setDisable(true);
+                            error.setText("本次修改未保存：这条记录在编辑期间已变化。草稿仍在，可先复制需要的内容。");
+                            conflict.setVisible(true);
+                            dialog.getDialogPane().getScene().getWindow().sizeToScene();
+                        } else {
+                            error.setText(UI.text(failure));
+                        }
                     });
         });
-        dialog.showAndWait();
+        var unsubscribe = sessions.whileContextActive(() -> {
+            if (dialog.isShowing()) pane.getScene().getWindow().hide();
+        });
+        try {
+            dialog.showAndWait();
+        } finally {
+            unsubscribe.run();
+        }
+    }
+
+    /** Read-only comparison after an optimistic-lock rejection; never rebase or submit the draft. */
+    private VBox conflictRecovery(Dialog<Void> dialog, Session session, long jobId) {
+        TextArea latest = new TextArea();
+        latest.setId("application-conflict-latest");
+        latest.setAccessibleText("本次读取的最新记录，仅本人填写");
+        latest.setEditable(false);
+        latest.setWrapText(true);
+        latest.setPrefRowCount(3);
+        latest.setVisible(false);
+        latest.managedProperty().bind(latest.visibleProperty());
+        Button view = new Button("核对最新记录");
+        view.setId("application-conflict-read");
+        view.setOnAction(event -> {
+            if (!active(session)) { dialog.close(); return; }
+            view.setDisable(true);
+            latest.setText("正在读取…");
+            latest.setVisible(true);
+            dialog.getDialogPane().getScene().getWindow().sizeToScene();
+            UI.db(() -> ctx.applicationTracker().history(session, jobId), rows -> {
+                if (!dialog.isShowing()) return;
+                if (!active(session)) { dialog.close(); return; }
+                view.setDisable(false);
+                if (rows.isEmpty()) {
+                    latest.setText("未读到该岗位的已保存记录。草稿未保存。");
+                } else {
+                    var row = rows.getFirst(); // history is newest event first, for this student and job only
+                    latest.setText("已保存 · 本人记录 · " + UI.dateTime(row.createdAt())
+                            + "\n阶段：" + row.stage().label()
+                            + "　跟进：" + (row.followUpOn() == null ? "未设置" : row.followUpOn())
+                            + "\n备注：" + (row.note() == null ? "未填写" : row.note()));
+                }
+            }, error -> {
+                if (!dialog.isShowing()) return;
+                if (!active(session)) { dialog.close(); return; }
+                view.setDisable(false);
+                latest.setText("未能读取最新记录。草稿未保存，可重新核对。");
+            });
+        });
+        Button discard = button("放弃草稿并刷新列表", "btn-ghost", () -> {
+            dialog.close();
+            if (active(session)) refresh();
+        });
+        discard.setId("application-conflict-refresh");
+        VBox panel = new VBox(5, row(view, discard), latest);
+        panel.setVisible(false);
+        panel.managedProperty().bind(panel.visibleProperty());
+        return panel;
     }
 
     private void remove(ApplicationEvent item) {

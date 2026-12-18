@@ -1,5 +1,7 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.exception.BusinessException;
+import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.model.*;
 import com.dgut.skillmatch.service.*;
 import javafx.application.Platform;
@@ -9,10 +11,13 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.invocation.InvocationOnMock;
+import org.mockito.stubbing.Answer;
 
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -29,11 +34,27 @@ class PracticeReflectionFxTest {
     private final AppContext ctx = mock(AppContext.class);
     private final AtomicReference<List<ApplicationEvent>> journal =
             new AtomicReference<>(List.of(event(51,"之前的自由备注")));
+    private final AtomicReference<Answer<Boolean>> saveReply = new AtomicReference<>(this::appendEvent);
+    private final AtomicReference<Answer<List<ApplicationEvent>>> historyReply =
+            new AtomicReference<>(i->journal.get());
     private Stage stage;
     private ApplicationTrackerPage page;
     private static ApplicationEvent event(long id,String note) {
         return new ApplicationEvent(id,707,"后端开发","云帆","广州",JobStatus.PUBLISHED,
                 ApplicationStage.PREPARING,null,note,LocalDateTime.of(2026,1,5,9,0));
+    }
+    private boolean appendEvent(InvocationOnMock i) {
+        var current=journal.get().getFirst();
+        if (current.id()!=i.getArgument(2,Long.class)) throw staleError();
+        var next=new ApplicationEvent(current.id()+1,current.jobId(),current.title(),current.company(),current.city(),
+                current.jobStatus(),i.getArgument(3),i.getArgument(4),i.getArgument(5),current.createdAt().plusMinutes(1));
+        var events=new ArrayList<>(journal.get());
+        events.addFirst(next);
+        journal.set(List.copyOf(events));
+        return true;
+    }
+    private static BusinessException staleError() {
+        return new BusinessException("BIZ-TRACK-STALE", "进度已变更");
     }
     private static <T> T fx(Callable<T> f) throws Exception {
         var task=new FutureTask<>(f);
@@ -59,9 +80,12 @@ class PracticeReflectionFxTest {
         return root.lookupAll(".label").stream().filter(Label.class::isInstance).map(Label.class::cast)
                 .anyMatch(l->text.equals(l.getText()));
     }
+    private boolean boardReady() {
+        var card=page.lookup("#application-job-707");
+        return card!=null && !card.isDisabled() && !button(page,"刷新").isDisabled();
+    }
     private DialogPane open(String action) throws Exception {
-        Button b=await(()->page.lookup("#application-job-707")!=null && !page.lookup("#application-job-707").isDisabled()
-                ? button(page,action):null);
+        Button b=await(()->boardReady()?button(page,action):null);
         Platform.runLater(b::fire); // showAndWait starts a nested JavaFX event loop
         return await(this::dialog);
     }
@@ -82,16 +106,20 @@ class PracticeReflectionFxTest {
         when(ctx.navigator()).thenReturn(nav);
         when(ctx.applicationTracker()).thenReturn(tracker);
         when(tracker.board(alice)).thenAnswer(i->List.of(journal.get().getFirst()));
-        when(tracker.history(alice,707)).thenAnswer(i->journal.get());
-        when(tracker.save(eq(alice),eq(707L),eq(51L),eq(ApplicationStage.PREPARING),isNull(),anyString()))
-                .thenAnswer(i->{journal.set(List.of(event(52,i.getArgument(5)),journal.get().getFirst()));return true;});
+        // Install the stubs before mounting the UI. A scenario changes only its own reply via an
+        // atomic reference, never Mockito's stubbing state while a JavaFX worker can call a mock.
+        when(tracker.history(alice,707)).thenAnswer(i->historyReply.get().answer(i));
+        when(tracker.save(eq(alice),eq(707L),anyLong(),any(),any(),any()))
+                .thenAnswer(i->saveReply.get().answer(i));
         run(()->{
             Platform.setImplicitExit(false);
             sessions.login(alice);
             page=new ApplicationTrackerPage(ctx,sessions,null); page.build();
             stage=new Stage(); stage.setScene(new Scene(page,680,660)); stage.show();
-            page.refresh();
+            page.refresh(); // One initial load (the test does not use Navigator.swap()).
         });
+        await(()->boardReady() && has(page,"之前的自由备注")?true:null);
+        verify(tracker,times(1)).board(alice);
     }
     @AfterEach void close() throws Exception {
         if(stage!=null)run(()->{
@@ -172,6 +200,98 @@ class PracticeReflectionFxTest {
         });
         assertEquals(List.of(event(51,"之前的自由备注")),journal.get());
         verify(tracker,never()).save(any(),anyLong(),anyLong(),any(),any(),any());
+    }
+    private DialogPane rejectDraft() throws Exception {
+        saveReply.set(i->{
+            if(i.getArgument(2,Long.class)==51L)throw staleError();
+            return appendEvent(i);
+        });
+        var d=open("更新进度");
+        run(()->{practice(d,"我的草稿","未通过"); save(d);});
+        await(()->((Button)d.lookup("#application-save")).isDisabled()
+                && d.lookup("#application-conflict-read").isVisible()
+                && ((Label)d.lookup("#application-error")).getText().contains("本次修改未保存")?true:null);
+        return d;
+    }
+    private static String comparison(DialogPane d) {
+        return ((TextArea)d.lookup("#application-conflict-latest")).getText();
+    }
+    @Test void conflictComparesWithoutRebasingThenUserDiscardsAndReopensLatest() throws Exception {
+        var d=rejectDraft();
+        verify(tracker,never()).history(any(),anyLong());
+        var latest=new ApplicationEvent(64,707,"后端开发","云帆","广州",JobStatus.PUBLISHED,
+                ApplicationStage.INTERVIEW,java.time.LocalDate.of(2027,1,5),"另一处已保存的面试",
+                LocalDateTime.of(2026,12,18,13,0));
+        journal.set(List.of(latest,event(51,"之前的自由备注")));
+        run(()->{save(d); ((Button)d.lookup("#application-conflict-read")).fire();});
+        await(()->comparison(d).contains("另一处已保存的面试")?true:null);
+        assertTrue(fx(()->comparison(d).contains("2027-01-05") && comparison(d).contains(ApplicationStage.INTERVIEW.label())));
+        assertFalse(fx(()->((TextArea)d.lookup("#application-conflict-latest")).isEditable()));
+        assertEquals("我的草稿",fx(()->((TextField)d.lookup("#practice-action")).getText()));
+        verify(tracker,times(1)).save(eq(alice),eq(707L),anyLong(),any(),any(),any());
+        run(()->((Button)d.lookup("#application-conflict-refresh")).fire());
+        await(()->dialog()==null && has(page,"另一处已保存的面试")?true:null);
+        var next=open("更新进度");
+        assertEquals("另一处已保存的面试",fx(()->((TextArea)next.lookup("#application-note")).getText()));
+        assertTrue(fx(()->!next.lookup("#application-conflict-read").getParent().getParent().isManaged()));
+        run(()->{((TextArea)next.lookup("#application-note")).setText("重新核对后修改");save(next);});
+        await(()->dialog()==null && boardReady() && has(page,"重新核对后修改")?true:null);
+        verify(tracker).save(alice,707,64,ApplicationStage.INTERVIEW,java.time.LocalDate.of(2027,1,5),"重新核对后修改");
+    }
+    @Test void conflictReadFailureIsNotDeletionAndEmptyHistoryDoesNotRecreate() throws Exception {
+        var d=rejectDraft();
+        var firstRead=new AtomicBoolean(true);
+        historyReply.set(i->{
+            if(firstRead.getAndSet(false))throw new RuntimeException("test");
+            return List.of();
+        });
+        run(()->((Button)d.lookup("#application-conflict-read")).fire());
+        await(()->comparison(d).contains("未能读取")?true:null);
+        assertFalse(fx(()->comparison(d).contains("已删除")));
+        run(()->((Button)d.lookup("#application-conflict-read")).fire());
+        await(()->comparison(d).contains("未读到")?true:null);
+        assertTrue(fx(()->((Button)d.lookup("#application-save")).isDisabled()));
+        assertEquals("未通过",fx(()->((TextField)d.lookup("#practice-observation")).getText()));
+        verify(tracker,times(1)).save(eq(alice),eq(707L),anyLong(),any(),any(),any());
+    }
+    @Test void ordinaryValidationRemainsEditableAndCanRetrySameVersion() throws Exception {
+        var firstSave=new AtomicBoolean(true);
+        saveReply.set(i->{
+            if(firstSave.getAndSet(false))throw new ValidationException("跟进日期无效");
+            return appendEvent(i);
+        });
+        var d=open("更新进度");
+        run(()->save(d));
+        await(()->((Label)d.lookup("#application-error")).getText().contains("跟进日期无效")?true:null);
+        assertFalse(fx(()->d.lookup("#application-save").isDisabled()));
+        assertFalse(fx(()->d.lookup("#application-conflict-read").getParent().getParent().isVisible()));
+        run(()->{((TextArea)d.lookup("#application-note")).setText("改后重试");save(d);});
+        await(()->dialog()==null && boardReady() && has(page,"改后重试")?true:null);
+        verify(tracker,times(2)).save(eq(alice),eq(707L),eq(51L),any(),any(),any());
+    }
+    @Test void switchingStudentDuringReadClosesDraftAndDropsLateEvidence() throws Exception {
+        var d=rejectDraft();
+        var in=new CountDownLatch(1); var release=new CountDownLatch(1);
+        var readThread=new AtomicReference<Thread>();
+        historyReply.set(i->{
+            readThread.set(Thread.currentThread());
+            in.countDown();
+            if(!release.await(5,TimeUnit.SECONDS))throw new AssertionError("timed out");
+            return List.of(event(97,"不应出现的私人备注"));
+        });
+        try {
+            run(()->((Button)d.lookup("#application-conflict-read")).fire());
+            assertTrue(in.await(5,TimeUnit.SECONDS));
+            run(()->sessions.login(bob));
+            await(()->dialog()==null?true:null);
+        } finally {release.countDown();}
+        Thread worker=readThread.get();
+        worker.join(5000);
+        assertFalse(worker.isAlive(),"background history request must finish");
+        // The worker has queued its completion before this FX barrier: test the actual late callback.
+        assertFalse(fx(()->comparison(d).contains("不应出现")));
+        verify(tracker,never()).history(eq(bob),anyLong());
+        verify(tracker,times(1)).save(any(),anyLong(),anyLong(),any(),any(),any());
     }
     @Test void staleDialogCannotSaveAsEitherStudentAfterContextChange() throws Exception {
         var d=open("更新进度");
