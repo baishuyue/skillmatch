@@ -20,6 +20,12 @@
 3. 确认零失败、零错误、无未解释的跳过。跨时区回归可分别在 `TZ=Asia/Shanghai`、`UTC` 和 `America/Los_Angeles` 下重复本步骤，专项测试为 `BusinessTimeIntegrationTest`、`AuditQueryServiceTest` 及 `JobAlertServiceTest`。
 4. JavaFX 原生库与构建平台相关。在 Windows 目标机重建并测试，不把 Linux 的打包结果当成 Windows 安装包。在真实 Windows、中文路径、100% / 125% / 150% 显示缩放下，用 `run.bat` 和发布制品分别检查启动、数据库不可用提示、三角色登录、岗位筛选、推荐详情、导出与退出重开。脚本桩和无头测试不能代替这一步。
 
+### 单独核对交付 JAR 的数据库脚本
+
+在与制品对应的可信源码检出中执行 `bash scripts/check-release.sh --check-sql-artifact "/path/to/skillmatch-shaded.jar"`（JDK 21，Git Bash 也可用）。这一步不读项目 `.env`、不连接数据库、不解压或运行候选应用。完整发布检查在复制成品前也会执行相同检查。
+
+成功显示 `SQL_ARTIFACT_PASS files=12`：包括求职手账 `application_events.sql` 在内的十二份 SQL 资源在 JAR 中各一份，与源码逐字节相同。缺少、多出、重名、出现版本覆盖或内容不一致都会停止。新增迁移时同步审查脚本清单及测试。这只证明 SQL 被正确打包，不证明已在旧库执行、学生记录已恢复、JAR 其余内容可信，不能替代 MySQL 升级/恢复演练和完整发布检查。
+
 ## 3. 放行与回退
 
 - [ ] 在同规格副本完成数据库备份恢复演练，记录旧提交、数据库版本、迁移所需时间、允许数据损失和恢复时限；发布失败先停写，保留现场和新增记录，按验证过的恢复方案回退应用与数据，不直接覆盖新数据。

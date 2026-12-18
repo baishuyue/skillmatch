@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 # 仅供本机独立测试实例。复制到临时目录,让评估报告不再覆盖仓库里的历史快照。
 set -euo pipefail
-cd "$(dirname "$0")/.."
-root="$PWD"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+check_sql_artifact() {
+  "${JAVA_HOME:+$JAVA_HOME/bin/}java" "$root/scripts/ci/SqlArtifactCheck.java" \
+    "$root/src/main/resources/sql" "$1"
+}
+# No .env, Maven, database, SQL execution or application class loading for this mode.
+if (( $# )); then
+  [[ $# == 2 && $1 == --check-sql-artifact ]] || { echo '用法：check-release.sh [--check-sql-artifact JAR]' >&2; exit 2; }
+  check_sql_artifact "$2"
+  exit
+fi
+cd "$root"
 require_demo() {
   if [[ "${SKILLMATCH_DB_MODE:-demo}" != demo ]]; then
     echo "请在独立演示/测试环境验证，不得连接受管数据库。" >&2
@@ -37,6 +47,7 @@ else
 fi
 jars=(target/*-shaded.jar)
 [[ "${#jars[@]}" == 1 && -f "${jars[0]}" ]]
+check_sql_artifact "${jars[0]}"
 jar tf "${jars[0]}" | tr -d '\r' > entries.txt
 for entry in META-INF/MANIFEST.MF com/dgut/skillmatch/Launcher.class META-INF/services/java.sql.Driver sql/schema.sql css/app.css \
     com/dgut/skillmatch/server/CatalogServer.class com/dgut/skillmatch/server/CatalogBrowse.class \
