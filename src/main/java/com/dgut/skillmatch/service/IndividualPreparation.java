@@ -15,7 +15,17 @@ public final class IndividualPreparation {
     private IndividualPreparation() {}
 
     public enum Kind { QUALIFICATION, CHECK_LISTING, SELF_CHECK, PRACTICE, PREPARE_PROOF }
-    public record Step(long jobId, Kind kind, String reason, String action, String proof) {}
+    public record Step(long jobId, Kind kind, String reason, String action, String proof) {
+        /** Describes the inputs actually used; no database timestamp here verifies an employer requirement. */
+        public String basis() {
+            return switch (kind) {
+                case QUALIFICATION -> "判断依据：站内资格记录与你的档案；待核实不等于不符合。";
+                case CHECK_LISTING -> "判断依据：站内必需技能记录缺失或不完整，不能据此推断招聘方没有要求。";
+                case SELF_CHECK -> "判断依据：站内必需技能记录；你的这项自评尚未填写。";
+                case PRACTICE, PREPARE_PROOF -> "判断依据：站内必需技能记录及你填写的技能自评。";
+            };
+        }
+    }
 
     public static List<Step> fallback(Comparison comparison) {
         if (!comparison.profile().present()) return List.of();

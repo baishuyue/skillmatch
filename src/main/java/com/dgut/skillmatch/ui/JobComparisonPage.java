@@ -120,17 +120,17 @@ final class JobComparisonPage extends Page {
                     entry.setMinWidth(0);
                     entry.getChildren().addAll(
                             text(jobName(comparison, step.jobId()), "compare-heading"),
-                            text(step.reason(), "compare-note"),
+                            text(step.reason() + "\n" + step.basis(), "compare-note"),
                             text(step.action(), "compare-goal-note"));
                     if (!step.proof().isEmpty()) entry.getChildren().add(text("验收：" + step.proof(), "compare-note"));
                     perJob.getChildren().add(entry);
                 }
-                card.getChildren().add(perJob);
+                card.getChildren().addAll(sourceNote(), perJob);
             }
             return card;
         }
 
-        card.getChildren().add(exercise(comparison, plan, plan.exercises().getFirst()));
+        card.getChildren().addAll(sourceNote(), exercise(comparison, plan, plan.exercises().getFirst()));
         if (plan.exercises().size() > 1) {
             Button more = action("more-practice", "查看其他练习", "btn-ghost");
             VBox others = new VBox(10);
@@ -147,6 +147,15 @@ final class JobComparisonPage extends Page {
         card.getChildren().add(text("优先选择每提升一档能补上更多岗位必需项的练习。不计未评和优先项。"
                 + "练习建议根据自评推算，不代表已达标或符合全部条件。", "compare-note"));
         return card;
+    }
+
+    // The authorized comparison snapshot carries neither per-requirement quotes nor verification dates.
+    // The publication time or last review of a reference link would not verify a particular requirement.
+    private static Label sourceNote() {
+        Label note = text("要求来自站内岗位记录。本页没有逐项对应的招聘方原文或核验日期。"
+                + "练习和作品是平台建议，不是招聘方布置的任务。", "compare-note");
+        note.setId("compare-source-note");
+        return note;
     }
 
     private static VBox exercise(Comparison comparison, JobPreparationPlan plan, Exercise exercise) {
