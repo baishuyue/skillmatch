@@ -100,13 +100,32 @@ final class JobComparisonPage extends Page {
             }
         }
 
+        var unlisted = comparison.jobs().stream().filter(job -> job.requiredCount() == 0).toList();
+        if (!unlisted.isEmpty()) {
+            var evidence = new VBox(3);
+            evidence.setId("compare-missing-requirements");
+            evidence.getChildren().add(text("这些岗位的必需技能还没列明", "compare-heading"));
+            for (var job : unlisted) {
+                boolean hasPreferred = job.skills().stream().anyMatch(s -> s.importance() == RequirementType.PREFERRED);
+                evidence.getChildren().add(text(jobName(comparison, job.jobId()) + "：" + (hasPreferred
+                        ? "目前仅列优先技能，不能当作必需项。" : "目前没有技能记录。"), "compare-note"));
+            }
+            evidence.getChildren().add(text("未列明不等于没有要求。可点下方岗位名查看职责，再以招聘方说明为准；"
+                    + "在核实前，无法判断这些岗位是否也需要同一项练习。", "compare-note"));
+            card.getChildren().add(evidence);
+        }
+
         if (plan.exercises().isEmpty()) {
             String reason;
-            if (plan.selected() - plan.notices().size() < 2) {
+            if (!comparison.profile().present()) {
+                reason = "暂无你的技能画像，仅展示岗位条件，不能判断个人练习需求。";
+            } else if (plan.selected() - plan.notices().size() < 2) {
                 reason = "可一起规划的岗位不足两个。先看岗位详情核对条件，或换一个岗位对比。";
             } else if (!plan.missingSkills().isEmpty()) {
                 reason = "已自评的必需项里没有共同差距。还可到技能画像补评："
                         + String.join("、", plan.missingSkills().stream().limit(3).toList()) + "。未评不代表不会。";
+            } else if (!unlisted.isEmpty()) {
+                reason = "现有岗位记录不足，暂时无法确定共同练习。";
             } else {
                 reason = "暂无两个岗位都需要补的必需技能，不必为了共用一份作品额外练习。";
             }

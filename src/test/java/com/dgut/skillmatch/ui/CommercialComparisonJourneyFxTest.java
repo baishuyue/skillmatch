@@ -5,6 +5,7 @@ import com.dgut.skillmatch.repository.*;
 import com.dgut.skillmatch.repository.JobComparisonDao.*;
 import com.dgut.skillmatch.service.*;
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.layout.VBox;
@@ -12,6 +13,7 @@ import javafx.stage.Stage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
@@ -27,6 +29,8 @@ class CommercialComparisonJourneyFxTest {
     private final Session bob = new Session(702,"qa-b",Role.STUDENT,"学生乙");
     private final SessionManager sessions = new SessionManager();
     private final Listing a = listing(111,"后端研发","云帆"), b = listing(222,"数据分析","松石");
+    private final AtomicBoolean preferredOnly = new AtomicBoolean();
+    private final AtomicBoolean unlisted = new AtomicBoolean();
     private final AtomicBoolean withdrawn = new AtomicBoolean();
     private Stage stage; private Parent root; private Navigator nav;
     private static Listing listing(long id,String title,String company) {
@@ -37,10 +41,16 @@ class CommercialComparisonJourneyFxTest {
         return new JobSummary(j.id(),j.title(),"技术",j.company(),j.city(),null,null,
                 j.employment(),j.mode(),JobStatus.PUBLISHED,null);
     }
-    private static JobService.JobDetail detail(Listing j) {
+    private JobService.JobDetail detail(Listing j) {
         return new JobService.JobDetail(new Job(j.id(),j.title(),1,j.company(),j.city(),null,null,
                 j.education(),null,null,"描述","职责",j.employment(),j.mode(),JobStatus.PUBLISHED,
-                "QA",null),"技术",List.of(),List.of());
+                "QA",null),"技术",roleSkills(j.id()),List.of());
+    }
+    private List<JobSkill> roleSkills(long jobId) {
+        if(jobId==a.id()) return List.of(new JobSkill(jobId,1,"Redis",RequirementType.REQUIRED,3,BigDecimal.ONE));
+        if(jobId!=b.id() || unlisted.get()) return List.of();
+        var type=preferredOnly.get()?RequirementType.PREFERRED:RequirementType.REQUIRED;
+        return List.of(new JobSkill(jobId,2,"SQL",type,4,BigDecimal.ONE));
     }
     private Optional<Snapshot> read(long uid,List<Long> ids) {
         if(uid!=alice.userId() && uid!=bob.userId()) return Optional.empty();
@@ -52,7 +62,8 @@ class CommercialComparisonJourneyFxTest {
         }
         if(ids.contains(b.id()) && !withdrawn.get()) {
             jobs.put(b.id(),b);
-            skills.put(b.id(),List.of(new Requirement(2,"SQL",RequirementType.REQUIRED,4,null)));
+            skills.put(b.id(),roleSkills(b.id()).stream().map(skill->new Requirement(
+                    skill.skillId(),skill.skillName(),skill.importance(),skill.minLevel(),null)).toList());
         }
         return Optional.of(new Snapshot(new Profile(profiled,profiled?EducationLevel.BACHELOR:null,
                 profiled?2028:null,null),jobs,skills,Set.of()));
@@ -71,6 +82,29 @@ class CommercialComparisonJourneyFxTest {
     private ButtonBase button(String id) { return (ButtonBase)root.lookup("#"+id); }
     private boolean text(String s) {
         return root.lookupAll(".label").stream().map(Label.class::cast).anyMatch(l->l.getText()!=null && l.getText().contains(s));
+    }
+    private boolean visibleText(String s) {
+        return root.lookupAll(".label").stream().map(Label.class::cast)
+                .anyMatch(l->l.getText()!=null && l.getText().contains(s) && visible(l));
+    }
+    private static boolean visible(Node node) {
+        for(Node n=node;n!=null;n=n.getParent()) if(!n.isVisible()) return false;
+        return true;
+    }
+    private void openDetail(Listing listing) throws Exception {
+        run(()->button("compare-detail-"+listing.id()).fire());
+        await("selected comparison role opens its loaded job detail",
+                ()->visibleText(listing.company()+" · "+listing.city()) && button("application-start")!=null);
+        run(()->assertEquals("岗位对比",nav.backTitle()));
+    }
+    private void showCompetition() throws Exception {
+        run(()->root.lookupAll(".tab-toggle").stream().map(Button.class::cast)
+                .filter(btn->"竞争分析".equals(btn.getText())).findFirst().orElseThrow().fire());
+        await("competition analysis tab visible",()->visibleText("准备建议(模拟)"));
+    }
+    private void backToComparison() throws Exception {
+        run(()->button("backButton").fire());
+        await("detail back opens comparison",()->root.lookup("#compare-matrix")!=null);
     }
     private List<String> entryLabels(int index) {
         var group=(VBox)Objects.requireNonNull(root.lookup("#compare-individual-next"));
@@ -96,6 +130,18 @@ class CommercialComparisonJourneyFxTest {
     private void compare() throws Exception {
         run(()->{assertFalse(button("compare-open").isDisabled()); button("compare-open").fire();});
         await("fresh comparison",()->root.lookup("#compare-matrix")!=null);
+    }
+    private void checkUnprofiledMissingSkillsInDetail() throws Exception {
+        unlisted.set(true);
+        run(()->button("backButton").fire());
+        await("unprofiled student's job listing",()->table()!=null && button("compare-open")!=null);
+        compare(); openDetail(b); showCompetition();
+        run(()->{
+            assertTrue(visibleText("当前岗位记录未列明技能要求"));
+            assertFalse(visibleText("暂无必需技能要求"));
+            assertFalse(visibleText("可把握窗口期投递"),
+                    "missing job requirements cannot support a readiness recommendation");
+        });
     }
     @Test void revokedStudentRoleFailsBeforeReadingAnySnapshot() {
         UserDao users=mock(UserDao.class);
@@ -129,8 +175,25 @@ class CommercialComparisonJourneyFxTest {
             var rows=withdrawn.get()?List.of(row(a)):List.of(row(a),row(b));
             return new JobService.JobPage(rows,rows.size(),1,20);
         });
-        when(jobs.getJobDetail(any(),eq(a.id()))).thenReturn(detail(a));
-        when(jobs.getJobDetail(any(),eq(b.id()))).thenReturn(detail(b));
+        for(Listing j:List.of(a,b)) {
+            when(jobs.getJobDetail(any(),eq(j.id()))).thenAnswer(i->detail(j));
+        }
+        JobDao jobDao=mock(JobDao.class);
+        JobSkillDao skillDao=mock(JobSkillDao.class);
+        StudentDao students=mock(StudentDao.class);
+        MajorDao majors=mock(MajorDao.class);
+        JobCategoryDao categories=mock(JobCategoryDao.class);
+        StudentSkillDao studentSkills=mock(StudentSkillDao.class);
+        when(jobDao.findById(anyLong())).thenAnswer(i->List.of(a,b).stream()
+                .filter(j->j.id()==i.<Long>getArgument(0)).map(j->detail(j).job()).findFirst());
+        when(skillDao.listByJob(anyLong())).thenAnswer(i->roleSkills(i.getArgument(0)));
+        when(majors.list()).thenReturn(List.of(new Major(1,"技术","技术")));
+        when(categories.list()).thenReturn(List.of(new JobCategory(1,"技术",null)));
+        when(students.findByUserId(alice.userId())).thenReturn(Optional.of(new Student(701,alice.userId(),
+                "test-only",alice.realName(),null,null,EducationLevel.BACHELOR,2028,null,false)));
+        when(studentSkills.listByStudent(701)).thenReturn(List.of(new StudentSkill(701,1,1,null)));
+        when(ctx.jobCompetitionService()).thenReturn(new JobCompetitionService(new AccessService(users,students),
+                jobDao,skillDao,students,majors,studentSkills,categories));
         when(interests.getInterestState(any(),anyLong())).thenReturn(new JobInterestService.InterestState(false,false));
         // The real service enforces roles and computes unknown/gap/qualification from one DAO snapshot.
         JobComparisonService service;
@@ -161,9 +224,59 @@ class CommercialComparisonJourneyFxTest {
                 assertTrue(unknown.get(0).contains("数据分析（松石）"));
                 assertTrue(unknown.get(1).contains("SQL是必需项，但你还没有自评"));
                 assertTrue(unknown.get(2).contains("再到技能画像填写；未评不代表不会"));
-                assertEquals("岗位库",nav.backTitle()); button("backButton").fire();
+                assertEquals("岗位库",nav.backTitle());
             });
+            openDetail(b); showCompetition();
+            run(()->{
+                assertTrue(visibleText("与岗位差距:可优先学习「SQL」"));
+                assertFalse(visibleText("未列明必需技能"));
+            });
+            backToComparison();
+            run(()->button("backButton").fire());
             await("back restores listing and selection",()->table()!=null && table().getSelectionModel().getSelectedItem() instanceof JobSummary j && j.id()==b.id());
+            // Fresh snapshot on re-entry: a preferred-only listing can't support a shared must-have conclusion.
+            preferredOnly.set(true);
+            compare();
+            run(() -> {
+                assertNotNull(root.lookup("#compare-missing-requirements"));
+                assertTrue(text("B  数据分析（松石）：目前仅列优先技能"));
+                assertTrue(text("暂时无法确定共同练习"));
+                assertFalse(text("不必为了共用一份作品"));
+            });
+            openDetail(b);
+            run(()->{
+                assertTrue(visibleText("当前记录仅列优先技能，未列明必需项"));
+                assertTrue(visibleText("SQL"),"recorded preferred skill remains visible");
+            });
+            showCompetition();
+            run(()->{
+                assertTrue(visibleText("未列明必需技能"));
+                assertTrue(visibleText("当前记录仅列优先技能，不能视为必需项"));
+                assertTrue(visibleText("可再补「SQL」"),"recorded bonus guidance is retained");
+                assertFalse(visibleText("暂无必需技能要求"));
+            });
+            backToComparison();
+            run(()->button("backButton").fire());
+            await("back after checking preferred-only evidence", () -> table()!=null && button("compare-open")!=null);
+            preferredOnly.set(false);
+            unlisted.set(true);
+            compare();
+            run(()->assertTrue(visibleText("B  数据分析（松石）：目前没有技能记录")));
+            openDetail(b);
+            run(()->{
+                assertTrue(visibleText("当前岗位记录未列明技能要求"));
+                assertFalse(visibleText("暂无技能要求"));
+            });
+            showCompetition();
+            run(()->{
+                assertTrue(visibleText("未列明必需技能"));
+                assertTrue(visibleText("当前岗位记录未列明技能要求"));
+                assertFalse(visibleText("暂无必需技能要求"));
+            });
+            backToComparison();
+            run(()->button("backButton").fire());
+            await("back after checking unlisted evidence", () -> table()!=null && button("compare-open")!=null);
+            unlisted.set(false);
             // Revoked after being selected: revisit through the same visible button, never display stale preparation.
             withdrawn.set(true);
             run(()->button("compare-open").fire());
@@ -175,12 +288,14 @@ class CommercialComparisonJourneyFxTest {
             withdrawn.set(false); login(bob);
             run(()->{assertTrue(sessions.comparison().ids().isEmpty()); assertTrue(button("compare-open").isDisabled());});
             add(0,1); add(1,2); compare();
-            run(()->{assertTrue(text("暂无学生档案")); assertNull(root.lookup("#compare-individual-next"));
+            run(()->{assertTrue(text("暂无学生档案")); assertTrue(text("不能判断个人练习需求")); assertNull(root.lookup("#compare-individual-next"));
                 assertFalse(text("Redis是该岗位必需项"));});
+            checkUnprofiledMissingSkillsInDetail();
             // Explicit synthetic boundary: all job/interest/dictionary access is read-only. No JDBC claim.
             verify(jobs,atLeastOnce()).searchPublishedJobs(any(),any());
-            verify(jobs,atLeast(0)).getJobDetail(any(),anyLong());
-            verify(interests,atLeast(0)).getInterestState(any(),anyLong());
+            verify(jobs,atLeastOnce()).getJobDetail(any(),eq(b.id()));
+            verify(interests,atLeastOnce()).getInterestState(any(),eq(b.id()));
+            verify(interests,atLeastOnce()).getInterestState(any(),longThat(id->id==a.id() || id==b.id()));
             verify(dict,atLeastOnce()).listJobCategories();
             verifyNoMoreInteractions(jobs,interests,dict);
             verify(ctx,never()).applicationTracker();

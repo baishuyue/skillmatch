@@ -54,6 +54,7 @@ import java.util.Optional;
  * 的标签压成单行截断(数据看板页实测过),单行文案 pref == min 不可收缩。
  */
 public class JobDetailPage extends Page {
+    private static final String NO_SKILL_RECORDS = "当前岗位记录未列明技能要求";
     private final long jobId;
     private final Button trackButton = new Button("记录求职进度");
 
@@ -141,7 +142,7 @@ public class JobDetailPage extends Page {
                                 : s.weight().stripTrailingZeros().toPlainString()));
         skillTable.getColumns().addAll(skillNameCol, importanceCol, minLevelCol,
                 weightCol);
-        Tables.setup(skillTable, "暂无技能要求");
+        Tables.setup(skillTable, NO_SKILL_RECORDS);
 
         TableColumn<JobMajor, String> majorNameCol =
                 Tables.column("专业", 170, JobMajor::majorName);
@@ -348,7 +349,8 @@ public class JobDetailPage extends Page {
         skillDetails.setVisible(!skills.isEmpty());
         skillDetails.setManaged(!skills.isEmpty());
         if (skills.isEmpty()) {
-            skillsSummary.getChildren().add(new Label("暂无技能要求"));
+            skillsSummary.getChildren().add(skillRecordNote(NO_SKILL_RECORDS
+                    + "。可先查看下方岗位描述和工作职责。"));
             return;
         }
         var tasks = skills.stream().sorted(java.util.Comparator.comparing(
@@ -356,7 +358,19 @@ public class JobDetailPage extends Page {
                 .map(s -> new SkillTaskPanel.Item(s.skillName(), s.minLevel(),
                         s.importance().label(), s.importance().label() + "技能，参考目标：" + SkillTaskGuide.action(s.minLevel())))
                 .toList();
+        if (skills.stream().noneMatch(skill -> skill.importance() == RequirementType.REQUIRED)) {
+            skillsSummary.getChildren().add(skillRecordNote("当前记录仅列优先技能，未列明必需项。"));
+        }
         skillsSummary.getChildren().add(new SkillTaskPanel(tasks, tasks.getFirst()));
+    }
+
+    private static Label skillRecordNote(String message) {
+        Label note = new Label(message);
+        note.getStyleClass().add("muted");
+        note.setWrapText(true);
+        note.setMinWidth(0);
+        note.setMinHeight(Region.USE_PREF_SIZE);
+        return note;
     }
 
     // ------------------------------------------------------------ 收藏 / 意向
@@ -507,7 +521,7 @@ public class JobDetailPage extends Page {
 
         hotSkillsBox.getChildren().clear();
         if (competition.hotSkills().isEmpty()) {
-            Label emptyHot = new Label("该岗位暂无必需技能要求");
+            Label emptyHot = new Label("当前记录未列明必需技能");
             emptyHot.getStyleClass().add("muted");
             hotSkillsBox.getChildren().add(emptyHot);
         } else {

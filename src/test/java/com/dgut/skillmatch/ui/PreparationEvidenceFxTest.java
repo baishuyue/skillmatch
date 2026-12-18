@@ -87,6 +87,55 @@ class PreparationEvidenceFxTest {
         });
     }
 
+    private static List<String> visibleEvidence(Card card) {
+        var box = (VBox) card.lookup("#compare-missing-requirements");
+        assertNotNull(box);
+        assertTrue(box.isVisible() && box.isManaged());
+        return box.getChildren().stream().map(Label.class::cast).map(Label::getText).toList();
+    }
+
+    @Test void distinguishesNoListedSkillsFromPreferredOnlyWithoutSayingNoPracticeNeeded() throws Exception {
+        var snapshot = comparison(job(B, ANY, new SkillCheck(5, "SQL", RequirementType.PREFERRED, 4, null, Status.UNKNOWN)),
+                job(A, ANY));
+        fx(() -> {
+            var card = render(snapshot);
+            var lines = visibleEvidence(card);
+            assertEquals(List.of("A  同名研发岗（单位乙）：目前仅列优先技能，不能当作必需项。",
+                    "B  同名研发岗（单位甲）：目前没有技能记录。"), lines.subList(1,3));
+            assertTrue(lines.getLast().contains("未列明不等于没有要求"));
+            var labels = card.lookupAll(".label").stream().map(Label.class::cast).map(Label::getText).toList();
+            assertTrue(labels.stream().anyMatch(s -> s.contains("暂时无法确定共同练习")));
+            assertFalse(labels.stream().anyMatch(s -> s.contains("不必为了共用一份作品")));
+            return null;
+        });
+    }
+
+    @Test void sharedPracticeRetainsBothKnownImpactsAndTheThirdUnknownRole() throws Exception {
+        var snapshot = comparison(job(C, ANY, need(5,"SQL",3)), job(A, ANY), job(B, ANY, need(5,"SQL",4)));
+        fx(() -> {
+            var card = render(snapshot);
+            var lines = visibleEvidence(card);
+            assertEquals(3, lines.size());
+            assertEquals("B  同名研发岗（单位甲）：目前没有技能记录。", lines.get(1));
+            var exercise = (VBox) card.lookup("#compare-practice-5");
+            assertNotNull(exercise);
+            assertTrue(exercise.lookupAll(".label").stream().map(Label.class::cast)
+                    .anyMatch(l -> l.getText().contains("2 / 3 个已选岗位")));
+            return null;
+        });
+    }
+
+    @Test void missingSelfRatingIsNotMissingEmployerRequirement() throws Exception {
+        var snapshot = comparison(job(A, ANY, new SkillCheck(5, "SQL", RequirementType.REQUIRED, 4, null, Status.UNKNOWN)),
+                job(B, ANY, need(2, "Redis", 3)));
+        fx(() -> {
+            var card = render(snapshot);
+            assertNull(card.lookup("#compare-missing-requirements"));
+            assertTrue(basis(card, 0).contains("尚未填写"));
+            return null;
+        });
+    }
+
     @Test void doesNotPresentSourcesForANonexistentPreparationPlan() throws Exception {
         var absent = new Comparison(new Profile(false,null,null,null), List.of(), List.of());
         fx(() -> {

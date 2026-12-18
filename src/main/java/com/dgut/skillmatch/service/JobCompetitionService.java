@@ -238,18 +238,21 @@ public class JobCompetitionService {
                                              List<JobSkill> preferredByWeight,
                                              double index, List<String> hotSkills) {
         List<String> result = new ArrayList<>();
+        boolean missingRequired = requiredByWeight.isEmpty();
+        if (missingRequired) {
+            String known = preferredByWeight.isEmpty()
+                    ? "当前岗位记录未列明技能要求。"
+                    : "当前记录仅列优先技能，不能视为必需项。";
+            result.add(known + "可先看岗位描述和职责，并向招聘发布方核对。"
+                    + "模拟覆盖率不能用来判断是否符合岗位条件。");
+        }
         if (subjectLevels == null) {
-            if (hotSkills.isEmpty()) {
-                result.add("该岗位暂无必需技能要求,可从岗位描述与职责入手准备。");
-            } else {
+            if (!missingRequired) {
                 result.add("岗位核心技能:「" + String.join("、", hotSkills)
                         + "」为权重最高的必需技能,可优先准备。");
+                result.add(levelAdvice(index));
             }
-            result.add(levelAdvice(index));
             return result;
-        }
-        if (requiredByWeight.isEmpty()) {
-            result.add("该岗位暂无必需技能要求,竞争指数主要来自同类薪资与稀缺度(模拟)。");
         }
         // 必需技能:完全未掌握的优先补(权重最高一个);已有基础的提示「已接近」。
         List<JobSkill> missing = new ArrayList<>();
