@@ -3,6 +3,9 @@
 (() => {
   const limit = 20;
   const timeoutMs = 5000;
+  // UI display limit, not the employer's deadline or the source permission expiry.
+  const displayMs = 60000;
+  let display = null;
   const employment = { INTERNSHIP: '实习', FULL_TIME: '全职', BOTH: '实习 / 全职' };
   const modes = { ONSITE: '到岗', REMOTE: '远程', HYBRID: '混合办公' };
   const byId = id => document.getElementById(id);
@@ -79,6 +82,8 @@
   }
 
   function clear() {
+    if (display) clearTimeout(display.timer);
+    display = null;
     if (active) active.abort();
     active = null;
     nextAfter = null;
@@ -104,7 +109,20 @@
     unlock();
   }
 
-  function render(data) {
+  function checkDisplay(seen) {
+    if (!seen || display !== seen) return;
+    const remaining = displayMs - Math.max(performance.now() - seen.mono, Date.now() - seen.wall);
+    clearTimeout(seen.timer);
+    if (remaining > 0) {
+      seen.timer = setTimeout(() => checkDisplay(seen), Math.ceil(remaining));
+      return;
+    }
+    clear(); // This is a local display expiry, not proof that a particular job was withdrawn.
+    status.className = 'notice';
+    status.textContent = '已收起上次读取的岗位。请刷新本页，查看目前仍可展示的岗位。';
+  }
+
+  function render(data, seen) {
     active = null;
     nextAfter = data.nextAfter;
     jobs.replaceChildren(...data.items.map(card));
@@ -118,6 +136,10 @@
         : '目录已更新，本页没有更多岗位。请返回上一页或回到首页。';
     }
     controls();
+    if (count) {
+      display = seen;
+      checkDisplay(seen);
+    }
   }
 
   async function load(moveFocus = false) {
@@ -126,6 +148,8 @@
     clear();
     const request = new AbortController();
     active = request;
+    // Start at request time, not response time; tab suspension must not extend the display.
+    const seen = { mono: performance.now(), wall: Date.now(), timer: null };
     const after = cursors.at(-1);
     page.textContent = '第 ' + cursors.length + ' 页';
     if (moveFocus) page.focus();
@@ -159,7 +183,7 @@
       const data = await res.json();
       if (active !== request) return;
       if (!validPage(data, after)) return fail(mismatch);
-      render(data);
+      render(data, seen);
     } catch (error) {
       if (active !== request) return;
       fail(error instanceof SyntaxError ? mismatch : '无法连接本机目录。请确认服务正在运行后重试。');
@@ -186,6 +210,7 @@
   next.addEventListener('click', () => { cursors.push(nextAfter); load(true); });
   refresh.addEventListener('click', () => load(true));
   document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
+  window.addEventListener('focus', () => checkDisplay(display));
   window.addEventListener('pagehide', pause);
   window.addEventListener('pageshow', resume);
   resume();
