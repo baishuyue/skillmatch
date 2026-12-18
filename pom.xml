@@ -23,6 +23,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <javafx.version>21.0.6</javafx.version>
     <jackson.version>2.18.2</jackson.version>
+    <mockito.version>5.14.2</mockito.version>
     <junit.version>5.11.3</junit.version>
     <main.class>com.dgut.skillmatch.SkillMatchApp</main.class>
   </properties>
@@ -69,6 +70,13 @@
     </dependency>
 
     <!-- 测试:JUnit 5 -->
+    <!-- Test-only ports for the offline JavaFX journey; never packaged into the app. -->
+    <dependency>
+      <groupId>org.mockito</groupId>
+      <artifactId>mockito-core</artifactId>
+      <version>${mockito.version}</version>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -173,4 +181,36 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <!-- Hermetic synthetic UI journey only. Existing MySQL integration tests require their own isolated database. -->
+    <profile>
+      <id>comparison-journey</id>
+      <properties>
+        <mockito.agent.path>${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</mockito.agent.path>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>org.testfx</groupId>
+          <artifactId>openjfx-monocle</artifactId>
+          <version>21.0.2</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <includes><include>**/CommercialComparisonJourneyFxTest.java</include></includes>
+              <argLine>@{argLine} -javaagent:"${mockito.agent.path}"</argLine>
+              <environmentVariables><SKILLMATCH_FX_TEST>1</SKILLMATCH_FX_TEST></environmentVariables>
+              <systemPropertyVariables>
+                <glass.platform>Monocle</glass.platform><monocle.platform>Headless</monocle.platform><prism.order>sw</prism.order>
+              </systemPropertyVariables>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
