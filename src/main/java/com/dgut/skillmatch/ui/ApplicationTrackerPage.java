@@ -18,6 +18,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
@@ -234,7 +235,7 @@ public final class ApplicationTrackerPage extends Page {
                         + "    更新于 " + UI.dateTime(item.createdAt()), "muted"));
         card.setId("application-job-" + item.jobId());
         if (item.note() != null) {
-            card.getChildren().add(label(item.note(), "ai-summary"));
+            card.getChildren().add(personalNote(item.note()));
         }
         FlowPane actions = row(
                 button("更新进度", "btn-primary",
@@ -269,7 +270,7 @@ public final class ApplicationTrackerPage extends Page {
                 Card entry = new Card(row(stageBadge(e.stage()),
                         label(UI.dateTime(e.createdAt()) + when, "muted")));
                 if (e.note() != null) {
-                    entry.getChildren().add(label(e.note(), "ai-summary"));
+                    entry.getChildren().add(personalNote(e.note()));
                 }
                 lines.getChildren().add(entry);
             }
@@ -277,7 +278,7 @@ public final class ApplicationTrackerPage extends Page {
             scroll.setFitToWidth(true);
             scroll.setPrefViewportHeight(330);
             dialog.getDialogPane().setContent(new VBox(10, label(item.title(), "card-title"),
-                    label("按记录时间倒序，最多显示最近 50 次更新。", "muted"), scroll));
+                    label("阶段与备注均为本人填写，不是用人单位的确认。按时间倒序，最多显示最近 50 次更新。", "muted"), scroll));
             dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
             ((Button) dialog.getDialogPane().lookupButton(ButtonType.CLOSE)).setText("关闭");
             dialog.showAndWait();
@@ -319,13 +320,34 @@ public final class ApplicationTrackerPage extends Page {
         note.setWrapText(true);
         note.setPrefRowCount(3);
         note.setPromptText("例如：周四下午二面，准备两个项目案例。请勿填写敏感信息。");
+        CheckBox reflect = new CheckBox("改用练习复盘");
+        reflect.setId("application-reflect");
+        TextField practiced = new TextField();
+        practiced.setId("practice-action");
+        practiced.setAccessibleText("我实际做了什么");
+        practiced.setPromptText("如：给岗位查询加缓存，并检查下架后的查询");
+        TextField observed = new TextField();
+        observed.setId("practice-observation");
+        observed.setAccessibleText("我观察到的结果（选填）");
+        observed.setPromptText("如：首次查询正常；下架后仍能查到旧岗位");
+        VBox practice = new VBox(5, label("我实际做了什么", "form-label"), practiced,
+                label("我观察到的结果（选填）", "form-label"), observed,
+                label("只记你亲自做过或观察到的事，不填隐私或密钥。保存为新的个人记录，旧记录可在时间线查看。", "muted"));
+        practice.visibleProperty().bind(reflect.selectedProperty());
+        practice.managedProperty().bind(practice.visibleProperty());
+        note.visibleProperty().bind(reflect.selectedProperty().not());
+        note.managedProperty().bind(note.visibleProperty());
+        reflect.selectedProperty().addListener((obs, old, selected) -> {
+            if (dialog.isShowing()) pane.getScene().getWindow().sizeToScene();
+        });
         Label error = label("", "muted");
+        error.setId("application-error");
         VBox body = new VBox(8, label(title + " · " + company, "card-title"),
                 label("仅自己记录，不会发送给用人单位。", "muted"),
                 label("当前阶段", "form-label"), stage,
                 label("下次跟进（首页提醒，结束时清除）", "form-label"), dateRow,
                 label("个人备注 · 最多 " + ApplicationTrackerService.NOTE_LIMIT + " 字", "form-label"),
-                note, error);
+                reflect, note, practice, error);
         pane.setContent(body);
         pane.getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         Button ok = (Button) pane.lookupButton(ButtonType.OK);
@@ -343,7 +365,29 @@ public final class ApplicationTrackerPage extends Page {
             action.consume();
             ApplicationStage selected = stage.getValue();
             LocalDate followUp = selected.finished() ? null : when.getValue();
-            String text = note.getText();
+            if (!active(session)) {
+                dialog.close();
+                return;
+            }
+            String text;
+            if (reflect.isSelected()) {
+                String actionText = trimReflectionInput(practiced.getText());
+                String resultText = trimReflectionInput(observed.getText());
+                if (actionText.isEmpty()) {
+                    error.setText("先写下你实际做过的一件事。");
+                    practiced.requestFocus();
+                    return;
+                }
+                text = "我做了：" + actionText + (resultText.isEmpty()
+                        ? "" : "\n我观察到：" + resultText);
+            } else {
+                text = note.getText();
+            }
+            String normalized = text == null ? "" : text.strip();
+            if (normalized.codePointCount(0, normalized.length()) > ApplicationTrackerService.NOTE_LIMIT) {
+                error.setText("这条记录超过 " + ApplicationTrackerService.NOTE_LIMIT + " 个字（含栏目名称），请缩短后再保存。");
+                return;
+            }
             long expectedId = current == null ? 0 : current.id();
             saving = true;
             pane.setDisable(true);
@@ -397,6 +441,28 @@ public final class ApplicationTrackerPage extends Page {
         dialog.getDialogPane().getStyleClass().add("dialog");
         dialog.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
         return dialog;
+    }
+
+    /** String.strip() misses pasted no-break spaces; preserve all interior text. */
+    private static String trimReflectionInput(String text) {
+        int start = 0;
+        int end = text.length();
+        while (start < end) {
+            int cp = text.codePointAt(start);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) break;
+            start += Character.charCount(cp);
+        }
+        while (end > start) {
+            int cp = text.codePointBefore(end);
+            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) break;
+            end -= Character.charCount(cp);
+        }
+        return text.substring(start, end);
+    }
+
+    private static VBox personalNote(String value) {
+        return new VBox(3, label("我的记录 · 本人填写，非用人单位反馈", "muted"),
+                label(value, "ai-summary"));
     }
 
     private static Badge stageBadge(ApplicationStage stage) {
