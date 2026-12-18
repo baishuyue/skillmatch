@@ -188,6 +188,86 @@ class CommercialComparisonJourneyFxTest {
                 .filter(Objects::nonNull).filter(d -> d.lookup("#skillSelfSave")!=null).findFirst().orElse(null);
     }
 
+    private DialogPane practiceDialog() {
+        return javafx.stage.Window.getWindows().stream().filter(w -> w != stage && w.isShowing())
+                .map(w -> w.getScene().getRoot().lookup(".dialog-pane")).filter(DialogPane.class::isInstance)
+                .map(DialogPane.class::cast).filter(d -> d.lookup("#practice-action") != null).findFirst().orElse(null);
+    }
+
+    private void checkPracticeJournal(ApplicationTrackerService journal) throws Exception {
+        var prior = new ApplicationEvent(53, a.id(), a.title(), a.company(), a.city(), JobStatus.PUBLISHED,
+                ApplicationStage.INTERVIEW, null, "旧记录", java.time.LocalDateTime.of(2026,1,2,10,0));
+        var readStarted = new CountDownLatch(1); var readRelease = new CountDownLatch(1);
+        var firstRead = new AtomicBoolean(true);
+        when(journal.board(alice)).thenAnswer(i -> {
+            if (firstRead.getAndSet(false)) {
+                readStarted.countDown();
+                if (!readRelease.await(15,TimeUnit.SECONDS)) throw new AssertionError("held journal read");
+            }
+            return List.of(prior);
+        });
+        run(() -> {
+            assertNull(button("compare-practice-journal-222"), "unknown SQL is not a confirmed gap");
+            assertTrue(button("compare-practice-journal-111").getAccessibleText().contains(a.title()));
+        });
+        // A previously valid click must re-authorize before accessing the journal.
+        mixed.set(true);
+        run(() -> button("compare-practice-journal-111").fire());
+        await("changed gap denied before reading the journal", () -> visibleText("未创建记录"));
+        verifyNoInteractions(journal);
+        mixed.set(false);
+        backToComparison();
+        run(() -> button("compare-practice-journal-111").fire());
+        try {
+            assertTrue(readStarted.await(8,TimeUnit.SECONDS));
+            backToComparison();
+        } finally {readRelease.countDown();}
+        run(() -> assertNull(practiceDialog(),"a late board reply cannot open a dialog on another page"));
+        run(() -> button("compare-practice-journal-111").fire());
+        await("explicit click opens personal practice dialog", () -> practiceDialog()!=null);
+        run(() -> {
+            var d=practiceDialog();
+            assertEquals("岗位对比",nav.backTitle());
+            assertTrue(d.lookupAll(".label").stream().map(Label.class::cast).anyMatch(l -> (a.title()+" · "+a.company()).equals(l.getText())));
+            var reflect=(CheckBox)d.lookup("#application-reflect");
+            assertTrue(reflect.isSelected()); assertTrue(reflect.getText().contains("Redis"));
+            assertEquals("",((TextField)d.lookup("#practice-action")).getText());
+            assertEquals("",((TextField)d.lookup("#practice-observation")).getText());
+            assertEquals(ApplicationStage.INTERVIEW, ((ComboBox<?>)d.lookup("#application-stage")).getValue());
+            ((Button)d.lookup("#application-save")).fire();
+            assertTrue(((Label)d.lookup("#application-error")).getText().contains("实际做过"));
+            ((Button)d.lookupButton(ButtonType.CANCEL)).fire();
+        });
+        backToComparison();
+        verify(journal,never()).save(any(),anyLong(),anyLong(),any(),any(),any());
+        var entered=new CountDownLatch(1); var release=new CountDownLatch(1);
+        String note="我做了：检查两次查询\n我观察到：第二次命中缓存";
+        when(journal.save(alice,a.id(),53,ApplicationStage.INTERVIEW,null,note)).thenAnswer(i -> {
+            assertFalse(Platform.isFxApplicationThread()); entered.countDown();
+            if (!release.await(15,TimeUnit.SECONDS)) throw new AssertionError("held journal write");
+            return true;
+        });
+        run(() -> button("compare-practice-journal-111").fire());
+        await("practice draft reopened for the same selected role", () -> practiceDialog()!=null);
+        run(() -> {
+            var d=practiceDialog();
+            ((TextField)d.lookup("#practice-action")).setText("检查两次查询");
+            ((TextField)d.lookup("#practice-observation")).setText("第二次命中缓存");
+            ((Button)d.lookup("#application-save")).fire();
+        });
+        try {
+            assertTrue(entered.await(8,TimeUnit.SECONDS));
+            run(() -> {
+                assertTrue(practiceDialog().isDisabled()); assertTrue(button("backButton").isDisabled());
+                nav.back(); assertNotNull(practiceDialog());
+            });
+        } finally { release.countDown(); }
+        await("journal saves once and releases navigation", () -> practiceDialog()==null && !button("backButton").isDisabled());
+        verify(journal).save(alice,a.id(),53,ApplicationStage.INTERVIEW,null,note);
+        backToComparison();
+        run(() -> assertEquals(List.of(a.id(), b.id()), sessions.comparison().ids()));
+    }
+
     private void checkDirectedSelfAssessment(StudentService profiles) throws Exception {
         compare();
         run(() -> {
@@ -476,6 +556,9 @@ class CommercialComparisonJourneyFxTest {
                 assertTrue(unknown.get(2).contains("再到技能画像填写；未评不代表不会"));
                 assertEquals("岗位库",nav.backTitle());
             });
+            var journal=mock(ApplicationTrackerService.class);
+            when(ctx.applicationTracker()).thenReturn(journal);
+            checkPracticeJournal(journal);
             checkPracticeCatalogue(catalogue, catalogueRows, failRead);
             openDetail(b); showCompetition();
             run(()->{
@@ -587,7 +670,9 @@ class CommercialComparisonJourneyFxTest {
             verify(interests,atLeastOnce()).getInterestState(any(),longThat(id->id==a.id() || id==b.id()));
             verify(dict,atLeastOnce()).listJobCategories();
             verifyNoMoreInteractions(jobs,interests,dict);
-            verify(ctx,never()).applicationTracker();
+            verify(journal,never()).board(bob);
+            verify(journal,times(1)).save(any(),anyLong(),anyLong(),any(),any(),any());
+            verify(journal,never()).remove(any(),anyLong(),anyLong());
             verify(ctx,never()).recommendationService();
             verify(ctx,never()).learningPathService();
             verify(profiles,never()).getProfileView(eq(bob),anyLong());

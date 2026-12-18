@@ -15,6 +15,7 @@ import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.recommendation.SkillTaskGuide;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TitledPane;
@@ -69,7 +70,8 @@ final class JobComparisonPage extends Page {
             result.getChildren().setAll(targets(comparison, (missing, roleLabel) -> {
                 if (nav.isCurrent(this) && sessions.comparison() == selection)
                     nav.reviewMissingSkill(missing, roleLabel);
-            }, step -> new PracticeResourcePanel(step, jobName(comparison, step.jobId()),
+            }, step -> {
+                var resources = new PracticeResourcePanel(step, jobName(comparison, step.jobId()),
                     () -> version == revision && nav.isCurrent(this) && sessions.session() == owner
                             && sessions.comparison() == selection && ids.equals(selection.ids()),
                     () -> {
@@ -81,7 +83,18 @@ final class JobComparisonPage extends Page {
                             return java.util.Optional.empty();
                         }
                         return java.util.Optional.of(ctx.learningResourceDao().listBySkill(step.practice().skillId()));
-                    }, this::refresh)), matrix(comparison));
+                    }, this::refresh);
+                var role = comparison.jobs().stream().filter(j -> j.jobId() == step.jobId()).findFirst().orElseThrow();
+                var entry = new ApplicationTrackerPage.PracticeEntry(ids, step, role.title(), role.company());
+                var journal = action("practice-journal-" + step.jobId(), "写我的练习复盘", "btn-ghost");
+                journal.setAccessibleText(jobName(comparison, step.jobId()) + "：" + step.practice().skillName() + "，写我的练习复盘");
+                journal.setOnAction(e -> {
+                    if (version == revision && nav.isCurrent(this) && sessions.session() == owner
+                            && sessions.comparison() == selection && ids.equals(selection.ids()))
+                        nav.practiceJournal(entry);
+                });
+                return new VBox(4, resources, journal);
+            }), matrix(comparison));
         }, error -> {
             if (version != revision || !nav.isCurrent(this) || sessions.comparison() != selection) return;
             String message = UI.text(error);
@@ -107,7 +120,7 @@ final class JobComparisonPage extends Page {
 
     private static Card targets(Comparison comparison,
             java.util.function.BiConsumer<IndividualPreparation.MissingSkill, String> openReview,
-            Function<IndividualPreparation.Step, PracticeResourcePanel> openPractice) {
+            Function<IndividualPreparation.Step, Node> openPractice) {
         JobPreparationPlan plan = comparison.preparation();
         Card card = new Card("先练哪一项？");
         card.setId("compare-targets");

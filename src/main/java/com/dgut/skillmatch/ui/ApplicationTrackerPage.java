@@ -7,6 +7,8 @@ import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobStatus;
 import com.dgut.skillmatch.service.ApplicationTrackerService;
 import com.dgut.skillmatch.service.Session;
+import com.dgut.skillmatch.service.IndividualPreparation;
+import com.dgut.skillmatch.service.JobComparisonService.Comparison;
 import com.dgut.skillmatch.ui.component.Badge;
 import com.dgut.skillmatch.ui.component.EmptyState;
 import com.dgut.skillmatch.ui.component.Toast;
@@ -54,12 +56,29 @@ public final class ApplicationTrackerPage extends Page {
     private final Button reload = button("刷新", "btn-ghost", this::refresh);
     private List<ApplicationEvent> items = List.of();
     private Job initialJob;
+    private PracticeEntry initialPractice;
+    private int loadRevision;
+
+    /** Only a destination pointer; never seed a personal note with suggested work or results. */
+    record PracticeEntry(List<Long> ids, IndividualPreparation.Step step, String title, String company) {
+        PracticeEntry { ids = List.copyOf(ids); }
+        boolean stillEligible(Comparison fresh) {
+            return step.practice() != null && IndividualPreparation.fallback(fresh).contains(step)
+                    && fresh.jobs().stream().anyMatch(j -> j.jobId() == step.jobId()
+                        && title.equals(j.title()) && company.equals(j.company()));
+        }
+    }
     private int page;
     private boolean saving;
 
     public ApplicationTrackerPage(AppContext ctx, SessionManager sessions, Job job) {
+        this(ctx, sessions, job, null);
+    }
+
+    ApplicationTrackerPage(AppContext ctx, SessionManager sessions, Job job, PracticeEntry practice) {
         super(ctx, sessions);
         initialJob = job;
+        initialPractice = practice;
     }
 
     @Override
@@ -91,6 +110,7 @@ public final class ApplicationTrackerPage extends Page {
             ApplicationTrackerPage tracker = (ApplicationTrackerPage) target;
             // 返回手账只恢复列表状态，不重放从岗位详情触发的“新增记录”操作。
             tracker.initialJob = null;
+            tracker.initialPractice = null;
             tracker.search.setText(query);
             tracker.filter.getSelectionModel().select(selection);
             if (stageIndex >= 0) tracker.stages.selectToggle(tracker.stages.getToggles().get(stageIndex));
@@ -116,15 +136,32 @@ public final class ApplicationTrackerPage extends Page {
         Session session = sessions.session();
         reload.setDisable(true);
         cards.setDisable(true);
-        UI.db(() -> ctx.applicationTracker().board(session), rows -> {
-            if (!active(session)) {
+        PracticeEntry entry = initialPractice;
+        int request = ++loadRevision;
+        UI.db(() -> {
+            if (entry != null && !entry.stillEligible(ctx.jobComparisonService().compare(session, entry.ids())))
+                return null;
+            return ctx.applicationTracker().board(session);
+        }, rows -> {
+            if (request != loadRevision || !active(session) || (entry != null && !nav.isCurrent(this))) {
+                return;
+            }
+            if (entry != null && (rows == null || sessions.comparison() == null
+                    || !entry.ids().equals(sessions.comparison().ids()) || rows.stream().anyMatch(e ->
+                        e.jobId() == entry.step().jobId() && (e.jobStatus() != JobStatus.PUBLISHED
+                            || !entry.title().equals(e.title()) || !entry.company().equals(e.company()))))) {
+                practiceUnavailable();
                 return;
             }
             items = rows;
             reload.setDisable(false);
             cards.setDisable(false);
             render();
-            if (initialJob != null) {
+            if (entry != null) {
+                initialPractice = null;
+                var current = items.stream().filter(e -> e.jobId() == entry.step().jobId()).findFirst().orElse(null);
+                edit(entry.step().jobId(), entry.title(), entry.company(), current, entry.step().practice().skillName());
+            } else if (initialJob != null) {
                 Job job = initialJob;
                 initialJob = null;
                 ApplicationEvent current = items.stream().filter(e -> e.jobId() == job.id())
@@ -132,12 +169,24 @@ public final class ApplicationTrackerPage extends Page {
                 edit(job.id(), job.title(), job.companyName(), current);
             }
         }, error -> {
-            if (active(session)) {
+            if (request == loadRevision && active(session)) {
+                if (entry != null) {
+                    if (nav.isCurrent(this)) practiceUnavailable();
+                    return;
+                }
                 reload.setDisable(false);
                 overview.setText("读取失败，请刷新重试");
                 UI.error("暂时无法读取求职进度", error);
             }
         });
+    }
+
+    private void practiceUnavailable() {
+        items = List.of();
+        cards.getChildren().clear();
+        overview.setText("暂时无法核对这个岗位和练习。请返回岗位对比后重试，未创建记录。");
+        reload.setDisable(false);
+        cards.setDisable(false);
     }
 
     private boolean active(Session session) {
@@ -293,6 +342,10 @@ public final class ApplicationTrackerPage extends Page {
     }
 
     private void edit(long jobId, String title, String company, ApplicationEvent current) {
+        edit(jobId, title, company, current, null);
+    }
+
+    private void edit(long jobId, String title, String company, ApplicationEvent current, String practiceSkill) {
         Session session = sessions.session();
         Dialog<Void> dialog = dialog(current == null ? "记录求职进度" : "更新求职进度");
         DialogPane pane = dialog.getDialogPane();
@@ -323,6 +376,11 @@ public final class ApplicationTrackerPage extends Page {
         note.setPromptText("例如：周四下午二面，准备两个项目案例。请勿填写敏感信息。");
         CheckBox reflect = new CheckBox("改用练习复盘");
         reflect.setId("application-reflect");
+        if (practiceSkill != null) {
+            reflect.setText("本次复盘：" + practiceSkill);
+            reflect.setSelected(true);
+            reflect.setDisable(true);
+        }
         TextField practiced = new TextField();
         practiced.setId("practice-action");
         practiced.setAccessibleText("我实际做了什么");
@@ -394,11 +452,13 @@ public final class ApplicationTrackerPage extends Page {
             }
             long expectedId = current == null ? 0 : current.id();
             saving = true;
+            if (practiceSkill != null) nav.holdRouteChanges(this, true);
             pane.setDisable(true);
             error.setText("正在保存…");
             UI.db(() -> ctx.applicationTracker().save(session, jobId, expectedId, selected, followUp, text),
                     changed -> {
                         saving = false;
+                        if (practiceSkill != null) nav.holdRouteChanges(this, false);
                         dialog.close();
                         if (active(session)) {
                             Toast.show(this, changed ? "已保存求职进度" : "进度没有变化", Toast.SUCCESS);
@@ -406,6 +466,7 @@ public final class ApplicationTrackerPage extends Page {
                         }
                     }, failure -> {
                         saving = false;
+                        if (practiceSkill != null) nav.holdRouteChanges(this, false);
                         if (!active(session)) {
                             dialog.close();
                             return;

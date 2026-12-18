@@ -201,6 +201,12 @@ public final class Navigator {
         }
     }
 
+    void practiceJournal(ApplicationTrackerPage.PracticeEntry entry) {
+        if (sessions.session() != null && sessions.role() == Role.STUDENT && !viewingStudent())
+            swap("求职进度", "applications", entry,
+                    () -> new ApplicationTrackerPage(ctx, sessions, null, entry));
+    }
+
     void jobComparison() {
         if (sessions.role() == Role.STUDENT && !viewingStudent()) {
             swap("岗位对比", "jobs", () -> new JobComparisonPage(ctx, sessions));
