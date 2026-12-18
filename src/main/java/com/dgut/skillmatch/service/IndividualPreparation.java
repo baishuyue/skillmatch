@@ -15,7 +15,12 @@ public final class IndividualPreparation {
     private IndividualPreparation() {}
 
     public enum Kind { QUALIFICATION, CHECK_LISTING, SELF_CHECK, PRACTICE, PREPARE_PROOF }
-    public record Step(long jobId, Kind kind, String reason, String action, String proof) {
+    public record MissingSkill(long id, String name) {}
+    public record Step(long jobId, Kind kind, String reason, String action, String proof, MissingSkill missing) {
+        public Step(long jobId, Kind kind, String reason, String action, String proof) {
+            this(jobId, kind, reason, action, proof, null);
+        }
+
         /** Describes the inputs actually used; no database timestamp here verifies an employer requirement. */
         public String basis() {
             return switch (kind) {
@@ -62,7 +67,8 @@ public final class IndividualPreparation {
         if (missing.isPresent()) {
             var s = missing.get();
             return new Step(id, Kind.SELF_CHECK, s.skillName() + "是必需项，但你还没有自评。",
-                    "对照“" + SkillTaskGuide.action(s.requiredLevel()) + "”回想一次实际经历，再到技能画像填写；未评不代表不会。", "");
+                    "对照“" + SkillTaskGuide.action(s.requiredLevel()) + "”回想一次实际经历，再到技能画像填写；未评不代表不会。", "",
+                    new MissingSkill(s.skillId(), s.skillName()));
         }
         return new Step(id, Kind.PREPARE_PROOF, "已列必需技能的自评均达到站内记录的门槛。",
                 "挑一项与职责最相关的实际作品，标出你的贡献和可复查的结果。自评不是能力认证或录用承诺。", "");

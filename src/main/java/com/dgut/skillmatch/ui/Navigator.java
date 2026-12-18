@@ -156,6 +156,13 @@ public final class Navigator {
         swap("技能画像", "skills", () -> new SkillsPage(ctx, sessions));
     }
 
+    void reviewMissingSkill(com.dgut.skillmatch.service.IndividualPreparation.MissingSkill skill, String roleLabel) {
+        if (sessions.role() == Role.STUDENT && !viewingStudent()) {
+            var review = new SkillsPage.Review(skill.id(), skill.name(), roleLabel);
+            swap("技能画像", "skills", review, () -> new SkillsPage(ctx, sessions, review));
+        }
+    }
+
     public void projects() {
         swap("项目经历", "projects", () -> new ProjectsPage(ctx, sessions));
     }

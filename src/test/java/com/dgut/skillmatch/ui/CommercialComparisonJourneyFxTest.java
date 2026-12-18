@@ -32,6 +32,8 @@ class CommercialComparisonJourneyFxTest {
     private final Session bob = new Session(702,"qa-b",Role.STUDENT,"学生乙");
     private final SessionManager sessions = new SessionManager();
     private final Listing a = listing(111,"后端研发","云帆"), b = listing(222,"数据分析","松石");
+    private final AtomicReference<Integer> sqlRating = new AtomicReference<>();
+    private final AtomicBoolean sqlActive = new AtomicBoolean(true);
     private final AtomicBoolean mixed = new AtomicBoolean();
     private final AtomicBoolean preferredOnly = new AtomicBoolean();
     private final AtomicBoolean unlisted = new AtomicBoolean();
@@ -76,7 +78,7 @@ class CommercialComparisonJourneyFxTest {
             jobs.put(b.id(),b);
             skills.put(b.id(),roleSkills(b.id()).stream().map(skill->new Requirement(
                     skill.skillId(),skill.skillName(),skill.importance(),skill.minLevel(),
-                    profiled && skill.skillId()==1 ? 1 : null)).toList());
+                    !profiled ? null : skill.skillId()==1 ? Integer.valueOf(1) : skill.skillId()==2 ? sqlRating.get() : null)).toList());
         }
         return Optional.of(new Snapshot(new Profile(profiled,profiled?EducationLevel.BACHELOR:null,
                 profiled?2028:null,null),jobs,skills,Set.of()));
@@ -133,7 +135,7 @@ class CommercialComparisonJourneyFxTest {
         var group=(VBox)Objects.requireNonNull(root.lookup("#compare-individual-next"));
         assertEquals(3,group.getChildren().size(),"heading and exactly two individual roles");
         var entry=(VBox)group.getChildren().get(index+1);
-        return entry.getChildren().stream().map(Label.class::cast).map(Label::getText).toList();
+        return entry.getChildren().stream().filter(Label.class::isInstance).map(Label.class::cast).map(Label::getText).toList();
     }
     private void login(Session s) throws Exception {
         run(()->{
@@ -180,6 +182,64 @@ class CommercialComparisonJourneyFxTest {
             }
         } finally { forcedPeerCoverage.set(null); }
     }
+    private DialogPane selfCheckDialog() {
+        return javafx.stage.Window.getWindows().stream().filter(w -> w!=stage && w.isShowing())
+                .map(w -> (DialogPane)w.getScene().getRoot().lookup(".dialog-pane"))
+                .filter(Objects::nonNull).filter(d -> d.lookup("#skillSelfSave")!=null).findFirst().orElse(null);
+    }
+
+    private void checkDirectedSelfAssessment(StudentService profiles) throws Exception {
+        compare();
+        run(() -> {
+            assertNotNull(button("compare-self-check-222"),"missing SQL must link directly to the self-assessment");
+            assertNull(button("compare-self-check-111"),"Redis is already rated");
+            assertTrue(button("compare-self-check-222").getAccessibleText().contains("数据分析"));
+        });
+        sqlActive.set(false);
+        run(() -> button("compare-self-check-222").fire());
+        await("inactive target never replaced with another skill", () -> visibleText("当前不可添加"));
+        run(() -> {assertNull(button("comparison-review-start"));assertEquals("岗位对比",nav.backTitle());});
+        backToComparison();
+        sqlActive.set(true);
+        run(() -> button("compare-self-check-222").fire());
+        await("target reloaded from active catalog", () -> button("comparison-review-start")!=null
+                && visibleText("数据分析（松石） · SQL"));
+        var start=fx(() -> button("comparison-review-start"));
+        Platform.runLater(start::fire);
+        await("owned rating dialog", () -> selfCheckDialog()!=null);
+        run(() -> {
+            var d=selfCheckDialog();
+            assertTrue(d.lookupAll(".label").stream().map(Label.class::cast)
+                    .anyMatch(l -> l.getText()!=null && l.getText().contains("数据分析（松石） · SQL")));
+            assertNull(d.lookup("#skillSelfChoice"),"no editable dictionary selector for a directed rating");
+            assertTrue(d.lookup("#skillSelfSave").isDisabled(),"no default rating");
+            ((Button)d.lookupButton(ButtonType.CANCEL)).fire();
+        });
+        backToComparison();
+        run(() -> assertNotNull(button("compare-self-check-222"),"cancel leaves SQL unknown"));
+        verify(profiles,never()).upsertSkill(any(),anyLong(),anyLong(),anyInt(),any());
+        run(() -> button("compare-self-check-222").fire());
+        await("ready to enter the real rating", () -> button("comparison-review-start")!=null);
+        Platform.runLater(fx(() -> button("comparison-review-start"))::fire);
+        await("dialog reopened", () -> selfCheckDialog()!=null);
+        run(() -> {
+            var d=selfCheckDialog();
+            ((ToggleButton)d.lookup("#skillSelfAction-3")).fire();
+            ((TextArea)d.lookup("#skillSelfProof")).setText("用合成数据验证查询");
+            ((Button)d.lookup("#skillSelfSave")).fire();
+        });
+        await("profile refresh after explicit save", () -> visibleText("已有这项自评") && button("comparison-review-start")==null);
+        verify(profiles,times(1)).upsertSkill(alice,701L,2L,3,"用合成数据验证查询");
+        backToComparison();
+        run(() -> {
+            assertEquals(List.of(111L,222L),sessions.comparison().ids());
+            assertNull(button("compare-self-check-222"));
+            assertTrue(entryLabels(1).get(1).contains("SQL是该岗位必需项：你自评"));
+        });
+        run(() -> button("backButton").fire());
+        await("back to original job list", () -> table()!=null && button("compare-open")!=null);
+    }
+
     private void checkUnprofiledMissingSkillsInDetail() throws Exception {
         unlisted.set(true);
         run(()->button("backButton").fire());
@@ -241,6 +301,18 @@ class CommercialComparisonJourneyFxTest {
         when(students.findByUserId(alice.userId())).thenReturn(Optional.of(new Student(701,alice.userId(),
                 "test-only",alice.realName(),null,null,EducationLevel.BACHELOR,2028,null,false)));
         when(studentSkills.listByStudent(701)).thenReturn(List.of(new StudentSkill(701,1,1,null)));
+        var profiles = mock(StudentService.class);
+        when(ctx.studentService()).thenReturn(profiles);
+        when(ctx.studentDao()).thenReturn(students);
+        when(profiles.listActiveSkills()).thenAnswer(i -> sqlActive.get()
+                ? List.of(new Skill(1,"Redis",null,null,SkillStatus.ACTIVE),new Skill(2,"SQL",null,null,SkillStatus.ACTIVE))
+                : List.of(new Skill(1,"Redis",null,null,SkillStatus.ACTIVE)));
+        when(profiles.getProfileView(alice,701L)).thenAnswer(i -> new StudentService.ProfileView(
+                students.findByUserId(alice.userId()).orElseThrow(),null,
+                sqlRating.get()==null ? List.of() : List.of(new SkillProficiency(2,"SQL",null,sqlRating.get(),null)),
+                List.of(),List.of(),List.of(),Optional.empty(),StudentService.ViewMode.OWN));
+        doAnswer(i -> {sqlRating.set(i.getArgument(3));return null;}).when(profiles)
+                .upsertSkill(eq(alice),eq(701L),eq(2L),anyInt(),any());
         var competition=spy(new JobCompetitionService(new AccessService(users,students),
                 jobDao,skillDao,students,majors,studentSkills,categories));
         doAnswer(invocation->{
@@ -372,6 +444,7 @@ class CommercialComparisonJourneyFxTest {
             run(()->button("backButton").fire());
             await("back after checking unlisted evidence", () -> table()!=null && button("compare-open")!=null);
             unlisted.set(false);
+            checkDirectedSelfAssessment(profiles);
             // Revoked after being selected: revisit through the same visible button, never display stale preparation.
             withdrawn.set(true);
             run(()->button("compare-open").fire());
@@ -399,7 +472,8 @@ class CommercialComparisonJourneyFxTest {
             verify(ctx,never()).applicationTracker();
             verify(ctx,never()).recommendationService();
             verify(ctx,never()).learningPathService();
-            verify(ctx,never()).studentService();
+            verify(profiles,never()).getProfileView(eq(bob),anyLong());
+            verify(profiles,times(1)).upsertSkill(any(),anyLong(),anyLong(),anyInt(),any());
         } finally { if(stage!=null) run(()->stage.close()); }
     }
 }

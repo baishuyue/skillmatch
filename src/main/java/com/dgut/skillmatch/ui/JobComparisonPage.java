@@ -64,7 +64,10 @@ final class JobComparisonPage extends Page {
         result.getChildren().setAll(text("正在核对发布状态和你的技能自评…", "compare-note"));
         UI.db(() -> ctx.jobComparisonService().compare(owner, ids), comparison -> {
             if (!nav.isCurrent(this) || sessions.comparison() != selection) return;
-            result.getChildren().setAll(targets(comparison), matrix(comparison));
+            result.getChildren().setAll(targets(comparison, (missing, roleLabel) -> {
+                if (nav.isCurrent(this) && sessions.comparison() == selection)
+                    nav.reviewMissingSkill(missing, roleLabel);
+            }), matrix(comparison));
         }, error -> {
             if (!nav.isCurrent(this) || sessions.comparison() != selection) return;
             String message = UI.text(error);
@@ -84,6 +87,11 @@ final class JobComparisonPage extends Page {
     }
 
     static Card targets(Comparison comparison) {
+        return targets(comparison, null);
+    }
+
+    private static Card targets(Comparison comparison,
+            java.util.function.BiConsumer<IndividualPreparation.MissingSkill, String> openReview) {
         JobPreparationPlan plan = comparison.preparation();
         Card card = new Card("先练哪一项？");
         card.setId("compare-targets");
@@ -142,6 +150,14 @@ final class JobComparisonPage extends Page {
                             text(step.reason() + "\n" + step.basis(), "compare-note"),
                             text(step.action(), "compare-goal-note"));
                     if (!step.proof().isEmpty()) entry.getChildren().add(text("验收：" + step.proof(), "compare-note"));
+                    if (openReview != null && step.missing() != null) {
+                        var missing = step.missing();
+                        var roleLabel = jobName(comparison, step.jobId());
+                        var review = action("self-check-" + step.jobId(), "自评「" + missing.name() + "」", "btn-ghost");
+                        review.setAccessibleText(roleLabel + "：自评" + missing.name());
+                        review.setOnAction(e -> openReview.accept(missing, roleLabel));
+                        entry.getChildren().add(review);
+                    }
                     perJob.getChildren().add(entry);
                 }
                 card.getChildren().addAll(sourceNote(), perJob);

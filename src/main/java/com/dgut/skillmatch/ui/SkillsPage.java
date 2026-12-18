@@ -48,8 +48,17 @@ public class SkillsPage extends Page {
     private List<SkillProficiency> current = List.of();
     private List<Skill> activeSkills = List.of();
 
+    record Review(long id, String name, String sourceRole) {}
+    private final Review review;
+    private final VBox reviewBox = new VBox(6);
+
     public SkillsPage(AppContext ctx, SessionManager sessions) {
+        this(ctx, sessions, null);
+    }
+
+    SkillsPage(AppContext ctx, SessionManager sessions, Review review) {
         super(ctx, sessions);
+        this.review = review;
     }
 
     @Override
@@ -113,22 +122,47 @@ public class SkillsPage extends Page {
         chartBox.setAlignment(javafx.geometry.Pos.CENTER);
         chartHint.setWrapText(true);
         AdaptiveGrid content = new AdaptiveGrid(516, tableCard, chartCard);
+        if (review != null) getChildren().add(new Card("来自岗位对比的自评", reviewBox));
         getChildren().add(content);
     }
 
     @Override
     public void refresh() {
+        Session owner = sessions.session();
+        JobComparisonSelection scope = sessions.comparison();
+        if (review != null) reviewBox.getChildren().clear();
         UI.db(() -> {
             long id = nav.workingStudentId();
-            ProfileView view = ctx.studentService().getProfileView(sessions.session(), id);
+            ProfileView view = ctx.studentService().getProfileView(owner, id);
             return new Loaded(view.skills(), ctx.studentService().listActiveSkills());
-        }, this::fill, e -> UI.error("加载失败", e));
+        }, loaded -> {
+            if (nav.isCurrent(this) && sessions.session() == owner && sessions.comparison() == scope) fill(loaded);
+        }, e -> {
+            if (nav.isCurrent(this) && sessions.session() == owner) UI.error("加载失败", e);
+        });
     }
 
     private void fill(Loaded loaded) {
         this.current = loaded.skills();
         this.activeSkills = loaded.active();
         table.setItems(FXCollections.observableArrayList(current));
+
+        if (review != null && sessions.role() == Role.STUDENT && viewingOwn()) {
+            var context = EvidencePreview.text(review.sourceRole() + " · " + review.name(), "card-title");
+            reviewBox.getChildren().setAll(context);
+            var skill = activeSkills.stream().filter(s -> s.id() == review.id()).findFirst();
+            if (current.stream().anyMatch(s -> s.skillId() == review.id())) {
+                reviewBox.getChildren().add(EvidencePreview.text("已有这项自评，返回岗位对比可查看最新判断。", "muted"));
+            } else if (skill.isEmpty()) {
+                reviewBox.getChildren().add(EvidencePreview.text("这项技能当前不可添加，不会改填其他技能。", "muted"));
+            } else {
+                var start = new Button("填写「" + skill.get().name() + "」自评");
+                start.setId("comparison-review-start");
+                start.getStyleClass().add("btn-primary");
+                start.setOnAction(e -> showEditor(null, skill.get()));
+                reviewBox.getChildren().addAll(EvidencePreview.text("只填写你实际能做到的事；暂不填写可直接返回。", "muted"), start);
+            }
+        }
 
         boolean edit = editable();
         toolbar.setVisible(edit);
@@ -151,6 +185,13 @@ public class SkillsPage extends Page {
     // ------------------------------------------------------------ 添加 / 修改
 
     private void showEditor(SkillProficiency existing) {
+        showEditor(existing, null);
+    }
+
+    private void showEditor(SkillProficiency existing, Skill fixedSkill) {
+        Session owner = sessions.session();
+        var ownerScope = sessions.comparison();
+        if (fixedSkill != null && (!nav.isCurrent(this) || ownerScope == null)) return;
         boolean edit = existing != null;
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(edit ? "修改技能自评" : "添加技能");
@@ -185,7 +226,10 @@ public class SkillsPage extends Page {
         });
         List<Skill> choices = new ArrayList<>(activeSkills);
         Skill currentSkill = null;
-        if (edit) {
+        if (fixedSkill != null) {
+            choices = List.of(fixedSkill);
+            currentSkill = fixedSkill;
+        } else if (edit) {
             currentSkill = choices.stream()
                     .filter(s -> s.id() == existing.skillId())
                     .findFirst().orElseGet(() ->
@@ -237,7 +281,9 @@ public class SkillsPage extends Page {
 
         VBox form = new VBox(7);
         form.setPadding(new javafx.geometry.Insets(16, 16, 8, 16));
-        if (edit) {
+        if (fixedSkill != null) {
+            form.getChildren().add(EvidencePreview.text(review.sourceRole() + " · " + fixedSkill.name(), "card-title"));
+        } else if (edit) {
             form.getChildren().add(EvidencePreview.text(existing.skillName(), "card-title"));
         } else {
             form.getChildren().addAll(skillLabel, skillBox);
@@ -262,21 +308,30 @@ public class SkillsPage extends Page {
         scroll.setPrefViewportHeight(Math.min(edit ? 332 : 392, table.getScene().getHeight() - 130));
         pane.setContent(scroll);
 
-        Optional<ButtonType> result = dialog.showAndWait();
-        if (result.isEmpty() || result.get() != ButtonType.OK) {
+        Runnable unsubscribe = sessions.whileContextActive(dialog::close);
+        Optional<ButtonType> result;
+        try {
+            result = dialog.showAndWait();
+        } finally {
+            unsubscribe.run();
+        }
+        if (!nav.isCurrent(this) || sessions.session() != owner || sessions.comparison() != ownerScope
+                || result.isEmpty() || result.get() != ButtonType.OK) {
             return;
         }
         long skillId = edit ? existing.skillId() : skillBox.getValue().id();
         int level = levelBox.value();
         String raw = evidenceArea.getText();
         String evidence = raw == null || raw.isBlank() ? null : raw.trim();
-        Session session = sessions.session();
         long studentId = nav.workingStudentId();
         UI.db(() -> {
-            ctx.studentService().upsertSkill(session, studentId, skillId,
-                    level, evidence);
+            ctx.studentService().upsertSkill(owner, studentId, skillId, level, evidence);
             return true;
-        }, ok2 -> refresh(), e -> UI.error("保存失败", e));
+        }, ok2 -> {
+            if (nav.isCurrent(this) && sessions.session() == owner) refresh();
+        }, e -> {
+            if (nav.isCurrent(this) && sessions.session() == owner) UI.error("保存失败", e);
+        });
     }
 
     // ------------------------------------------------------------ 移除
