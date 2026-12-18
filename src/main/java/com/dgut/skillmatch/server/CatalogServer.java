@@ -20,10 +20,12 @@ public final class CatalogServer implements AutoCloseable {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int MAX_CONNECTIONS = 96;
     private static final int HTTP_THREADS = 40;
+    private static final int DRAIN_SECONDS = 5;
     private final CatalogReads reads;
     private final Map<String, CatalogBrowse.Asset> assets;
     private final HttpServer http;
     private final ThreadPoolExecutor workers;
+    private boolean closed;
 
     CatalogServer(int port, CatalogReads.Source repository) throws IOException {
         this(port, repository, false);
@@ -165,7 +167,7 @@ public final class CatalogServer implements AutoCloseable {
             } catch (CatalogReads.Busy e) {
                 headers.set("Retry-After", "1");
                 send(exchange, 503, Map.of("error", "CATALOG_BUSY"));
-            } catch (SQLException | RuntimeException e) {
+            } catch (CatalogReads.Draining | SQLException | RuntimeException e) {
                 send(exchange, 503, Map.of("error", "CATALOG_UNAVAILABLE"));
             }
         }
@@ -200,8 +202,15 @@ public final class CatalogServer implements AutoCloseable {
     }
 
     @Override
-    public void close() {
-        http.stop(0);
-        workers.shutdownNow();
+    public synchronized void close() {
+        if (closed) return;
+        reads.beginDrain();
+        closed = true;
+        try {
+            // The listener alone does not prevent new requests on already open connections.
+            http.stop(DRAIN_SECONDS);
+        } finally {
+            workers.shutdownNow();
+        }
     }
 }
