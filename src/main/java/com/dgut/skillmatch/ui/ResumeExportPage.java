@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * 简历导出页(F-03):画像 + 目标岗位 → 预览 Markdown/HTML → 保存文件。
@@ -37,7 +36,12 @@ public class ResumeExportPage extends Page {
 
     /** 预览用素材(取数在后台线程;渲染为纯计算)。 */
     private ResumeData current;
-    private Long currentTargetId;
+    private final Button retry = new Button("重新加载");
+    private final Label exportStatus = new Label();
+    private Session owner;
+    private long generation, visit;
+    private boolean filling, saving;
+    private Runnable unsubscribe;
 
     /** 目标岗位选项(jobId 为空 = 不指定,按求职偏好渲染)。 */
     private record TargetOption(Long jobId, String label) {
@@ -45,10 +49,6 @@ public class ResumeExportPage extends Page {
         public String toString() {
             return label;
         }
-    }
-
-    /** 保存结果(文件名对应的最终素材与正文)。 */
-    private record Saved(ResumeData data, String content) {
     }
 
     public ResumeExportPage(AppContext ctx, SessionManager sessions) {
@@ -62,7 +62,23 @@ public class ResumeExportPage extends Page {
         formatBox.valueProperty().addListener((obs, old, now) -> renderPreview());
 
         targetBox.setPrefWidth(300);
-        targetBox.setOnAction(event -> reloadPreview());
+        targetBox.valueProperty().addListener((obs, old, now) -> {
+            if (!filling && !targetBox.isDisabled()) {
+                if (now != null) reloadPreview();
+                else {
+                    beginLoad();
+                    previewArea.setPromptText("请选择目标岗位，或选择不指定。");
+                }
+            }
+        });
+        retry.setId("resume-retry");
+        retry.setOnAction(e -> {
+            if (targetBox.isDisabled()) refresh(); else reloadPreview();
+        });
+        retry.managedProperty().bind(retry.visibleProperty());
+        retry.setVisible(false);
+        saveButton.setDisable(true);
+        exportStatus.setWrapText(true);
 
         saveButton.getStyleClass().add("btn-primary");
         saveButton.setOnAction(event -> save());
@@ -78,41 +94,48 @@ public class ResumeExportPage extends Page {
         HBox toolbar = new HBox(10);
         toolbar.getStyleClass().add("toolbar");
         toolbar.getChildren().addAll(targetLabel, targetBox, formatLabel, formatBox,
-                saveButton);
+                saveButton, retry);
 
         previewArea.setEditable(false);
         previewArea.setWrapText(true);
         previewArea.setPrefHeight(420);
 
-        Card card = new Card("简历导出", toolbar, privacyHint, previewArea);
+        Card card = new Card("简历导出", toolbar, privacyHint, exportStatus, previewArea);
         VBox.setVgrow(card, Priority.ALWAYS);
         getChildren().add(card);
     }
 
     @Override
     public void refresh() {
+        if (unsubscribe == null) unsubscribe = sessions.whileContextActive(this::onLeave);
+        Session session = sessions.session();
+        owner = session;
+        long request = beginLoad();
+        targetBox.setDisable(true);
+        targetBox.getItems().clear();
         UI.db(() -> {
-            ResumeData data = ctx.resumeExportService().load(sessions.session(), null);
-            List<TargetOption> options = targetOptions();
-            return new Loaded(data, options);
-        }, this::fill, e -> UI.error("加载失败", e));
+            ResumeData data = ctx.resumeExportService().load(session, null);
+            return new Loaded(data, targetOptions(session, data.student().id()));
+        }, loaded -> {
+            if (!matches(session, request)) return;
+            filling = true;
+            try {
+                List<TargetOption> items = new ArrayList<>();
+                items.add(new TargetOption(null, "不指定(按求职偏好)"));
+                items.addAll(loaded.options());
+                targetBox.setItems(FXCollections.observableArrayList(items));
+                targetBox.getSelectionModel().selectFirst();
+            } finally {
+                filling = false;
+            }
+            targetBox.setDisable(false);
+            showData(loaded.data());
+        }, error -> failed(session, request));
     }
 
-    private void fill(Loaded loaded) {
-        List<TargetOption> items = new ArrayList<>();
-        items.add(new TargetOption(null, "不指定(按求职偏好)"));
-        items.addAll(loaded.options());
-        targetBox.setItems(FXCollections.observableArrayList(items));
-        targetBox.getSelectionModel().selectFirst();
-        current = loaded.data();
-        currentTargetId = null;
-        renderPreview();
-    }
-
-    /** 目标岗位候选:最近一次推荐的 Top-N(无推荐则只有「不指定」)。 */
-    private List<TargetOption> targetOptions() {
-        GenerationResult latest = ctx.recommendationService()
-                .latestRun(sessions.session(), nav.workingStudentId());
+    /** Use the student authorized by the same load, never the later active workspace. */
+    private List<TargetOption> targetOptions(Session session, long studentId) {
+        GenerationResult latest = ctx.recommendationService().latestRun(session, studentId);
         List<MatchDetail> results = latest == null ? List.of() : latest.results();
         List<TargetOption> options = new ArrayList<>();
         for (MatchDetail detail : results) {
@@ -122,19 +145,63 @@ public class ResumeExportPage extends Page {
         return options;
     }
 
-    /** 切换目标岗位 → 后台重取素材(选择未变则跳过)。 */
+    private boolean ownsView(Session session) {
+        return session != null && session == owner && session == sessions.session() && nav.isCurrent(this);
+    }
+
+    private boolean matches(Session session, long request) {
+        return ownsView(session) && request == generation;
+    }
+
+    private long beginLoad() {
+        current = null;
+        previewArea.clear();
+        previewArea.setPromptText("正在加载简历…");
+        saveButton.setDisable(true);
+        retry.setVisible(false);
+        return ++generation;
+    }
+
+    private void failed(Session session, long request) {
+        if (!matches(session, request)) return;
+        previewArea.setPromptText("简历未能加载，请重新加载或更换岗位。");
+        retry.setVisible(true);
+    }
+
+    private void showData(ResumeData data) {
+        current = data;
+        renderPreview();
+        saveButton.setDisable(saving);
+    }
+
     private void reloadPreview() {
         TargetOption option = targetBox.getValue();
-        Long jobId = option == null ? null : option.jobId();
-        if (Objects.equals(jobId, currentTargetId)) {
-            return;
+        Session session = owner;
+        if (option == null || !ownsView(session)) return;
+        long request = beginLoad();
+        UI.db(() -> ctx.resumeExportService().load(session, option.jobId()), data -> {
+            if (matches(session, request)) showData(data);
+        }, error -> failed(session, request));
+    }
+
+    @Override
+    void onLeave() {
+        if (unsubscribe != null) {
+            unsubscribe.run();
+            unsubscribe = null;
         }
-        Session session = sessions.session();
-        UI.db(() -> ctx.resumeExportService().load(session, jobId), data -> {
-            current = data;
-            currentTargetId = jobId;
-            renderPreview();
-        }, e -> UI.error("加载失败", e));
+        owner = null;
+        ++visit;
+        saving = false;
+        ++generation;
+        current = null;
+        previewArea.clear();
+        previewArea.setPromptText("");
+        targetBox.getItems().clear();
+        targetBox.setDisable(true);
+        saveButton.setDisable(true);
+        retry.setVisible(false);
+        exportStatus.setText("");
     }
 
     private void renderPreview() {
@@ -149,19 +216,22 @@ public class ResumeExportPage extends Page {
 
     /** 保存文件:FX 线程选目标 → 后台重取数据(校验目标岗位仍有效)+ 渲染 + 写审计。 */
     private void save() {
-        if (current == null) {
-            return;
-        }
+        Session session = owner;
+        long request = generation;
+        if (saving || current == null || !ownsView(session)) return;
         TargetOption option = targetBox.getValue();
-        Long jobId = option == null ? null : option.jobId();
+        if (option == null) return;
+        Long jobId = option.jobId();
         boolean html = "HTML(.html)".equals(formatBox.getValue());
         String defaultName = "我的简历" + (html ? ".html" : ".md");
         File file = FileSaver.pickSaveFile(this, defaultName,
                 html ? "HTML 文件" : "Markdown 文件");
-        if (file == null) {
-            return;
-        }
-        Session session = sessions.session();
+        if (file == null || !matches(session, request) || saving) return;
+        long exportVisit = visit;
+        saving = true;
+        saveButton.setDisable(true);
+        exportStatus.setText("");
+        String selected = option.label();
         UI.db(() -> {
             ResumeData data = ctx.resumeExportService().load(session, jobId);
             String content = html
@@ -174,20 +244,25 @@ public class ResumeExportPage extends Page {
             // 取数已按会话本人;导出统一经 ExportAuditService 留痕。
             ctx.exportAuditService().logExport(session, "RESUME_EXPORT",
                     "resume", jobId, detail);
-            return new Saved(data, content);
-        }, saved -> {
+            return content;
+        }, content -> {
+            if (visit != exportVisit || !ownsView(session)) return;
+            saving = false;
+            saveButton.setDisable(current == null);
             try {
-                FileSaver.writeText(file, saved.content());
+                FileSaver.writeText(file, content);
+                exportStatus.setText("已保存「" + selected + "」简历：" + file.getName()
+                        + "。文件含个人信息，请妥善保管。");
             } catch (IOException e) {
-                UI.error("导出失败", e);
-                return;
+                UI.error("导出失败：" + selected, e);
             }
-            current = saved.data();
-            currentTargetId = jobId;
-            renderPreview();
-            UI.info("导出成功", "已导出简历到:" + file.getName()
-                    + ";导出文件含个人信息,请妥善保管。");
-        }, e -> UI.error("导出失败", e));
+            // Export is a separate action. It must never replace the currently selected preview.
+        }, e -> {
+            if (visit != exportVisit || !ownsView(session)) return;
+            saving = false;
+            saveButton.setDisable(current == null);
+            UI.error("导出失败：" + selected, e);
+        });
     }
 
     private record Loaded(ResumeData data, List<TargetOption> options) {
