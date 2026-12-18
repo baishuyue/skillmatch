@@ -12,7 +12,7 @@ import com.dgut.skillmatch.model.PathStatus;
 import com.dgut.skillmatch.model.RecommendationRun;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Skill;
-import com.dgut.skillmatch.model.SkillStatus;
+import com.dgut.skillmatch.model.StudentSkill;
 import com.dgut.skillmatch.recommendation.ActionGuidance;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.repository.LearningPathDao;
@@ -107,8 +107,11 @@ public class LearningPathService {
         }
         // 技能名 → 技能(差距/优势 JSON 只带技能名)
         Map<String, Skill> skillsByName = new HashMap<>();
-        for (Skill skill : skillDao.list(false)) {
+        Map<Long, Skill> skillsById = new HashMap<>();
+        // 新计划只使用本次读取时仍启用的技能，历史路径的读取不受此筛选影响。
+        for (Skill skill : skillDao.list(true)) {
             skillsByName.putIfAbsent(skill.name(), skill);
+            skillsById.put(skill.id(), skill);
         }
 
         List<StepDraft> steps = new ArrayList<>();
@@ -119,7 +122,7 @@ public class LearningPathService {
             for (var gap : practice) {
                 if (steps.size() >= 3) break;
                 Skill skill = skillsByName.get(gap.name());
-                if (skill == null || skill.id() != gap.id() || skill.status() != SkillStatus.ACTIVE) {
+                if (skill == null || skill.id() != gap.id()) {
                     throw new ValidationException("这次的技能记录与可选资源无法对应，请重新生成推荐");
                 }
                 steps.add(draftOf(skill));
@@ -153,16 +156,13 @@ public class LearningPathService {
 
         // 3) 仍不足 4 步:学生已掌握技能(等级降序)做巩固/拓展
         if (steps.size() < MIN_STEPS) {
-            List<int[]> ownLevels = new ArrayList<>(); // {skillId, level}
-            for (var ss : studentSkillDao.listByStudent(studentId)) {
-                ownLevels.add(new int[]{(int) ss.skillId(), ss.level()});
-            }
-            ownLevels.sort(Comparator.comparingInt((int[] a) -> -a[1]));
-            for (int[] pair : ownLevels) {
+            var ownLevels = studentSkillDao.listByStudent(studentId).stream()
+                    .sorted(Comparator.comparingInt(StudentSkill::level).reversed()).toList();
+            for (StudentSkill rating : ownLevels) {
                 if (steps.size() >= MIN_STEPS) {
                     break;
                 }
-                Skill skill = skillById(skillsByName, pair[0]);
+                Skill skill = skillsById.get(rating.skillId());
                 if (skill == null || usedSkillNames.contains(skill.name())) {
                     continue;
                 }
@@ -172,7 +172,7 @@ public class LearningPathService {
         }
 
         if (steps.isEmpty()) {
-            throw new ValidationException("无法生成学习路径:请先在画像中添加技能");
+            throw new ValidationException("本次推荐与自评中没有可用的在用技能，请核对自评或重新生成推荐");
         }
 
         String title = detail.jobTitle() + " 能力补齐计划";
@@ -198,15 +198,6 @@ public class LearningPathService {
         int hours = resource.estimatedHours() == null
                 ? DEFAULT_HOURS : resource.estimatedHours();
         return new StepDraft(skill.id(), resource.id(), hours);
-    }
-
-    private Skill skillById(Map<String, Skill> skillsByName, long skillId) {
-        for (Skill skill : skillsByName.values()) {
-            if (skill.id() == skillId) {
-                return skill;
-            }
-        }
-        return null;
     }
 
     // ------------------------------------------------------------ 查看
