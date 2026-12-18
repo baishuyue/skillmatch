@@ -117,3 +117,9 @@ curl --noproxy '*' "http://127.0.0.1:18081/v1/jobs?after=0&limit=3"
 工具依次检查 `/healthz`、`/readyz`、`/catalog/`；遇异常即停，每次请求最多等待 6 秒。`/readyz` 会让服务端对授权视图做一次只读检查，但不向工具返回岗位数据。退出码：0 三项就绪；2 参数错误；3 本机连接、传输或超时；4 目录繁忙；5 服务明确报告目录不可用；6 数据库读取就绪、浏览入口关闭或缺失；7 返回内容与预期不符。不要用高权限账号规避 5，也不要把 0 当作真实浏览器、数据库内容、授权有效性或上线验收。
 
 回归：`node --test scripts/catalog-doctor.test.cjs` 使用临时环回 HTTP 服务、合成响应和真实 CLI 子进程；不启动或修改 MySQL。
+
+### Java 客户端如何判断读到的是完整的一页
+
+`CatalogClient.page` 使用数值型 `/v1/jobs`，不接受浏览器接口的字符串 ID。服务必须以 UTF-8 JSON 返回明确的 `items` 和 `nextAfter`，明确写 `null` 才表示最后一页。岗位 ID、游标均须为正的 64 位整数；枚举必须使用名称，字符串字段不得是数字、纯空白或超过字段长度。字段顺序不限，重复、缺失、多余字段及异常翻页均会拒绝整页。客户端不会补猜 ID、默默跳过一行、保留半页、自动重试或回退直连数据库。调用方应区分“读取失败”和成功返回的空列表，勿将异常显示成“没有岗位”。此检查约束传输格式，不证明岗位来源真实，也不是身份验证。
+
+本机合成回归：`sh ./mvnw -Dtest=CatalogClientContractTest,CatalogServerTest,CatalogBrowseTest,CatalogCapacityTest test`。这些测试使用临时环回 HTTP 和合成响应，不需要 MySQL，不代替真实库和授权视图的验收。
