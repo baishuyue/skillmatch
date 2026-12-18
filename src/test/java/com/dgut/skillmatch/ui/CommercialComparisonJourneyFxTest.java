@@ -29,6 +29,7 @@ class CommercialComparisonJourneyFxTest {
     private final Session bob = new Session(702,"qa-b",Role.STUDENT,"学生乙");
     private final SessionManager sessions = new SessionManager();
     private final Listing a = listing(111,"后端研发","云帆"), b = listing(222,"数据分析","松石");
+    private final AtomicBoolean mixed = new AtomicBoolean();
     private final AtomicBoolean preferredOnly = new AtomicBoolean();
     private final AtomicBoolean unlisted = new AtomicBoolean();
     private final AtomicBoolean withdrawn = new AtomicBoolean();
@@ -47,8 +48,13 @@ class CommercialComparisonJourneyFxTest {
                 "QA",null),"技术",roleSkills(j.id()),List.of());
     }
     private List<JobSkill> roleSkills(long jobId) {
-        if(jobId==a.id()) return List.of(new JobSkill(jobId,1,"Redis",RequirementType.REQUIRED,3,BigDecimal.ONE));
+        if(jobId==a.id()) return List.of(new JobSkill(jobId,1,"Redis",RequirementType.REQUIRED,3,BigDecimal.ONE),
+                new JobSkill(jobId,4,"Git",RequirementType.PREFERRED,2,BigDecimal.ONE));
         if(jobId!=b.id() || unlisted.get()) return List.of();
+        if(mixed.get()) return List.of(
+                new JobSkill(jobId,1,"Redis",RequirementType.REQUIRED,3,BigDecimal.ONE),
+                new JobSkill(jobId,2,"SQL",RequirementType.REQUIRED,4,BigDecimal.ONE),
+                new JobSkill(jobId,3,"Linux",RequirementType.PREFERRED,2,BigDecimal.ONE));
         var type=preferredOnly.get()?RequirementType.PREFERRED:RequirementType.REQUIRED;
         return List.of(new JobSkill(jobId,2,"SQL",type,4,BigDecimal.ONE));
     }
@@ -58,12 +64,14 @@ class CommercialComparisonJourneyFxTest {
         Map<Long,List<Requirement>> skills=new HashMap<>();
         if(ids.contains(a.id())) {
             jobs.put(a.id(),a);
-            skills.put(a.id(),List.of(new Requirement(1,"Redis",RequirementType.REQUIRED,3,profiled?1:null)));
+            skills.put(a.id(),List.of(new Requirement(1,"Redis",RequirementType.REQUIRED,3,profiled?1:null),
+                    new Requirement(4,"Git",RequirementType.PREFERRED,2,null)));
         }
         if(ids.contains(b.id()) && !withdrawn.get()) {
             jobs.put(b.id(),b);
             skills.put(b.id(),roleSkills(b.id()).stream().map(skill->new Requirement(
-                    skill.skillId(),skill.skillName(),skill.importance(),skill.minLevel(),null)).toList());
+                    skill.skillId(),skill.skillName(),skill.importance(),skill.minLevel(),
+                    profiled && skill.skillId()==1 ? 1 : null)).toList());
         }
         return Optional.of(new Snapshot(new Profile(profiled,profiled?EducationLevel.BACHELOR:null,
                 profiled?2028:null,null),jobs,skills,Set.of()));
@@ -101,6 +109,16 @@ class CommercialComparisonJourneyFxTest {
         run(()->root.lookupAll(".tab-toggle").stream().map(Button.class::cast)
                 .filter(btn->"竞争分析".equals(btn.getText())).findFirst().orElseThrow().fire());
         await("competition analysis tab visible",()->visibleText("准备建议(模拟)"));
+    }
+    private String cardValue(String id) {
+        return ((Label) root.lookup("#competition-"+id+" .stat-value")).getText();
+    }
+    private void checkNoRequiredMetrics() {
+        assertEquals("暂不计分", ((Label)root.lookup("#competition-index")).getText());
+        for (String card : List.of("matched","coverage","rank")) assertEquals("—", cardValue(card));
+        assertFalse(visibleText("指数构成"));
+        assertFalse(visibleText("你的覆盖率 "));
+        assertTrue(visibleText("不展示个人覆盖率和排名"));
     }
     private void backToComparison() throws Exception {
         run(()->button("backButton").fire());
@@ -228,9 +246,38 @@ class CommercialComparisonJourneyFxTest {
             });
             openDetail(b); showCompetition();
             run(()->{
-                assertTrue(visibleText("与岗位差距:可优先学习「SQL」"));
+                assertTrue(visibleText("必需技能「SQL」尚未自评"));
+                assertTrue(visibleText("未填不代表不会"));
+                assertFalse(visibleText("可优先学习「SQL」"));
+                assertFalse(visibleText("你的覆盖率 "));
+                assertEquals("—",cardValue("rank"));
+                assertTrue(visibleText("有 1 项必需技能尚未自评"));
+                assertNotEquals("—",cardValue("coverage"),"simulated aggregate is not an individual rank");
                 assertFalse(visibleText("未列明必需技能"));
             });
+            backToComparison();
+            openDetail(a); showCompetition();
+            run(()->{
+                assertTrue(visibleText("已填自评中，「Redis」低于该岗位要求：当前 1 级，要求 3 级"));
+                assertFalse(visibleText("再提升一步"));
+                assertTrue(visibleText("你的覆盖率 33%"));
+                assertTrue(visibleText("优先技能「Git」尚未自评"));
+                var peers=com.dgut.skillmatch.competition.PeerPool.syntheticPeers(
+                        List.of(new Major(1,"技术","技术")),List.of(new JobCategory(1,"技术",null)));
+                long expectedRank=1+peers.stream().filter(peer->peer.targetJobCoverage()>1./3).count();
+                assertEquals(expectedRank+" / 121",cardValue("rank"),"an optional unknown does not suppress a valid rank");
+            });
+            backToComparison();
+            mixed.set(true);
+            openDetail(b); showCompetition();
+            run(()->{
+                assertTrue(visibleText("必需技能「SQL」尚未自评"));
+                assertTrue(visibleText("已填自评中，「Redis」低于该岗位要求"));
+                assertTrue(visibleText("优先技能「Linux」尚未自评"));
+                assertFalse(visibleText("你的覆盖率 "));
+                assertEquals("—",cardValue("rank"));
+            });
+            mixed.set(false);
             backToComparison();
             run(()->button("backButton").fire());
             await("back restores listing and selection",()->table()!=null && table().getSelectionModel().getSelectedItem() instanceof JobSummary j && j.id()==b.id());
@@ -252,7 +299,9 @@ class CommercialComparisonJourneyFxTest {
             run(()->{
                 assertTrue(visibleText("未列明必需技能"));
                 assertTrue(visibleText("当前记录仅列优先技能，不能视为必需项"));
-                assertTrue(visibleText("可再补「SQL」"),"recorded bonus guidance is retained");
+                assertTrue(visibleText("优先技能「SQL」尚未自评"),"unrated preference isn't a confirmed shortfall");
+                assertFalse(visibleText("可再补「SQL」"));
+                checkNoRequiredMetrics();
                 assertFalse(visibleText("暂无必需技能要求"));
             });
             backToComparison();
@@ -271,6 +320,7 @@ class CommercialComparisonJourneyFxTest {
             run(()->{
                 assertTrue(visibleText("未列明必需技能"));
                 assertTrue(visibleText("当前岗位记录未列明技能要求"));
+                checkNoRequiredMetrics();
                 assertFalse(visibleText("暂无必需技能要求"));
             });
             backToComparison();
@@ -294,6 +344,7 @@ class CommercialComparisonJourneyFxTest {
             // Explicit synthetic boundary: all job/interest/dictionary access is read-only. No JDBC claim.
             verify(jobs,atLeastOnce()).searchPublishedJobs(any(),any());
             verify(jobs,atLeastOnce()).getJobDetail(any(),eq(b.id()));
+            verify(jobs,atLeastOnce()).getJobDetail(any(),eq(a.id()));
             verify(interests,atLeastOnce()).getInterestState(any(),eq(b.id()));
             verify(interests,atLeastOnce()).getInterestState(any(),longThat(id->id==a.id() || id==b.id()));
             verify(dict,atLeastOnce()).listJobCategories();

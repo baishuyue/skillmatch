@@ -82,6 +82,7 @@ public class JobDetailPage extends Page {
     private VBox competitionPane;
 
     // ------------------------------------------------------------ 竞争分析页签(§13.5 + D-10)
+    private final Label compositionLabel = new Label();
     private final Label indexValueLabel = new Label("—");
     private final HBox levelBadgeBox = new HBox();
     private final VBox indexBarBox = new VBox();
@@ -209,11 +210,15 @@ public class JobDetailPage extends Page {
         infoPane = new VBox(13, header, skillCard, about, majorCard);
 
         // ------------------------------------------------------------ 竞争分析页签(§13.5)
+        indexValueLabel.setId("competition-index");
+        matchedCard.setId("competition-matched");
+        coverageCard.setId("competition-coverage");
+        rankCard.setId("competition-rank");
         indexValueLabel.getStyleClass().add("kpi-value");
         HBox indexHead = new HBox(12, indexValueLabel, levelBadgeBox);
         indexHead.getStyleClass().add("toolbar");
 
-        Label compositionLabel = new Label("指数构成:匹配率 30% + 平均覆盖 25%"
+        compositionLabel.setText("指数构成:匹配率 30% + 平均覆盖 25%"
                 + " + 最高覆盖 20% + 技能稀缺度 15% + 薪资吸引力 10%(模拟)");
         compositionLabel.getStyleClass().add("muted");
         compositionLabel.setWrapText(true);
@@ -495,18 +500,35 @@ public class JobDetailPage extends Page {
      * 页面只做展示不做计算。描述文案保持单行(见类注释)。
      */
     private void fillCompetition(CompetitionResult competition) {
-        indexValueLabel.setText(num(competition.competitionIndex()));
-        levelBadgeBox.getChildren().setAll(levelBadge(competition));
-        indexBarBox.getChildren().setAll(DataBar.score("竞争指数",
-                competition.competitionIndex(), "bar-fill-blue"));
-
-        matchedCard.setValue(competition.matchedCount() + " / "
-                + competition.candidateCount());
-        matchedCard.setDesc("必需技能覆盖率 ≥ 60%(模拟)");
-        coverageCard.setValue(pct(competition.avgCoverage()));
-        coverageCard.setDesc("全部候选人平均;最高 "
-                + pct(competition.topCoverage()));
-        if (competition.yourCoverage() != null && competition.yourRank() != null) {
+        boolean hasRequired = competition.requiredCount() > 0;
+        compositionLabel.setVisible(hasRequired);
+        compositionLabel.setManaged(hasRequired);
+        if (hasRequired) {
+            indexValueLabel.setText(num(competition.competitionIndex()));
+            levelBadgeBox.getChildren().setAll(levelBadge(competition));
+            indexBarBox.getChildren().setAll(DataBar.score("竞争指数",
+                    competition.competitionIndex(), "bar-fill-blue"));
+            matchedCard.setValue(competition.matchedCount() + " / " + competition.candidateCount());
+            matchedCard.setDesc("模拟候选人的必需技能覆盖率 ≥ 60%");
+            coverageCard.setValue(pct(competition.avgCoverage()));
+            coverageCard.setDesc("模拟候选人平均；最高 " + pct(competition.topCoverage()));
+        } else {
+            indexValueLabel.setText("暂不计分");
+            levelBadgeBox.getChildren().clear();
+            indexBarBox.getChildren().clear();
+            matchedCard.setValue("—");
+            matchedCard.setDesc("岗位未列明必需技能，无法判断匹配人数");
+            coverageCard.setValue("—");
+            coverageCard.setDesc("没有必需技能清单，无法判断覆盖率");
+        }
+        if (!hasRequired) {
+            rankCard.setValue("—");
+            rankCard.setDesc("没有必需技能清单，不展示个人覆盖率和排名");
+        } else if (competition.yourRank() != null && competition.unratedRequiredCount() > 0) {
+            rankCard.setValue("—");
+            rankCard.setDesc("有 " + competition.unratedRequiredCount()
+                    + " 项必需技能尚未自评，暂不展示个人覆盖率和排名");
+        } else if (competition.yourCoverage() != null && competition.yourRank() != null) {
             // D-10 口径自洽:池(candidateCount)不含你,排名分母
             // (rankTotal)含你;页面明示换算关系,不再让 123/124 裸并存。
             rankCard.setValue(competition.yourRank() + " / "
@@ -516,7 +538,7 @@ public class JobDetailPage extends Page {
                     + " + 你 = " + competition.rankTotal() + " 人");
         } else {
             rankCard.setValue("—");
-            rankCard.setDesc("以学生身份登录可查看你的覆盖率与排名");
+            rankCard.setDesc("没有可用的学生画像，不展示个人覆盖率和排名");
         }
 
         hotSkillsBox.getChildren().clear();

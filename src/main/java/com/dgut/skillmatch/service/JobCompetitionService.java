@@ -72,6 +72,8 @@ public class JobCompetitionService {
     /**
      * 竞争分析结果(§4.1 卡片字段):全部为模拟口径聚合;
      * yourCoverage/yourRank 仅登录学生本人非空(无档案账号为 null);
+     * requiredCount 是岗位列明的必需项数；unratedRequiredCount 是其中无本人自评记录的项数。
+     * 计算沿用原口径，竞争页在必需项为空或个人必需自评不全时不展示个人数值。
      * jobSalaryMidpoint 为 null 表示面议;categoryMedianSalary 为 0
      * 表示同类薪资样本不足;insufficient = 候选人 &lt; 10(仅供参考)。
      */
@@ -85,7 +87,8 @@ public class JobCompetitionService {
                                       Integer jobSalaryMidpoint,
                                       long categoryMedianSalary,
                                       int categorySampleSize,
-                                      List<String> suggestions, boolean insufficient) {
+                                      List<String> suggestions, boolean insufficient,
+                                      int requiredCount, int unratedRequiredCount) {
     }
 
     /** 岗位竞争分析入口(§4.6:所有登录用户可看聚合;不写审计)。 */
@@ -146,8 +149,8 @@ public class JobCompetitionService {
         Double yourCoverage = null;
         Integer yourRank = null;
         int rankTotal = pool.size();
-        if (subjectId != null) {
-            Map<Long, Integer> subjectLevels = levelsOf(subjectId);
+        Map<Long, Integer> subjectLevels = subjectId == null ? null : levelsOf(subjectId);
+        if (subjectLevels != null) {
             yourCoverage = CoverageMetric.requiredCoverage(required,
                     levelOf(subjectLevels));
             yourRank = JobCompetitionCalculator.rankOf(yourCoverage, coverages);
@@ -158,8 +161,9 @@ public class JobCompetitionService {
         List<String> hotSkills = requiredByWeight.stream()
                 .limit(4).map(JobSkill::skillName).toList();
 
-        List<String> suggestions = suggestions(subjectId == null ? null
-                : levelsOf(subjectId), requiredByWeight, byWeightDesc(preferred),
+        int unratedRequired = subjectLevels == null ? required.size()
+                : (int) required.stream().filter(js -> !subjectLevels.containsKey(js.skillId())).count();
+        List<String> suggestions = suggestions(subjectLevels, requiredByWeight, byWeightDesc(preferred),
                 index, hotSkills);
         boolean insufficient = pool.size() < JobCompetitionCalculator.MIN_CANDIDATES;
         return new CompetitionResult(index, level, pool.size(),
@@ -167,7 +171,7 @@ public class JobCompetitionService {
                 aggregates.avgCoverage(), aggregates.topCoverage(),
                 yourCoverage, yourRank, rankTotal, hotSkills, skillRarity,
                 salaryAttractiveness, jobMidpoint, categoryMedian,
-                categoryMidpoints.size(), suggestions, insufficient);
+                categoryMidpoints.size(), suggestions, insufficient, required.size(), unratedRequired);
     }
 
     // ------------------------------------------------------------ 候选人池
@@ -254,41 +258,35 @@ public class JobCompetitionService {
             }
             return result;
         }
-        // 必需技能:完全未掌握的优先补(权重最高一个);已有基础的提示「已接近」。
-        List<JobSkill> missing = new ArrayList<>();
-        List<JobSkill> close = new ArrayList<>();
+        // 未填写不是零分。说明与排名使用同一份自评，避免重复读取后口径不一致。
+        List<JobSkill> unrated = requiredByWeight.stream()
+                .filter(js -> !subjectLevels.containsKey(js.skillId())).toList();
+        if (!unrated.isEmpty()) {
+            result.add("必需技能「" + firstNames(unrated)
+                    + "」尚未自评。可在技能画像补充；未填不代表不会。");
+        }
         for (JobSkill js : requiredByWeight) {
-            int level = levelValue(subjectLevels, js);
-            if (level <= 0) {
-                missing.add(js);
-            } else if (level < js.minLevel()) {
-                close.add(js);
+            Integer level = subjectLevels.get(js.skillId());
+            if (level != null && level < js.minLevel() && result.size() < 2) {
+                result.add("已填自评中，「" + js.skillName() + "」低于该岗位要求：当前 "
+                        + level + " 级，要求 " + js.minLevel() + " 级。");
             }
         }
-        if (!missing.isEmpty() && result.size() < 3) {
-            JobSkill js = missing.get(0);
-            result.add("与岗位差距:可优先学习「" + js.skillName()
-                    + "」,达到岗位要求的 " + js.minLevel() + " 级。");
+        List<JobSkill> preferredGaps = preferredByWeight.stream()
+                .filter(js -> subjectLevels.containsKey(js.skillId())
+                        && subjectLevels.get(js.skillId()) < js.minLevel()).toList();
+        List<JobSkill> preferredUnknown = preferredByWeight.stream()
+                .filter(js -> !subjectLevels.containsKey(js.skillId())).toList();
+        if (!preferredGaps.isEmpty() && result.size() < 3) {
+            result.add("优先技能「" + firstNames(preferredGaps)
+                    + "」的已填自评低于岗位参考要求，属于加分项，不是必需项。");
         }
-        for (JobSkill js : close) {
-            if (result.size() >= 2) {
-                break;
-            }
-            result.add("你的「" + js.skillName() + "」已接近岗位要求(当前 "
-                    + levelValue(subjectLevels, js) + " 级,要求 "
-                    + js.minLevel() + " 级),再提升一步即可。");
-        }
-        if (result.size() < 3) {
-            List<String> bonus = preferredByWeight.stream()
-                    .filter(js -> levelValue(subjectLevels, js) < js.minLevel())
-                    .limit(2).map(JobSkill::skillName).toList();
-            if (!bonus.isEmpty()) {
-                result.add("可再补「" + String.join("、", bonus)
-                        + "」等加分技能(岗位优先技能)。");
-            }
+        if (!preferredUnknown.isEmpty() && result.size() < 3) {
+            result.add("优先技能「" + firstNames(preferredUnknown)
+                    + "」尚未自评，可按需补充，不影响必需项判断。");
         }
         if (result.isEmpty()) {
-            result.add("必需技能已全覆盖:保持当前节奏,在简历中突出项目与量化结果即可。");
+            result.add("按已填自评，所有已列必需技能均达到参考要求；可准备项目作品用于说明。");
         }
         return result;
     }
@@ -304,8 +302,9 @@ public class JobCompetitionService {
         return "模拟竞争度较低:可把握窗口期投递,同时补齐岗位核心技能。";
     }
 
-    private static int levelValue(Map<Long, Integer> levels, JobSkill js) {
-        return levels.getOrDefault(js.skillId(), 0);
+    private static String firstNames(List<JobSkill> skills) {
+        String names = String.join("、", skills.stream().limit(2).map(JobSkill::skillName).toList());
+        return skills.size() <= 2 ? names : names + "等";
     }
 
     // ------------------------------------------------------------ 数据访问
