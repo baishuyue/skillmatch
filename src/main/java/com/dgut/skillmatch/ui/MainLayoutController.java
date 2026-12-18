@@ -80,13 +80,20 @@ public class MainLayoutController {
         updateModeBanner();
     }
 
-    /** 标题 + 内容 + 导航高亮(由 Navigator 调用)。 */
-    public void setPage(String title, String route, Page page, double scroll) {
+    /** The logout control is deliberately outside navBox. */
+    void updateRouteControls(boolean saving) {
         String target = nav.backTitle();
-        backButton.setDisable(target == null);
-        String hint = target == null ? "已经是起始页" : "返回" + target + "（Alt + ←）";
+        navBox.setDisable(saving);
+        backButton.setDisable(saving || target == null);
+        String hint = saving ? "正在保存自评，完成后可返回" :
+                target == null ? "已经是起始页" : "返回" + target + "（Alt + ←）";
         backButton.setTooltip(new Tooltip(hint));
         backButton.setAccessibleText(hint);
+    }
+
+    /** 标题 + 内容 + 导航高亮(由 Navigator 调用)。 */
+    public void setPage(String title, String route, Page page, double scroll) {
+        updateRouteControls(false);
         pageTitle.setText(title);
         pageTitle.setTooltip(new Tooltip(title));
         if (!"home".equals(route)) {

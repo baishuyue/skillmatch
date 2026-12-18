@@ -51,6 +51,9 @@ public class SkillsPage extends Page {
     record Review(long id, String name, String sourceRole) {}
     private final Review review;
     private final VBox reviewBox = new VBox(6);
+    private final Label reviewStatus = EvidencePreview.text("", "muted");
+    private boolean savingReview;
+    private long reviewedStudentId;
 
     public SkillsPage(AppContext ctx, SessionManager sessions) {
         this(ctx, sessions, null);
@@ -122,7 +125,11 @@ public class SkillsPage extends Page {
         chartBox.setAlignment(javafx.geometry.Pos.CENTER);
         chartHint.setWrapText(true);
         AdaptiveGrid content = new AdaptiveGrid(516, tableCard, chartCard);
-        if (review != null) getChildren().add(new Card("来自岗位对比的自评", reviewBox));
+        if (review != null) {
+            reviewStatus.visibleProperty().bind(reviewStatus.textProperty().isNotEmpty());
+            reviewStatus.managedProperty().bind(reviewStatus.visibleProperty());
+            getChildren().add(new Card("来自岗位对比的自评", reviewStatus, reviewBox));
+        }
         getChildren().add(content);
     }
 
@@ -134,7 +141,7 @@ public class SkillsPage extends Page {
         UI.db(() -> {
             long id = nav.workingStudentId();
             ProfileView view = ctx.studentService().getProfileView(owner, id);
-            return new Loaded(view.skills(), ctx.studentService().listActiveSkills());
+            return new Loaded(id, view.skills(), ctx.studentService().listActiveSkills());
         }, loaded -> {
             if (nav.isCurrent(this) && sessions.session() == owner && sessions.comparison() == scope) fill(loaded);
         }, e -> {
@@ -143,6 +150,7 @@ public class SkillsPage extends Page {
     }
 
     private void fill(Loaded loaded) {
+        this.reviewedStudentId = loaded.studentId();
         this.current = loaded.skills();
         this.activeSkills = loaded.active();
         table.setItems(FXCollections.observableArrayList(current));
@@ -191,7 +199,7 @@ public class SkillsPage extends Page {
     private void showEditor(SkillProficiency existing, Skill fixedSkill) {
         Session owner = sessions.session();
         var ownerScope = sessions.comparison();
-        if (fixedSkill != null && (!nav.isCurrent(this) || ownerScope == null)) return;
+        if (savingReview || (fixedSkill != null && (!nav.isCurrent(this) || ownerScope == null))) return;
         boolean edit = existing != null;
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(edit ? "修改技能自评" : "添加技能");
@@ -299,6 +307,9 @@ public class SkillsPage extends Page {
             } else if (levelBox.value() == null) {
                 event.consume();
                 UI.warn("请完成自评", "选择能做到的任务，或取消后再来填写");
+            } else if (fixedSkill != null && !savingReview && reviewOwnerActive(owner, ownerScope)) {
+                // Install the barrier before JavaFX dismisses the dialog and processes queued navigation.
+                saveReview(owner, ownerScope, fixedSkill.id(), levelBox.value(), evidenceArea.getText());
             }
         });
         var scroll = new ScrollPane(form);
@@ -315,6 +326,7 @@ public class SkillsPage extends Page {
         } finally {
             unsubscribe.run();
         }
+        if (fixedSkill != null) return; // Directed save is handled exactly once by the OK filter above.
         if (!nav.isCurrent(this) || sessions.session() != owner || sessions.comparison() != ownerScope
                 || result.isEmpty() || result.get() != ButtonType.OK) {
             return;
@@ -331,6 +343,39 @@ public class SkillsPage extends Page {
             if (nav.isCurrent(this) && sessions.session() == owner) refresh();
         }, e -> {
             if (nav.isCurrent(this) && sessions.session() == owner) UI.error("保存失败", e);
+        });
+    }
+
+    private boolean reviewOwnerActive(Session owner, JobComparisonSelection scope) {
+        return scope != null && nav.isCurrent(this) && sessions.session() == owner && sessions.comparison() == scope;
+    }
+
+    private void setReviewSaving(boolean saving) {
+        savingReview = saving;
+        reviewBox.setDisable(saving);
+        toolbar.setDisable(saving);
+        table.setDisable(saving);
+        nav.holdRouteChanges(this, saving);
+    }
+
+    private void saveReview(Session owner, JobComparisonSelection scope, long skillId, int level, String raw) {
+        // The page was loaded with this student ID. Never look up the current account from the worker.
+        long studentId = reviewedStudentId;
+        String evidence = raw == null || raw.isBlank() ? null : raw.trim();
+        reviewStatus.setText("正在保存自评，请稍候。保存后可返回岗位对比。");
+        setReviewSaving(true);
+        UI.db(() -> {
+            ctx.studentService().upsertSkill(owner, studentId, skillId, level, evidence);
+            return true;
+        }, ignored -> {
+            if (!reviewOwnerActive(owner, scope)) return;
+            reviewStatus.setText("自评已保存，返回岗位对比即可查看。");
+            setReviewSaving(false);
+            refresh(); // Clears the old “填写” action before the next UI event.
+        }, failure -> {
+            if (!reviewOwnerActive(owner, scope)) return;
+            reviewStatus.setText("保存失败：" + UI.text(failure) + "。可重新填写，或返回岗位对比。");
+            setReviewSaving(false);
         });
     }
 
@@ -355,6 +400,6 @@ public class SkillsPage extends Page {
         }, ok -> refresh(), e -> UI.error("移除失败", e));
     }
 
-    private record Loaded(List<SkillProficiency> skills, List<Skill> active) {
+    private record Loaded(long studentId, List<SkillProficiency> skills, List<Skill> active) {
     }
 }

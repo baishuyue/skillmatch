@@ -218,18 +218,49 @@ class CommercialComparisonJourneyFxTest {
         backToComparison();
         run(() -> assertNotNull(button("compare-self-check-222"),"cancel leaves SQL unknown"));
         verify(profiles,never()).upsertSkill(any(),anyLong(),anyLong(),anyInt(),any());
-        run(() -> button("compare-self-check-222").fire());
-        await("ready to enter the real rating", () -> button("comparison-review-start")!=null);
-        Platform.runLater(fx(() -> button("comparison-review-start"))::fire);
-        await("dialog reopened", () -> selfCheckDialog()!=null);
-        run(() -> {
-            var d=selfCheckDialog();
-            ((ToggleButton)d.lookup("#skillSelfAction-3")).fire();
-            ((TextArea)d.lookup("#skillSelfProof")).setText("用合成数据验证查询");
-            ((Button)d.lookup("#skillSelfSave")).fire();
-        });
+        // Hold the service transaction open, first rejecting it, then accepting an explicit retry.
+        // Separate latches make this independent of both machine speed and JavaFX pulse timing.
+        for (boolean rejected : List.of(true, false)) {
+            var started = new CountDownLatch(1);
+            var finish = new CountDownLatch(1);
+            doAnswer(call -> {
+                assertFalse(Platform.isFxApplicationThread());
+                started.countDown();
+                if (!finish.await(15, TimeUnit.SECONDS)) throw new AssertionError("test did not release save");
+                if (rejected) throw new IllegalStateException("private diagnostic");
+                sqlRating.set(call.getArgument(3));
+                return null;
+            }).when(profiles).upsertSkill(alice,701L,2L,3,"用合成数据验证查询");
+            if (rejected) run(() -> button("compare-self-check-222").fire());
+            await("directed form available", () -> button("comparison-review-start") != null);
+            Platform.runLater(fx(() -> button("comparison-review-start"))::fire);
+            await("dialog reopened", () -> selfCheckDialog()!=null);
+            run(() -> {
+                var d=selfCheckDialog();
+                ((ToggleButton)d.lookup("#skillSelfAction-3")).fire();
+                ((TextArea)d.lookup("#skillSelfProof")).setText("用合成数据验证查询");
+                ((Button)d.lookup("#skillSelfSave")).fire();
+            });
+            try {
+                assertTrue(started.await(8, TimeUnit.SECONDS));
+                run(() -> {
+                    assertTrue(visibleText("正在保存"));
+                    assertTrue(button("backButton").isDisabled());
+                    assertTrue(button("route-jobs").isDisabled());
+                    assertTrue(button("comparison-review-start").isDisabled());
+                    nav.back(); nav.jobs(); // A keyboard shortcut/direct action cannot bypass disabled controls.
+                    assertNotNull(root.lookup("#skillSelfList"));
+                    assertEquals("岗位对比",nav.backTitle());
+                });
+            } finally { finish.countDown(); }
+            if (rejected) {
+                await("same student can retry after failure", () -> visibleText("保存失败")
+                        && !button("comparison-review-start").isDisabled() && !button("backButton").isDisabled());
+                run(() -> { assertFalse(visibleText("private diagnostic")); assertNull(sqlRating.get()); });
+            }
+        }
         await("profile refresh after explicit save", () -> visibleText("已有这项自评") && button("comparison-review-start")==null);
-        verify(profiles,times(1)).upsertSkill(alice,701L,2L,3,"用合成数据验证查询");
+        verify(profiles,times(2)).upsertSkill(alice,701L,2L,3,"用合成数据验证查询");
         backToComparison();
         run(() -> {
             assertEquals(List.of(111L,222L),sessions.comparison().ids());
@@ -560,7 +591,7 @@ class CommercialComparisonJourneyFxTest {
             verify(ctx,never()).recommendationService();
             verify(ctx,never()).learningPathService();
             verify(profiles,never()).getProfileView(eq(bob),anyLong());
-            verify(profiles,times(1)).upsertSkill(any(),anyLong(),anyLong(),anyInt(),any());
+            verify(profiles,times(2)).upsertSkill(any(),anyLong(),anyLong(),anyInt(),any());
         } finally { if(stage!=null) run(()->stage.close()); }
     }
 }

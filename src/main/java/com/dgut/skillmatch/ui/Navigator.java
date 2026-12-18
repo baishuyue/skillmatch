@@ -53,6 +53,7 @@ public final class Navigator {
     private record Visit(Route route, Consumer<Page> restore, double scroll) {}
     private final Deque<Visit> previous = new ArrayDeque<>();
     private Route current;
+    private boolean routeChangeHeld;
 
     public Navigator(AppContext ctx, SessionManager sessions, Stage stage) {
         this.ctx = ctx;
@@ -314,7 +315,15 @@ public final class Navigator {
         return sessions.targetStudentId() != null;
     }
 
+    /** An in-flight write may hold ordinary navigation, never logout or workspace/account reset. */
+    void holdRouteChanges(Page owner, boolean hold) {
+        if (!isCurrent(owner)) return;
+        routeChangeHeld = hold;
+        main.updateRouteControls(hold);
+    }
+
     private void resetHistory() {
+        routeChangeHeld = false;
         if (currentPage != null) currentPage.onLeave();
         previous.clear();
         current = null;
@@ -326,7 +335,7 @@ public final class Navigator {
     }
 
     private void swap(String title, String section, Object parameter, Supplier<Page> create) {
-        if (main == null || sessions.session() == null) return;
+        if (main == null || sessions.session() == null || routeChangeHeld) return;
         Route next = new Route(title, section, parameter, create);
         // 同一导航项重开可刷新数据，但不产生重复的“返回”；同栏不同详情仍分别入栈。
         if (current != null && !next.sameAs(current)) {
@@ -348,7 +357,7 @@ public final class Navigator {
 
     /** 返回不会再次压栈，也不能越过账号或学生工作区边界。 */
     public void back() {
-        if (backTitle() == null) return;
+        if (routeChangeHeld || backTitle() == null) return;
         if (registering) {
             showLogin();
         } else if (!previous.isEmpty()) {
