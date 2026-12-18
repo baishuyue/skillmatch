@@ -240,6 +240,84 @@ class CommercialComparisonJourneyFxTest {
         await("back to original job list", () -> table()!=null && button("compare-open")!=null);
     }
 
+    private void checkPracticeCatalogue(LearningResourceDao catalogue,
+            AtomicReference<List<LearningResource>> rows, AtomicBoolean failRead) throws Exception {
+        run(()->{
+            assertNotNull(button("compare-resources-111"), "rated Redis gap has no direct practice resource");
+            assertNull(button("compare-resources-222"), "unknown SQL is not a confirmed shortfall");
+        });
+        verifyNoInteractions(catalogue);
+        rows.set(List.of(new LearningResource(81,1,"合成 Redis 练习资料",ResourceType.DOC,null,Difficulty.BEGINNER,null),
+                new LearningResource(82,1,"合成缓存文档",ResourceType.DOC,"https://example.org/cache",null,2),
+                new LearningResource(83,1,"仅有标题",null,"file:///private",null,0),
+                new LearningResource(84,2,"其他技能资料",null,null,null,null)));
+        run(()->button("compare-resources-111").fire());
+        await("Redis resources stay in job context", () -> visibleText("合成 Redis 练习资料"));
+        run(()->{
+            assertTrue(visibleText("后端研发（云帆）"));
+            assertTrue(visibleText("用查询日志证明重复请求命中缓存"));
+            assertTrue(visibleText("未收录可用网址"));
+            assertFalse(visibleText("其他技能资料"));
+            var urls = root.lookupAll(".resource-address").stream().map(TextField.class::cast).toList();
+            assertEquals(1, urls.size()); assertFalse(urls.getFirst().isEditable());
+            assertEquals("https://example.org/cache",urls.getFirst().getText());
+            button("compare-resources-111").fire();
+            assertFalse(visibleText("合成 Redis 练习资料"));
+            assertEquals(List.of(111L,222L),sessions.comparison().ids());
+            assertEquals("岗位库",nav.backTitle());
+        });
+        rows.set(List.of());
+        run(()->button("compare-resources-111").fire());
+        await("empty resource catalog is explicit",()->visibleText("还没有收录这项技能的资料"));
+        run(()->button("compare-resources-111").fire());
+        failRead.set(true);
+        run(()->button("compare-resources-111").fire());
+        await("offline is distinct from empty",()->visibleText("资料暂时没能读到"));
+        failRead.set(false);
+        run(()->button("compare-resource-retry-111").fire());
+        await("retry reads current catalog",()->visibleText("还没有收录这项技能的资料"));
+        run(()->button("compare-resources-111").fire());
+        verify(catalogue,times(4)).listBySkill(1L);
+
+        // A fresh snapshot now makes Redis a shared exercise, not this job's individual next step.
+        var oldToggle = fx(() -> button("compare-resources-111"));
+        mixed.set(true);
+        run(oldToggle::fire);
+        await("outdated individual advice not sent to catalogue", () -> visibleText("优先练习已变化"));
+        verifyNoMoreInteractions(catalogue);
+        run(() -> button("compare-refresh-gap-111").fire());
+        await("shared practice replaces stale action", () -> root.lookup("#compare-practice-1")!=null
+                && button("compare-resources-111")==null);
+        run(oldToggle::fire);
+        verifyNoMoreInteractions(catalogue);
+        mixed.set(false);
+        run(() -> button("backButton").fire());
+        await("safe return to originating selection", () -> table()!=null && button("compare-open")!=null);
+        compare();
+
+        // A delayed read cannot resurrect a closed drawer or overwrite a newer result.
+        var entered=new CountDownLatch(1); var release=new CountDownLatch(1);
+        var oldReadReturned=new CountDownLatch(1);
+        doAnswer(i -> {
+            entered.countDown();
+            if (!release.await(10,TimeUnit.SECONDS)) throw new AssertionError("test release timeout");
+            oldReadReturned.countDown();
+            return List.of(new LearningResource(91,1,"旧请求资料",null,null,null,null));
+        }).doReturn(List.of(new LearningResource(92,1,"新请求资料",null,null,null,null)))
+                .when(catalogue).listBySkill(1L);
+        try {
+            run(() -> button("compare-resources-111").fire());
+            assertTrue(entered.await(10,TimeUnit.SECONDS));
+            run(() -> {button("compare-resources-111").fire(); button("compare-resources-111").fire();});
+            await("latest request visible first", () -> visibleText("新请求资料"));
+        } finally {release.countDown();}
+        assertTrue(oldReadReturned.await(10,TimeUnit.SECONDS));
+        run(() -> {assertFalse(visibleText("旧请求资料")); assertTrue(visibleText("新请求资料"));});
+        run(() -> button("compare-resources-111").fire());
+        verify(catalogue,times(6)).listBySkill(1L);
+        verifyNoMoreInteractions(catalogue);
+    }
+
     private void checkUnprofiledMissingSkillsInDetail() throws Exception {
         unlisted.set(true);
         run(()->button("backButton").fire());
@@ -329,6 +407,14 @@ class CommercialComparisonJourneyFxTest {
         when(ctx.jobCompetitionService()).thenReturn(competition);
         when(interests.getInterestState(any(),anyLong())).thenReturn(new JobInterestService.InterestState(false,false));
         // The real service enforces roles and computes unknown/gap/qualification from one DAO snapshot.
+        var catalogue=mock(LearningResourceDao.class);
+        var catalogueRows=new AtomicReference<List<LearningResource>>(List.of());
+        var failRead=new AtomicBoolean();
+        when(catalogue.listBySkill(1L)).thenAnswer(i->{
+            if(failRead.get()) throw new IllegalStateException("test only");
+            return catalogueRows.get();
+        });
+        when(ctx.learningResourceDao()).thenReturn(catalogue);
         JobComparisonService service;
         try(var scoped=mockConstruction(JobComparisonDao.class,(dao,args)->
                 when(dao.read(anyLong(),anyList())).thenAnswer(i->read(i.getArgument(0),i.getArgument(1))))) {
@@ -359,6 +445,7 @@ class CommercialComparisonJourneyFxTest {
                 assertTrue(unknown.get(2).contains("再到技能画像填写；未评不代表不会"));
                 assertEquals("岗位库",nav.backTitle());
             });
+            checkPracticeCatalogue(catalogue, catalogueRows, failRead);
             openDetail(b); showCompetition();
             run(()->{
                 assertTrue(visibleText("必需技能「SQL」尚未自评"));

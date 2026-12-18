@@ -37,6 +37,7 @@ import static com.dgut.skillmatch.ui.JobComparisonTray.action;
 /** 同一份本人画像横向看 2–3 个岗位；只读，不改变推荐、意向或学习路径。 */
 final class JobComparisonPage extends Page {
     private final JobComparisonSelection selection;
+    private int revision;
     private final VBox result = new VBox(13);
 
     JobComparisonPage(AppContext ctx, SessionManager sessions) {
@@ -59,17 +60,30 @@ final class JobComparisonPage extends Page {
     @Override
     public void refresh() {
         if (selection == null || sessions.comparison() != selection) return;
+        int version = ++revision;
         Session owner = sessions.session();
         List<Long> ids = selection.ids();
         result.getChildren().setAll(text("正在核对发布状态和你的技能自评…", "compare-note"));
         UI.db(() -> ctx.jobComparisonService().compare(owner, ids), comparison -> {
-            if (!nav.isCurrent(this) || sessions.comparison() != selection) return;
+            if (version != revision || !nav.isCurrent(this) || sessions.comparison() != selection) return;
             result.getChildren().setAll(targets(comparison, (missing, roleLabel) -> {
                 if (nav.isCurrent(this) && sessions.comparison() == selection)
                     nav.reviewMissingSkill(missing, roleLabel);
-            }), matrix(comparison));
+            }, step -> new PracticeResourcePanel(step, jobName(comparison, step.jobId()),
+                    () -> version == revision && nav.isCurrent(this) && sessions.session() == owner
+                            && sessions.comparison() == selection && ids.equals(selection.ids()),
+                    () -> {
+                        // Re-read the authorized comparison: a new rating, withdrawn role or
+                        // qualification change must not turn an old gap into a current task.
+                        var fresh = ctx.jobComparisonService().compare(owner, ids);
+                        if (!IndividualPreparation.fallback(fresh).contains(step)
+                                || !jobName(fresh, step.jobId()).equals(jobName(comparison, step.jobId()))) {
+                            return java.util.Optional.empty();
+                        }
+                        return java.util.Optional.of(ctx.learningResourceDao().listBySkill(step.practice().skillId()));
+                    }, this::refresh)), matrix(comparison));
         }, error -> {
-            if (!nav.isCurrent(this) || sessions.comparison() != selection) return;
+            if (version != revision || !nav.isCurrent(this) || sessions.comparison() != selection) return;
             String message = UI.text(error);
             if (error instanceof UnavailableJobsException stale) {
                 String unavailable = selection.jobs().stream().filter(j -> stale.jobIds().contains(j.id()))
@@ -83,15 +97,17 @@ final class JobComparisonPage extends Page {
 
     @Override
     void onLeave() {
+        ++revision;
         result.getChildren().clear();
     }
 
     static Card targets(Comparison comparison) {
-        return targets(comparison, null);
+        return targets(comparison, null, null);
     }
 
     private static Card targets(Comparison comparison,
-            java.util.function.BiConsumer<IndividualPreparation.MissingSkill, String> openReview) {
+            java.util.function.BiConsumer<IndividualPreparation.MissingSkill, String> openReview,
+            Function<IndividualPreparation.Step, PracticeResourcePanel> openPractice) {
         JobPreparationPlan plan = comparison.preparation();
         Card card = new Card("先练哪一项？");
         card.setId("compare-targets");
@@ -157,6 +173,9 @@ final class JobComparisonPage extends Page {
                         review.setAccessibleText(roleLabel + "：自评" + missing.name());
                         review.setOnAction(e -> openReview.accept(missing, roleLabel));
                         entry.getChildren().add(review);
+                    }
+                    if (openPractice != null && step.practice() != null) {
+                        entry.getChildren().add(openPractice.apply(step));
                     }
                     perJob.getChildren().add(entry);
                 }

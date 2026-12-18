@@ -16,9 +16,9 @@ public final class IndividualPreparation {
 
     public enum Kind { QUALIFICATION, CHECK_LISTING, SELF_CHECK, PRACTICE, PREPARE_PROOF }
     public record MissingSkill(long id, String name) {}
-    public record Step(long jobId, Kind kind, String reason, String action, String proof, MissingSkill missing) {
+    public record Step(long jobId, Kind kind, String reason, String action, String proof, MissingSkill missing, SkillCheck practice) {
         public Step(long jobId, Kind kind, String reason, String action, String proof) {
-            this(jobId, kind, reason, action, proof, null);
+            this(jobId, kind, reason, action, proof, null, null);
         }
 
         /** Describes the inputs actually used; no database timestamp here verifies an employer requirement. */
@@ -60,7 +60,7 @@ public final class IndividualPreparation {
             return new Step(id, Kind.PRACTICE,
                     s.skillName() + "是该岗位必需项：你自评“" + SkillTaskGuide.action(s.currentLevel())
                             + "”，站内记录要求“" + SkillTaskGuide.action(s.requiredLevel()) + "”。",
-                    "先练这项已明确、与目标相差档数最少的技能：" + task.work(), task.proof());
+                    "先练这项已明确、与目标相差档数最少的技能：" + task.work(), task.proof(), null, s);
         }
         var missing = required.stream().filter(s -> s.status() == Status.UNKNOWN)
                 .min(Comparator.comparingLong(SkillCheck::skillId));
@@ -68,7 +68,7 @@ public final class IndividualPreparation {
             var s = missing.get();
             return new Step(id, Kind.SELF_CHECK, s.skillName() + "是必需项，但你还没有自评。",
                     "对照“" + SkillTaskGuide.action(s.requiredLevel()) + "”回想一次实际经历，再到技能画像填写；未评不代表不会。", "",
-                    new MissingSkill(s.skillId(), s.skillName()));
+                    new MissingSkill(s.skillId(), s.skillName()), null);
         }
         return new Step(id, Kind.PREPARE_PROOF, "已列必需技能的自评均达到站内记录的门槛。",
                 "挑一项与职责最相关的实际作品，标出你的贡献和可复查的结果。自评不是能力认证或录用承诺。", "");
