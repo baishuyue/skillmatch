@@ -594,7 +594,10 @@ public final class MatchEngine {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("skill", js.skillName());
         map.put("level", p.levelOf(js.skillId()));
+        // 计分仍使用原始数值。自评明细只认当时实际填写的 1–5 级。
+        map.put("selfRated", p.skillOf(js.skillId()).map(s -> s.level() >= 1 && s.level() <= 5).orElse(false));
         map.put("requiredLevel", js.minLevel());
+        if (js.importance() != null) map.put("importance", js.importance().name());
         map.put("weight", js.weight());
         map.put("coverage", pct(coverageOf(p, js)));
         if (!strength) {
@@ -642,11 +645,7 @@ public final class MatchEngine {
                 + MatchLevel.formatScore(pref) + "/20、背景 " + MatchLevel.formatScore(bg)
                 + "/15、经历 " + MatchLevel.formatScore(exp) + "/10、潜力 "
                 + MatchLevel.formatScore(pot) + "/10");
-        explanation.put("skill", "必需技能覆盖率 " + pct(reqCov)
-                + ",优先技能覆盖率 " + pct(prefCov)
-                + (strengths.isEmpty() ? "" : "。优势:" + joinSkills(strengths, true))
-                + (gaps.isEmpty() ? "" : (strengths.isEmpty() ? "" : "、") + "差距:"
-                + joinSkills(gaps, false)));
+        explanation.put("skill", ClassicSkillSynopsis.format(reqCov, prefCov, strengths, gaps));
         explanation.put("preference", preferenceExplanation(p, r));
         explanation.put("background", backgroundExplanation(p, r));
         explanation.put("experience", experienceExplanation(p, evidence));
@@ -657,15 +656,6 @@ public final class MatchEngine {
             explanation.put("relatedExperience", String.join("、", related));
         }
         return explanation;
-    }
-
-    private static String joinSkills(List<Map<String, Object>> items, boolean strength) {
-        return items.stream()
-                .map(m -> m.get("skill") + "("
-                        + (strength
-                        ? "现 " + m.get("level") + "/需 " + m.get("requiredLevel") + ")"
-                        : "需 " + m.get("requiredLevel") + ",现 " + m.get("level") + ")"))
-                .collect(Collectors.joining("、"));
     }
 
     private static String preferenceExplanation(StudentProfile p, JobRequirement r) {

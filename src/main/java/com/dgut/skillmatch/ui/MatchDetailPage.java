@@ -5,10 +5,12 @@ import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchInsights;
 import com.dgut.skillmatch.model.MatchLevel;
 import com.dgut.skillmatch.model.Role;
+import com.dgut.skillmatch.model.RequirementType;
 import com.dgut.skillmatch.recommendation.SkillEvidence;
 import com.dgut.skillmatch.service.JobInterestService.InterestState;
 import com.dgut.skillmatch.service.Session;
 import com.dgut.skillmatch.recommendation.ActionGuidance;
+import com.dgut.skillmatch.recommendation.ClassicSkillSynopsis;
 import com.dgut.skillmatch.recommendation.RequirementAudit;
 import com.dgut.skillmatch.recommendation.RequirementGuidance;
 import com.dgut.skillmatch.util.JsonUtils;
@@ -132,7 +134,10 @@ public class MatchDetailPage extends Page {
         VBox.setVgrow(gapCard, javafx.scene.layout.Priority.ALWAYS);
         AdaptiveGrid tables = new AdaptiveGrid(490, strengthCard, gapCard);
 
-        advanced.getChildren().addAll(dimCard, insightCard, tables);
+        Label conditionNote = new Label("明细按推荐当时的岗位记录展示。优先项不是必需条件；未区分表示记录中没有可识别的类别。");
+        conditionNote.getStyleClass().add("muted");
+        conditionNote.setWrapText(true);
+        advanced.getChildren().addAll(dimCard, insightCard, conditionNote, tables);
         advanced.setId("match-calculation");
         advanced.setVisible(false);
         advanced.managedProperty().bind(advanced.visibleProperty());
@@ -201,6 +206,8 @@ public class MatchDetailPage extends Page {
 
         Map<String, Object> explanation =
                 JsonUtils.readMap(detail.explanationJson());
+        var strengths = JsonUtils.readListOfMaps(detail.strengthsJson());
+        var gaps = JsonUtils.readListOfMaps(detail.gapsJson());
         dimBox.getChildren().clear();
         for (String[] line : DIMENSIONS) {
             String key = line[0];
@@ -211,7 +218,8 @@ public class MatchDetailPage extends Page {
             Label name = new Label(line[1]);
             name.getStyleClass().add("form-label");
             name.setMinWidth(120);
-            Label text = new Label(String.valueOf(value));
+            String synopsis = String.valueOf(value);
+            Label text = new Label("skill".equals(key) ? ClassicSkillSynopsis.checkedText(synopsis, strengths, gaps) : synopsis);
             text.setWrapText(true);
             text.getStyleClass().add("ai-summary");
             HBox row = new HBox(10, name, text);
@@ -221,10 +229,8 @@ public class MatchDetailPage extends Page {
         emptyDimLabel.setVisible(dimBox.getChildren().isEmpty());
         emptyDimLabel.setManaged(dimBox.getChildren().isEmpty());
 
-        strengthTable.setItems(FXCollections.observableArrayList(
-                JsonUtils.readListOfMaps(detail.strengthsJson())));
-        gapTable.setItems(FXCollections.observableArrayList(
-                JsonUtils.readListOfMaps(detail.gapsJson())));
+        strengthTable.setItems(FXCollections.observableArrayList(strengths));
+        gapTable.setItems(FXCollections.observableArrayList(gaps));
         fillInsights(detail, explanation);
 
         InterestState state = loaded.state();
@@ -390,8 +396,8 @@ public class MatchDetailPage extends Page {
     }
 
     private static TableColumn<Map<String, Object>, String> requiredCol() {
-        return Tables.centered(Tables.column("要求等级", 90,
-                m -> text(m.get("requiredLevel")) + " 级"));
+        return Tables.centered(Tables.column("岗位条件与目标", 140,
+                m -> RequirementType.recordedLabel(m.get("importance")) + " · " + text(m.get("requiredLevel")) + " 级"));
     }
 
     private static TableColumn<Map<String, Object>, String> weightCol() {
@@ -406,12 +412,12 @@ public class MatchDetailPage extends Page {
     }
 
     private static TableColumn<Map<String, Object>, String> gapCol() {
-        return Tables.centered(Tables.column("还需提升", 90,
+        return Tables.centered(Tables.column("距目标", 90,
                 m -> missing(m) ? "待核对" : text(m.get("gap")) + " 级"));
     }
 
     private static boolean missing(Map<String, Object> row) {
-        return !(row.get("level") instanceof Number n) || n.intValue() <= 0;
+        return Boolean.FALSE.equals(row.get("selfRated")) || !ClassicSkillSynopsis.validLevel(row.get("level"));
     }
 
     private static String text(Object value) {

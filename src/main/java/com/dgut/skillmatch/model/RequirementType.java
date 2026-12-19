@@ -16,6 +16,14 @@ public enum RequirementType {
         return label;
     }
 
+    /** 展示历史快照时只承认已记录的枚举值，不根据权重或今天的岗位反推。 */
+    public static String recordedLabel(Object code) {
+        for (RequirementType type : values()) {
+            if (type.name().equals(code)) return type.label();
+        }
+        return "未区分";
+    }
+
     public static RequirementType fromDb(String value) {
         return value == null ? null : RequirementType.valueOf(value.toUpperCase(Locale.ROOT));
     }

@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -133,6 +134,54 @@ class GraphMatchEngineTest {
     private static GraphMatchEngine engineA() {
         return new GraphMatchEngine(isolatedGraph(), D, MAX_ITER, TOLERANCE,
                 0.3, Map.of(), Map.of());
+    }
+
+    @Test
+    void employerConditionTravelsWithStrengthAndGapWithoutAddingGraphNeighbors() {
+        var job = jobA();
+        var engine = new GraphMatchEngine(pathGraph(), D, MAX_ITER, TOLERANCE, 0.3, Map.of(), Map.of());
+        for (var type : List.of(RequirementType.REQUIRED, RequirementType.PREFERRED)) {
+            var requirement = new JobRequirement(job.job(), job.categoryName(), List.of(
+                    js(1001, "Java", type, 4, 2.0), js(1003, "Redis", type, 3, 2.0)), job.majors());
+            var result = engine.compute(0, 1, profileA(), requirement);
+            var strengths = com.dgut.skillmatch.util.JsonUtils.readListOfMaps(result.strengthsJson());
+            var gaps = com.dgut.skillmatch.util.JsonUtils.readListOfMaps(result.gapsJson());
+            assertEquals(List.of("Java"), strengths.stream().map(m -> m.get("skill")).toList());
+            assertEquals(List.of("Redis"), gaps.stream().map(m -> m.get("skill")).toList(),
+                    "中间图谱节点 Spring Boot 不是这份岗位列出的条件");
+            assertEquals(type.name(), strengths.getFirst().get("importance"), strengths.toString());
+            assertEquals(type.name(), gaps.getFirst().get("importance"), gaps.toString());
+            var classic = MatchEngine.compute(0, 1, profileA(), requirement);
+            String words = com.dgut.skillmatch.util.JsonUtils.readMap(classic.explanationJson()).get("skill").toString();
+            assertTrue(words.contains("Java(" + type.label() + "，现 5/目标 4)"), words);
+            assertTrue(words.contains("Redis(" + type.label() + "，目标 3,自评未填)"), words);
+            assertEquals(Boolean.FALSE, gaps.getFirst().get("selfRated"));
+            assertEquals(Boolean.TRUE, strengths.getFirst().get("selfRated"));
+        }
+    }
+
+    @Test
+    void classicEvidenceUsesActualRatedLevelsNotMissingSentinels() {
+        var job = jobA();
+        var requirement = new JobRequirement(job.job(), job.categoryName(), List.of(
+                js(1001, "已评", RequirementType.REQUIRED, 4, 1.0),
+                js(1002, "无自评记录", RequirementType.PREFERRED, 3, 1.0),
+                js(1003, "超出自评范围", RequirementType.PREFERRED, 3, 1.0),
+                js(1004, "类别未记录", null, 3, 1.0)), job.majors());
+        var original = profileA();
+        var p = new StudentProfile(original.student(), original.major(), List.of(
+                    new StudentSkill(1, 1001, 2, ""), new StudentSkill(1, 1003, 6, "")),
+                List.of(), List.of(), List.of(), original.preference());
+        for (var result : List.of(MatchEngine.computeV1(0, 1, p, requirement),
+                MatchEngine.compute(0, 1, p, requirement), MatchEngine.computeV21(0, 1, p, requirement, 0))) {
+            String words = com.dgut.skillmatch.util.JsonUtils.readMap(result.explanationJson()).get("skill").toString();
+            assertTrue(words.contains("已评(必需，目标 4,现 2)"), words);
+            assertTrue(words.contains("无自评记录(优先，目标 3,自评未填)"), words);
+            assertTrue(words.contains("超出自评范围(优先，自评未填/目标 3)"), words);
+            assertTrue(words.contains("类别未记录(未区分，目标 3,自评未填)"), words);
+            assertFalse(words.contains("现 0"), words);
+            assertFalse(words.contains("现 6"), words);
+        }
     }
 
     // ------------------------------------------------------------ 金标:全量计算(手推)
