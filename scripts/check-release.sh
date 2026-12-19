@@ -31,7 +31,12 @@ unset SKILLMATCH_LLM_API_KEY
 bash scripts/test-launchers.sh
 
 workspace="$(mktemp -d)"
-trap 'rm -rf -- "$workspace"' EXIT
+stage=''
+cleanup() {
+  rm -rf -- "$workspace"
+  if [[ -n "$stage" ]]; then rm -rf -- "$stage"; fi
+}
+trap cleanup EXIT
 cp -R src scripts .mvn pom.xml .gitattributes .env.example mvnw mvnw.cmd run.sh run.bat "$workspace/"
 mkdir -p "$workspace/db" "$workspace/docs/pipeline"
 cp db/schema.sql db/seed.sql db/catalog-release.sql db/catalog-public.sql "$workspace/db/"
@@ -55,10 +60,34 @@ for entry in META-INF/MANIFEST.MF com/dgut/skillmatch/Launcher.class META-INF/se
   grep -Fxq "$entry" entries.txt || { echo "缺少打包项：$entry" >&2; exit 1; }
 done
 if grep -Eq '(^|/)\.env($|\.)' entries.txt; then echo "制品中包含环境配置，停止。" >&2; exit 1; fi
-mkdir -p "$root/target/release"
-cp "${jars[0]}" "$root/target/release/"
-cp docs/pipeline/eval-report*.md "$root/target/release/"
+# These are the named outputs of Ev01EvaluationTest, Ev02EvaluationTest and
+# V4GateEvaluationTest. docs/pipeline starts empty in the disposable build.
+reports=(eval-report.md eval-report-v2.md eval-report-v4.md)
+for name in "${reports[@]}"; do
+  path="docs/pipeline/$name"
+  if [[ ! -f "$path" || -L "$path" || ! -s "$path" ]]; then
+    echo "本次缺少有效评估报告：$name；未生成本轮交付目录。" >&2
+    exit 1
+  fi
+done
+
+release="$root/target/release"
+mkdir -p -- "$release"
+stage="$(mktemp -d "$release/.pending.XXXXXXXXXX")"
+run="run-${stage##*.}"
+bundle="$stage/$run"
+mkdir -- "$bundle"
+cp -- "${jars[0]}" "$bundle/"
+for name in "${reports[@]}"; do cp -- "docs/pipeline/$name" "$bundle/"; done
 if command -v sha256sum >/dev/null; then
-  (cd "$root/target/release" && sha256sum "$(basename "${jars[0]}")" > SHA256SUMS)
+  (cd "$bundle" && sha256sum -- "$(basename "${jars[0]}")" "${reports[@]}" > SHA256SUMS)
+elif command -v shasum >/dev/null; then
+  (cd "$bundle" && shasum -a 256 -- "$(basename "${jars[0]}")" "${reports[@]}" > SHA256SUMS)
+else
+  echo '缺少 SHA-256 校验工具；未生成本轮交付目录。' >&2
+  exit 1
 fi
-echo "验证完成，当前操作系统的制品和评估结果位于 target/release/。"
+# Sibling move on the same filesystem: consumers only open completed run-*.
+[[ ! -e "$release/$run" && ! -L "$release/$run" ]]
+mv -- "$bundle" "$release/"
+echo "本轮交付目录：target/release/$run/"

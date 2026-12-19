@@ -16,7 +16,7 @@
 只允许在本机独立测试实例运行。测试会在 127.0.0.1:3307 建立/写入测试库，清理测试行，并创建、销毁本次独立生成的随机测试库。请确认这是测试实例，不能指向生产。
 
 1. 将 JDK 21 加入 PATH 或设置 JAVA_HOME，在测试实例设置上述两个口令。开发机可使用本地 `.env`；CI 建议只通过环境传入，使用空白的临时实例。不要上传配置和原始数据。
-2. 在仓库根执行 `bash scripts/check-release.sh`。脚本检查启动器、四份 SQL 镜像、全套测试、打包及 jar 必需资源。默认用 Maven Wrapper；配置 `SM_MVN` 为本机 Maven 启动脚本的绝对路径可改用预装版本。构建在临时副本内运行，避免刷新已提交的历史评估报告。通过后查看 `target/release/` 下的 jar 和本次生成的评估；有 sha256sum 时还会生成校验文件。以命令退出码为准，失败后不要分发上次的制品。
+2. 在仓库根执行 `bash scripts/check-release.sh`。脚本检查启动器、四份 SQL 镜像、全套测试、打包及 jar 必需资源。默认用 Maven Wrapper；配置 `SM_MVN` 为本机 Maven 启动脚本的绝对路径可改用预装版本。构建在临时副本内运行，避免刷新已提交的历史评估报告。通过后只取终端打印的本轮目录 `target/release/run-…/`：里面有 JAR、EV-01 / EV-02 / v4 三份本轮非空评估报告，以及覆盖这四个文件的 `SHA256SUMS`。可在该目录运行 `sha256sum -c SHA256SUMS`（或 `shasum -a 256 -c SHA256SUMS`）。任一报告缺失或为空、或校验文件生成失败，都不会交付本轮目录。旧版直接写在 `target/release/` 下的文件和此前成功的轮次不会覆盖、删除或作为本轮证据；以前直接读顶层 JAR 的自动化请改用本次成功命令打印的路径，不要从目录名猜最新。当次退出非零就停止。报告齐全只证明产物存在，并不证明指标达到上线标准。
 3. 确认零失败、零错误、无未解释的跳过。跨时区回归可分别在 `TZ=Asia/Shanghai`、`UTC` 和 `America/Los_Angeles` 下重复本步骤，专项测试为 `BusinessTimeIntegrationTest`、`AuditQueryServiceTest` 及 `JobAlertServiceTest`。
 4. JavaFX 原生库与构建平台相关。在 Windows 目标机重建并测试，不把 Linux 的打包结果当成 Windows 安装包。在真实 Windows、中文路径、100% / 125% / 150% 显示缩放下，用 `run.bat` 和发布制品分别检查启动、数据库不可用提示、三角色登录、岗位筛选、推荐详情、导出与退出重开。脚本桩和无头测试不能代替这一步。
 

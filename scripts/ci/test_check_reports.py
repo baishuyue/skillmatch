@@ -1,4 +1,5 @@
 """Synthetic only; no real Maven, Java, MySQL, display, credentials or user data."""
+import hashlib
 import contextlib
 import io
 import json
@@ -297,7 +298,14 @@ if [ -z "${NO_REPORT:-}" ]; then
     python3 -B -c 'import sys;sys.path.insert(0,"scripts/ci");import test_check_reports as t;t.output(t.Path.cwd(),"linux-full")'
 fi
 mkdir -p target
-touch target/skillmatch-shaded.jar docs/pipeline/eval-report.md""",
+printf '%s' "${BUILD_ID:-fixture}" > target/skillmatch-shaded.jar
+for report in eval-report.md eval-report-v2.md eval-report-v4.md; do
+    case "$report" in
+        "${MISS_EVALUATION:-}") continue ;;
+        "${EMPTY_EVALUATION:-}") : > "docs/pipeline/$report" ;;
+        *) printf '%s %s' "${BUILD_ID:-fixture}" "$report" > "docs/pipeline/$report" ;;
+    esac
+done""",
         }.items():
             path = tools / tool
             path.write_text("#!/bin/sh\nset -eu\n" + script + "\n", encoding="utf-8")
@@ -313,13 +321,52 @@ touch target/skillmatch-shaded.jar docs/pipeline/eval-report.md""",
 
     def test_release_and_package_checks(self):
         self.assertIn('"release_gate": "partial"', self.launch())
-        self.assertTrue((self.app / "target/release/skillmatch-shaded.jar").exists())
+        run, = (self.app / "target/release").glob("run-*")
+        self.assertTrue((run / "skillmatch-shaded.jar").is_file())
         self.assertEqual(self.calls.read_text().splitlines(), [
             "skillmatch_test_nav -o -B -ntp -DfailIfNoTests=true -Dtest=BusinessTimeIntegrationTest clean test",
             "skillmatch_test_ci -o -DfailIfNoTests=true -B -ntp clean verify",
         ])
         self.launch(1, BAD_PACKAGE="1")
         self.assertIn("catalog/app.js", self.launch(1, MISSING_CATALOG_JS="1"))
+
+    def test_release_requires_current_reports_and_never_mixes_prior_runs(self):
+        release = self.app / "target/release"
+        release.mkdir(parents=True)
+        # Previously generated flat releases must not stand in for fresh evidence.
+        prior = release / "eval-report-v2.md"
+        prior.write_bytes(b"historical only")
+        names = ("eval-report.md", "eval-report-v2.md", "eval-report-v4.md")
+        for mode, name in (("MISS_EVALUATION", names[1]), ("EMPTY_EVALUATION", names[2])):
+            self.assertIn(name, self.launch(1, **{mode: name}))
+            self.assertEqual(list(release.iterdir()), [prior])
+        snapshots = {}
+        for stamp in ("first", "second"):
+            log = self.launch(BUILD_ID=stamp)
+            matches = {d for d in release.glob("run-*")} - snapshots.keys()
+            self.assertEqual(len(matches), 1)
+            run = matches.pop()
+            self.assertIn(f"target/release/{run.name}/", log)
+            files = {p.name: p.read_bytes() for p in run.iterdir()}
+            jar = "skillmatch-shaded.jar"
+            self.assertEqual(set(files), {jar, "SHA256SUMS", *names})
+            self.assertEqual(files[jar], stamp.encode())
+            for name in names:
+                self.assertEqual(files[name], f"{stamp} {name}".encode())
+            sums = dict(line.split("  ", 1)[::-1]
+                        for line in files["SHA256SUMS"].decode().splitlines())
+            self.assertEqual(sums, {name: hashlib.sha256(files[name]).hexdigest()
+                                    for name in (jar, *names)})
+            snapshots[run] = files
+        # Simulate an output-side failure after staging a good jar and reports.
+        hash_cmd = Path(self.env["JAVA_HOME"]) / "bin/sha256sum"
+        hash_cmd.write_text("#!/bin/sh\nexit 12\n")
+        hash_cmd.chmod(0o700)
+        self.launch(12)
+        self.assertEqual(set(release.iterdir()), {prior, *snapshots})
+        self.assertEqual(prior.read_bytes(), b"historical only")
+        for run, files in snapshots.items():
+            self.assertEqual({p.name: p.read_bytes() for p in run.iterdir()}, files)
 
     def test_failure_status_and_missing_report(self):
         self.assertIn("NAV_SEED", self.launch(11, SEED_STATUS="11"))
