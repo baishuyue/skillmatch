@@ -65,14 +65,17 @@ public final class ApplicationTrackerService {
         if (followUpOn != null && stage.finished()) {
             throw new ValidationException("已结束的求职记录不需要安排跟进");
         }
-        if (followUpOn != null && (followUpOn.isBefore(today())
-                || followUpOn.getYear() > 9999)) {
-            throw new ValidationException("下次跟进请选择今天或以后的有效日期");
-        }
         return tx.inTransaction(conn -> {
             ApplicationEvent latest = checkVersion(conn, session, studentId, jobId, expectedId);
             if (latest == null && !events.published(conn, jobId)) {
                 throw new ValidationException("只能为招聘中的岗位新建求职记录");
+            }
+            // Compare against the locked latest event, not the editor's copy: an existing
+            // overdue reminder may stay due while its student updates the stage or notes.
+            if (followUpOn != null && (followUpOn.getYear() > 9999
+                    || (followUpOn.isBefore(today())
+                    && (latest == null || !followUpOn.equals(latest.followUpOn()))))) {
+                throw new ValidationException("新设或改期的跟进日期请选择今天或以后");
             }
             if (latest != null && latest.stage() == stage
                     && Objects.equals(latest.followUpOn(), followUpOn)
