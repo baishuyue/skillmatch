@@ -81,6 +81,16 @@ public final class ValidationUtils {
         }
     }
 
+    /** 已存记录也可能来源于旧数据；展示/统计时沿用同一薪资校验，但不阻断页面。 */
+    public static boolean isValidSalaryRange(Integer min, Integer max) {
+        try {
+            requireSalaryRange(min, max);
+            return true;
+        } catch (ValidationException invalid) {
+            return false;
+        }
+    }
+
     public static void requireGraduationYear(Integer year) {
         if (year != null && (year < 2000 || year > 2100)) {
             throw new ValidationException("毕业年份须在 2000-2100 之间");

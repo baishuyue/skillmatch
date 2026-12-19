@@ -15,6 +15,7 @@ import com.dgut.skillmatch.ui.component.Badge;
 import com.dgut.skillmatch.ui.component.DataBar;
 import com.dgut.skillmatch.ui.component.Icon;
 import com.dgut.skillmatch.ui.component.StatCard;
+import com.dgut.skillmatch.util.ValidationUtils;
 import javafx.collections.FXCollections;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -251,7 +252,10 @@ public class JobDetailPage extends Page {
         salaryCompareLabel.setMinWidth(0);
         salaryCompareLabel.setPrefWidth(0);
         salaryCompareLabel.setMaxWidth(Double.MAX_VALUE);
-        Card salaryCard = new Card("薪资对比(模拟)", salaryCompareLabel);
+        Label salaryBasis = new Label("参考最近发布的最多 200 条同类站内岗位，可能包含本岗；按元取整，不代表实际发薪。");
+        salaryBasis.setWrapText(true);
+        salaryBasis.getStyleClass().add("muted");
+        Card salaryCard = new Card("薪资对比(模拟)", salaryCompareLabel, salaryBasis);
 
         Card adviceCard = new Card("下一步怎么准备", adviceBox);
 
@@ -342,7 +346,7 @@ public class JobDetailPage extends Page {
             favoriteButton.setText(favorited ? "★ 已收藏(点击取消)" : "☆ 收藏岗位");
             intentionButton.setText(intended ? "撤回求职意向" : "提交求职意向");
         }
-        fillCompetition(loaded.competition());
+        fillCompetition(job, loaded.competition());
     }
 
     private static double tableHeight(int rows) {
@@ -464,8 +468,11 @@ public class JobDetailPage extends Page {
     }
 
     private static String salary(Integer min, Integer max) {
+        if (!ValidationUtils.isValidSalaryRange(min, max)) {
+            return "待核对";
+        }
         if (min == null && max == null) {
-            return "面议";
+            return "未列明";
         }
         if (max == null) {
             return min + " 元/月起";
@@ -473,7 +480,7 @@ public class JobDetailPage extends Page {
         if (min == null) {
             return "≤ " + max + " 元/月";
         }
-        return min + "-" + max + " 元/月";
+        return min.equals(max) ? min + " 元/月" : min + "-" + max + " 元/月";
     }
 
     private static String graduationYearText(Job job) {
@@ -499,23 +506,28 @@ public class JobDetailPage extends Page {
      * 热门技能 chips,薪资对比,建议列表;数字全为模拟口径,
      * 页面只做展示不做计算。描述文案保持单行(见类注释)。
      */
-    private void fillCompetition(CompetitionResult competition) {
+    private void fillCompetition(Job job, CompetitionResult competition) {
         boolean hasRequired = competition.requiredCount() > 0;
-        compositionLabel.setVisible(hasRequired);
-        compositionLabel.setManaged(hasRequired);
-        if (hasRequired) {
+        boolean sameSalaryBasis = competition.usesSameSalaryBasisAs(job);
+        boolean showIndex = hasRequired && sameSalaryBasis;
+        compositionLabel.setVisible(showIndex);
+        compositionLabel.setManaged(showIndex);
+        if (showIndex) {
             indexValueLabel.setText(num(competition.competitionIndex()));
             levelBadgeBox.getChildren().setAll(levelBadge(competition));
             indexBarBox.getChildren().setAll(DataBar.score("竞争指数",
                     competition.competitionIndex(), "bar-fill-blue"));
+        } else {
+            indexValueLabel.setText(sameSalaryBasis || !hasRequired ? "暂不计分" : "待刷新");
+            levelBadgeBox.getChildren().clear();
+            indexBarBox.getChildren().clear();
+        }
+        if (hasRequired) {
             matchedCard.setValue(competition.matchedCount() + " / " + competition.candidateCount());
             matchedCard.setDesc("模拟候选人的必需技能覆盖率 ≥ 60%");
             coverageCard.setValue(pct(competition.avgCoverage()));
             coverageCard.setDesc("模拟候选人平均；最高 " + pct(competition.topCoverage()));
         } else {
-            indexValueLabel.setText("暂不计分");
-            levelBadgeBox.getChildren().clear();
-            indexBarBox.getChildren().clear();
             matchedCard.setValue("—");
             matchedCard.setDesc("岗位未列明必需技能，无法判断匹配人数");
             coverageCard.setValue("—");
@@ -552,7 +564,8 @@ public class JobDetailPage extends Page {
             }
         }
 
-        salaryCompareLabel.setText(salaryComparisonText(competition));
+        salaryCompareLabel.setText(sameSalaryBasis ? salaryComparisonText(competition)
+                : "薪资水平：岗位月薪或类别在读取期间更新，暂不作同类比较。请返回列表后重新打开岗位。");
         String sample = competition.insufficient() ? "模拟样本不足。"
                 : "模拟样本含 " + PeerPool.SYNTHETIC_COUNT + " 名合成同伴，不是真实申请人统计。";
         sampleLabel.setText(sample + "样本内排名不代表招聘方排名；投递时间请核对招聘方公告。");
@@ -580,19 +593,30 @@ public class JobDetailPage extends Page {
 
     /** 薪资对比文案:与同类岗位(同类别 PUBLISHED)薪资中位数比,样本不足时如实标注。 */
     private static String salaryComparisonText(CompetitionResult competition) {
-        Integer midpoint = competition.jobSalaryMidpoint();
-        if (midpoint == null) {
-            return "薪资水平:面议(暂不参与同类薪资比较,模拟)";
+        String prefix = "薪资水平：";
+        Integer low = competition.jobSalaryMin();
+        Integer high = competition.jobSalaryMax();
+        if (!ValidationUtils.isValidSalaryRange(low, high)) {
+            return prefix + "岗位月薪记录异常，待核对，不作同类比较。";
         }
-        if (competition.categorySampleSize() <= 0
-                || competition.categoryMedianSalary() <= 0) {
-            return "薪资水平:中位数 " + midpoint + " 元/月(同类薪资样本不足,模拟)";
+        if (low == null || high == null) {
+            String bounds = low != null ? "下限 " + low + " 元/月，上限未列明"
+                    : high != null ? "上限 " + high + " 元/月，下限未列明" : "未列明月薪";
+            return prefix + bounds + "，不作同类比较。";
+        }
+        int midpoint = competition.jobSalaryMidpoint();
+        String posting = low.equals(high) ? "标明月薪 " + low : "区间中点 " + midpoint;
+        String own = prefix + posting + " 元/月";
+        if (competition.categorySampleSize() == 0) {
+            return own + "；同类岗位没有完整区间样本，不作同类比较。";
         }
         long median = competition.categoryMedianSalary();
-        String relation = midpoint < median ? "低于"
-                : midpoint > median ? "高于" : "持平于";
-        return "薪资水平:中位数 " + midpoint + " 元/月," + relation
-                + "同类岗位中位数 " + median + "(模拟)";
+        if (median == 0) {
+            return own + "；同类样本中位数为 0，不作同类比较。";
+        }
+        String relation = midpoint < median ? "低于" : midpoint > median ? "高于" : "等于";
+        return own + "，" + relation + "近期同类 " + competition.categorySampleSize()
+                + " 条完整月薪区间中点的中位数（" + median + " 元/月）。";
     }
 
     private static String num(double value) {

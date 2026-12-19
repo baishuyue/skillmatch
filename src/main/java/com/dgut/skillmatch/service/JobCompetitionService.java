@@ -20,11 +20,13 @@ import com.dgut.skillmatch.repository.JobSkillDao;
 import com.dgut.skillmatch.repository.MajorDao;
 import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
+import com.dgut.skillmatch.util.ValidationUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.LongToIntFunction;
 
 /**
@@ -74,8 +76,9 @@ public class JobCompetitionService {
      * yourCoverage/yourRank 仅登录学生本人非空(无档案账号为 null);
      * requiredCount 是岗位列明的必需项数；unratedRequiredCount 是其中无本人自评记录的项数。
      * 计算沿用原口径，竞争页在必需项为空或个人必需自评不全时不展示个人数值。
-     * jobSalaryMidpoint 为 null 表示面议;categoryMedianSalary 为 0
-     * 表示同类薪资样本不足;insufficient = 候选人 &lt; 10(仅供参考)。
+     * 岗位类别与上下限来自本次分析读取的同一岗位记录；不完整或无效的区间没有中点。
+     * categorySampleSize 只数已读取且薪资区间有效完整的同类记录；样本数为 0 时没有中位数。
+     * insufficient = 候选人 &lt; 10(仅供参考)。
      */
     public record CompetitionResult(double competitionIndex, String level,
                                       int candidateCount, int matchedCount,
@@ -88,7 +91,14 @@ public class JobCompetitionService {
                                       long categoryMedianSalary,
                                       int categorySampleSize,
                                       List<String> suggestions, boolean insufficient,
-                                      int requiredCount, int unratedRequiredCount) {
+                                      int requiredCount, int unratedRequiredCount,
+                                      long categoryId, Integer jobSalaryMin, Integer jobSalaryMax) {
+        /** 分开读取的详情与分析值不一致时，不应把不同快照拼作同一份薪资证据。 */
+        public boolean usesSameSalaryBasisAs(Job job) {
+            return categoryId == job.categoryId()
+                    && Objects.equals(jobSalaryMin, job.salaryMin())
+                    && Objects.equals(jobSalaryMax, job.salaryMax());
+        }
     }
 
     /** 岗位竞争分析入口(§4.6:所有登录用户可看聚合;不写审计)。 */
@@ -171,7 +181,8 @@ public class JobCompetitionService {
                 aggregates.avgCoverage(), aggregates.topCoverage(),
                 yourCoverage, yourRank, rankTotal, hotSkills, skillRarity,
                 salaryAttractiveness, jobMidpoint, categoryMedian,
-                categoryMidpoints.size(), suggestions, insufficient, required.size(), unratedRequired);
+                categoryMidpoints.size(), suggestions, insufficient, required.size(), unratedRequired,
+                job.categoryId(), job.salaryMin(), job.salaryMax());
     }
 
     // ------------------------------------------------------------ 候选人池
@@ -304,17 +315,22 @@ public class JobCompetitionService {
                 null, job.categoryId(), null, null, null,
                 "published_at", "DESC", 1, 200));
         return sameCategory.stream()
-                .filter(j -> j.salaryMin() != null && j.salaryMax() != null)
-                .map(j -> (j.salaryMin() + j.salaryMax()) / 2.0)
+                .map(j -> validMidpoint(j.salaryMin(), j.salaryMax()))
+                .filter(Objects::nonNull)
                 .toList();
     }
 
-    /** 岗位薪资中位数((最低+最高)/2 四舍五入);面议(任一为空)返回 null。 */
+    /** 岗位月薪区间中点四舍五入；同类样本保留精度，只在最终中位数时取整。 */
     private static Integer salaryMidpoint(Job job) {
-        if (job.salaryMin() == null || job.salaryMax() == null) {
+        Double midpoint = validMidpoint(job.salaryMin(), job.salaryMax());
+        return midpoint == null ? null : (int) Math.round(midpoint);
+    }
+
+    private static Double validMidpoint(Integer min, Integer max) {
+        if (min == null || max == null || !ValidationUtils.isValidSalaryRange(min, max)) {
             return null;
         }
-        return (int) Math.round((job.salaryMin() + job.salaryMax()) / 2.0);
+        return (min + max) / 2.0;
     }
 
     /** 4 名演示学生(学号 202442330101-104,DataSeeder 口径)。 */
