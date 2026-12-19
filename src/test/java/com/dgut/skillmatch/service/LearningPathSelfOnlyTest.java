@@ -262,6 +262,7 @@ class LearningPathSelfOnlyTest {
         paths.completePath(sessionA(), pathId);
         assertEquals("COMPLETED", DbFixture.queryString(
                 "SELECT status FROM learning_paths WHERE id = " + pathId), "完结后 COMPLETED");
+        assertTerminalStepUnchanged(paths);
         BusinessException again = assertThrows(BusinessException.class,
                 () -> paths.completePath(sessionA(), pathId), "重复完结");
         assertEquals("BIZ-003", again.getErrorCode(), "非 ACTIVE 不可再完结");
@@ -270,7 +271,17 @@ class LearningPathSelfOnlyTest {
         paths.archivePath(sessionA(), pathId);
         assertEquals("ARCHIVED", DbFixture.queryString(
                 "SELECT status FROM learning_paths WHERE id = " + pathId), "归档后 ARCHIVED");
+        assertTerminalStepUnchanged(paths);
         assertNull(paths.activePath(sessionA(), studentA), "归档后无进行中路径");
+    }
+
+    private void assertTerminalStepUnchanged(LearningPathService paths) {
+        String read = "SELECT done FROM learning_path_items WHERE id = " + itemId;
+        long before = DbFixture.queryLong(read);
+        BusinessException late = assertThrows(BusinessException.class,
+                () -> paths.markItemDone(sessionA(), itemId, before == 0));
+        assertEquals("BIZ-003", late.getErrorCode());
+        assertEquals(before, DbFixture.queryLong(read));
     }
 
     // ------------------------------------------------------------ 断言助手

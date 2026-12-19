@@ -227,7 +227,7 @@ public class LearningPathPage extends Page {
             CheckBox doneBox = new CheckBox(
                     "第 " + item.priority() + " 步 · " + item.skillName());
             doneBox.setSelected(item.done());
-            doneBox.setOnAction(event -> toggleDone(item, doneBox.isSelected()));
+            doneBox.setOnAction(event -> toggleDone(item, doneBox));
             row.getChildren().add(doneBox);
         } else {
             Label nameLabel = new Label("第 " + item.priority() + " 步 · "
@@ -251,13 +251,25 @@ public class LearningPathPage extends Page {
 
     // ------------------------------------------------------------ 操作(仅本人)
 
-    private void toggleDone(LearningPathItem item, boolean done) {
+    private void toggleDone(LearningPathItem item, CheckBox checkbox) {
+        boolean done = checkbox.isSelected();
+        checkbox.setDisable(true);
         Session session = sessions.session();
         long itemId = item.id();
         UI.db(() -> {
             ctx.learningPathService().markItemDone(session, itemId, done);
             return true;
-        }, ok -> refresh(), e -> UI.error("勾选失败", e));
+        }, ok -> {
+            if (!nav.isCurrent(this) || sessions.session() != session) return;
+            checkbox.setDisable(false);
+            refresh();
+        }, e -> {
+            if (!nav.isCurrent(this) || sessions.session() != session) return;
+            checkbox.setSelected(item.done());
+            checkbox.setDisable(false);
+            UI.error("勾选失败", e);
+            if (nav.isCurrent(this) && sessions.session() == session) refresh();
+        });
     }
 
     private void generate() {

@@ -243,7 +243,9 @@ public class LearningPathService {
         }
         access.checkStudentAccess(session, path.studentId(), AccessLevel.EDIT);
         tx.inTransaction(conn -> {
-            pathDao.updateItemDone(conn, itemId, done);
+            if (!pathDao.updateActiveItemDone(conn, path.id(), path.studentId(), itemId, done)) {
+                throw new BusinessException("BIZ-003", "学习路径已结束或步骤已变更，不能修改进度，请刷新后查看");
+            }
             return null;
         });
     }

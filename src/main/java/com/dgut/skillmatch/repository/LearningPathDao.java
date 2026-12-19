@@ -146,13 +146,36 @@ public class LearningPathDao {
         }
     }
 
-    public void updateItemDone(Connection conn, long itemId, boolean done) throws SQLException {
+    /** Recheck the writable path and item using current reads on the caller's transaction.
+     * Lock the parent first: completion and archival serialize on that same path row. */
+    public boolean updateActiveItemDone(Connection conn, long pathId, long studentId,
+                                        long itemId, boolean done) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT id FROM learning_paths WHERE id = ? AND student_id = ? AND status = 'ACTIVE' FOR UPDATE")) {
+            ps.setLong(1, pathId);
+            ps.setLong(2, studentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return false;
+            }
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT id FROM learning_path_items WHERE id = ? AND path_id = ? FOR UPDATE")) {
+            ps.setLong(1, itemId);
+            ps.setLong(2, pathId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return false;
+            }
+        }
+        // Existence is known under lock. Repeating the current value is a valid no-op,
+        // regardless of whether the driver reports matched rows or only changed rows.
+
         try (PreparedStatement ps = conn.prepareStatement(
                 "UPDATE learning_path_items SET done = ? WHERE id = ?")) {
             ps.setInt(1, done ? 1 : 0);
             ps.setLong(2, itemId);
             ps.executeUpdate();
         }
+        return true;
     }
 
     /** 单个路径条目(勾选完成时反查所属路径)。 */
