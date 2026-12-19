@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -148,6 +149,41 @@ class Reports(unittest.TestCase):
             ("layout", lambda x: ET.SubElement(x, "testsuite"), "XML_LAYOUT"),
         ] + [(tag, lambda x, t=tag: ET.SubElement(x.find("testcase"), t), "CASE_FAILURE")
              for tag in ("failure", "error", "flakyFailure", "rerunError")])
+
+    def test_catalog_parameter_inventory_matches_current_source(self):
+        source = self.root / "src/test/java"
+        suite = gate.PREFIX + "catalog.CatalogClientContractTest"
+        path = source.joinpath(*suite.split(".")).with_suffix(".java")
+        java = path.read_text(encoding="utf-8")
+        # Independent count from this reviewed literal Stream.of provider, not the
+        # checker registry or its generated XML. A new provider shape needs review.
+        body = java.split("static Stream<Arguments> incompatible() {", 1)[1].split(
+            "@ParameterizedTest", 1)[0]
+        rows = re.findall(r"(?m)^\s*Arguments\.of\(", body)
+        self.assertTrue(rows)
+        method = "ambiguousPageDoesNotBecomeAJobOrLastPage"
+        cases = gate.inventory(source, "linux-full")[suite]
+        self.assertEqual({c for c in cases if "[" in c},
+                         {f"{method}[{i}]" for i in range(1, len(rows) + 1)})
+        # A change of method name is not a count-preserving contract update.
+        path.write_text(java.replace("void " + method + "(", "void renamedCase("),
+                        encoding="utf-8")
+        self.run_check(code="PARAMETER_CONTRACT")
+
+    def test_catalog_report_requires_each_distinct_invocation(self):
+        suite = gate.PREFIX + "catalog.CatalogClientContractTest"
+        def last_pair(doc):
+            cases = [case for case in doc.findall("testcase") if "[" in case.get("name")]
+            return sorted(cases, key=lambda c: int(c.get("name").split("[")[-1][:-1]))[-2:]
+        def duplicate(doc):
+            first, second = last_pair(doc)
+            second.set("name", first.get("name"))
+        self.mutations([
+            ("missing last", lambda doc: doc.remove(last_pair(doc)[-1]), "MISSING_CASE"),
+            ("duplicate last", duplicate, "CASE_ID"),
+            ("skipped", lambda doc: ET.SubElement(last_pair(doc)[-1], "skipped"), "UNEXPECTED_SKIP"),
+            ("failed", lambda doc: ET.SubElement(last_pair(doc)[-1], "failure"), "CASE_FAILURE"),
+        ], suite)
 
     def test_parameter_index(self):
         self.mutations([("bogus index", lambda x: x.find("testcase").set(

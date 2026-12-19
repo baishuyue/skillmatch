@@ -26,6 +26,7 @@ CRITICAL = {
 }
 # Number of individual invocations, not just methods. Review new providers explicitly.
 PARAMETERS = {
+    "catalog.CatalogClientContractTest": {"ambiguousPageDoesNotBecomeAJobOrLastPage": 20},
     "service.AccessServiceMatrixTest": {"checkStudentAccessMatrix": 18},
     "recommendation.EvidenceRankingTest": {
         "internshipRanksMentionAboveSubstringOrUnrelatedJob": 9,
@@ -68,7 +69,16 @@ def inventory(source, profile):
             r"(?m)^\s*@Test\b(?:\s+@[^\n]+\n)*\s*(?:public\s+)?void\s+(\w+)\s*\(", java))
         require(len(methods) == len(re.findall(r"(?m)^\s*@Test\b", java)), "SOURCE_LAYOUT")
         providers = PARAMETERS.get(suite.removeprefix(PREFIX), {})
-        require(len(providers) == len(re.findall(r"(?m)^\s*@ParameterizedTest\b", java)),
+        # A provider count alone cannot distinguish a renamed parameterized method.
+        # Pair each annotation with the next test method, never with its XML result.
+        declared = []
+        for annotation in re.finditer(r"(?m)^\s*@ParameterizedTest\b", java):
+            following = re.search(
+                r"(?m)^\s*(?:(?:public\s+)?void\s+(\w+)\s*\(|@(?:Test|ParameterizedTest)\b)",
+                java[annotation.end():])
+            require(following and following[1], "PARAMETER_CONTRACT")
+            declared.append(following[1])
+        require(len(declared) == len(providers) and set(declared) == set(providers),
                 "PARAMETER_CONTRACT")
         for name, count in providers.items():
             methods.update(f"{name}[{index}]" for index in range(1, count + 1))
