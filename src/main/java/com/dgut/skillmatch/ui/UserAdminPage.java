@@ -39,6 +39,10 @@ public class UserAdminPage extends Page {
     private Button enterButton;
     private Label selfHint;
     private TableView<User> table;
+    private long queryGeneration;
+    private long selectionGeneration;
+    private Session rowsOwner;
+    private static final String EMPTY = "暂无账号;请调整筛选条件后重试";
 
     public UserAdminPage(AppContext ctx, SessionManager sessions) {
         super(ctx, sessions);
@@ -106,9 +110,12 @@ public class UserAdminPage extends Page {
         TableColumn<User, String> statusCol = Tables.centered(
                 Tables.column("状态", 90, u -> statusName(u.status())));
         table.getColumns().addAll(usernameCol, realNameCol, roleCol, statusCol);
-        Tables.setup(table, "暂无账号;请调整筛选条件后重试");
+        Tables.setup(table, EMPTY);
         table.getSelectionModel().selectedItemProperty().addListener(
-                (obs, old, now) -> refreshActions(now));
+                (obs, old, now) -> {
+                    selectionGeneration++;
+                    refreshActions(now);
+                });
         table.setOnMouseClicked(event -> {
             if (event.getClickCount() == 2) {
                 User selected = table.getSelectionModel().getSelectedItem();
@@ -139,16 +146,50 @@ public class UserAdminPage extends Page {
                 : statusBox.getValue().name();
         String keyword = trimOrNull(keywordField);
         Session session = sessions.session();
+        long request = ++queryGeneration;
+        discardRows();
+        if (!active(session)) return;
+        table.setPlaceholder(new Label("正在查询账号…"));
         UI.db(() -> ctx.userService().listUsers(session, role, status, keyword),
                 users -> {
+                    if (request != queryGeneration || !active(session)) return;
+                    rowsOwner = session;
+                    table.setPlaceholder(new Label(EMPTY));
                     table.setItems(FXCollections.observableArrayList(users));
                     refreshActions(table.getSelectionModel().getSelectedItem());
-                }, e -> UI.error("加载失败", e));
+                }, e -> {
+                    if (request == queryGeneration && active(session)) {
+                        table.setPlaceholder(new Label("账号列表读取失败：" + UI.text(e) + " 请重新查询。"));
+                    }
+                });
+    }
+
+    private boolean active(Session session) {
+        return session != null && session == sessions.session() && session.role() == Role.ADMIN
+                && viewingOwn() && nav.isCurrent(this);
+    }
+
+    private boolean currentRow(Session session, long selection, User user) {
+        return rowsOwner == session && active(session) && selection == selectionGeneration
+                && user != null && user == table.getSelectionModel().getSelectedItem();
+    }
+
+    private void discardRows() {
+        rowsOwner = null;
+        selectionGeneration++;
+        table.getSelectionModel().clearSelection();
+        table.getItems().clear();
+        refreshActions(null);
+    }
+
+    @Override void onLeave() {
+        queryGeneration++;
+        discardRows();
     }
 
     /** 按选中行刷新操作按钮与自禁用提示。 */
     private void refreshActions(User selected) {
-        boolean has = selected != null;
+        boolean has = selected != null && active(rowsOwner);
         boolean self = has && selected.id() == sessions.session().userId();
         boolean disabled = has && selected.status() == UserStatus.DISABLED;
         toggleButton.setDisable(!has || self);
@@ -166,16 +207,15 @@ public class UserAdminPage extends Page {
 
     private void toggleUser() {
         User selected = table.getSelectionModel().getSelectedItem();
-        if (selected == null) {
-            return;
-        }
         Session session = sessions.session();
+        long selection = selectionGeneration;
+        if (!currentRow(session, selection, selected) || selected.id() == session.userId()) return;
         long userId = selected.id();
         String username = selected.username();
         if (selected.status() == UserStatus.ACTIVE) {
             boolean confirmed = UI.confirm("禁用账号",
                     "禁用后「" + username + "」将无法登录(AUTH-002);确定禁用吗?");
-            if (!confirmed) {
+            if (!confirmed || !currentRow(session, selection, selected)) {
                 return;
             }
             UI.db(() -> {
@@ -183,18 +223,20 @@ public class UserAdminPage extends Page {
                         UserStatus.DISABLED);
                 return true;
             }, ok -> {
+                if (!active(session)) return;
                 UI.info("已禁用", "账号「" + username + "」已禁用。");
-                load();
-            }, e -> UI.error("禁用失败", e));
+                if (active(session)) load();
+            }, e -> { if (active(session)) UI.error("禁用失败", e); });
         } else {
             UI.db(() -> {
                 ctx.userService().setUserStatus(session, userId,
                         UserStatus.ACTIVE);
                 return true;
             }, ok -> {
+                if (!active(session)) return;
                 UI.info("已启用", "账号「" + username + "」已重新启用。");
-                load();
-            }, e -> UI.error("启用失败", e));
+                if (active(session)) load();
+            }, e -> { if (active(session)) UI.error("启用失败", e); });
         }
     }
 
@@ -202,19 +244,19 @@ public class UserAdminPage extends Page {
 
     private void enterProfile() {
         User selected = table.getSelectionModel().getSelectedItem();
-        if (selected == null || selected.role() != Role.STUDENT) {
-            return;
-        }
         Session session = sessions.session();
+        long selection = selectionGeneration;
+        if (!currentRow(session, selection, selected) || selected.role() != Role.STUDENT) return;
         long userId = selected.id();
         UI.db(() -> ctx.studentDao().findByUserId(userId), studentOpt -> {
+            if (!currentRow(session, selection, selected)) return;
             Student student = studentOpt.orElse(null);
             if (student == null) {
                 UI.warn("没有学生档案", "该账号没有对应的学生档案,无法进入画像。");
                 return;
             }
             nav.openStudent(student.id(), student.studentNo(), student.name());
-        }, e -> UI.error("加载失败", e));
+        }, e -> { if (currentRow(session, selection, selected)) UI.error("加载失败", e); });
     }
 
     // ------------------------------------------------------------ 助手
