@@ -12,6 +12,7 @@ import com.dgut.skillmatch.service.Session;
  */
 public final class SessionManager {
     private Session session;
+    private AccountStatusEdits accountStatusEdits;
     private JobComparisonSelection comparison;
     private JobBookmark jobBookmark;
     private Long targetStudentId;
@@ -39,6 +40,8 @@ public final class SessionManager {
     public void login(Session session) {
         this.jobBookmark = null;
         this.session = session;
+        // A new login never inherits pending writes or receipts, even for the same account.
+        this.accountStatusEdits = role() == Role.ADMIN ? new AccountStatusEdits() : null;
         this.comparison = role() == Role.STUDENT ? new JobComparisonSelection() : null;
         clearTarget();
     }
@@ -46,6 +49,7 @@ public final class SessionManager {
     public void logout() {
         this.jobBookmark = null;
         this.session = null;
+        this.accountStatusEdits = null;
         this.comparison = null;
         clearTarget();
     }
@@ -66,6 +70,10 @@ public final class SessionManager {
         if (owner != null && owner == comparison()) {
             jobBookmark = new JobBookmark(search, selectedId);
         }
+    }
+
+    AccountStatusEdits accountStatusEdits(Session owner) {
+        return owner == session ? accountStatusEdits : null;
     }
 
     public Session session() {

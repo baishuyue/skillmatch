@@ -1,12 +1,18 @@
 package com.dgut.skillmatch.ui;
 
+import com.dgut.skillmatch.exception.AuthenticationException;
+import com.dgut.skillmatch.exception.AuthorizationException;
+import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.model.User;
 import com.dgut.skillmatch.model.UserStatus;
 import com.dgut.skillmatch.service.Session;
+import javafx.beans.InvalidationListener;
 import javafx.collections.FXCollections;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -38,6 +44,13 @@ public class UserAdminPage extends Page {
     private Button toggleButton;
     private Button enterButton;
     private Label selfHint;
+    private Label statusReceipt;
+    private AccountStatusEdits observedEdits;
+    private final InvalidationListener editChanged = event ->
+            refreshActions(this.table.getSelectionModel().getSelectedItem());
+    private Alert disableConfirmation;
+    private record StatusChange(Session owner, long selection, User row, UserStatus target,
+                                AccountStatusEdits edits, AccountStatusEdits.Claim claim) {}
     private TableView<User> table;
     private long queryGeneration;
     private long selectionGeneration;
@@ -100,6 +113,11 @@ public class UserAdminPage extends Page {
         selfHint.setVisible(false);
         selfHint.setManaged(false);
 
+        statusReceipt = new Label();
+        statusReceipt.setId("accountStatusReceipt");
+        statusReceipt.setWrapText(true);
+        receipt("");
+
         table = new TableView<>();
         TableColumn<User, String> usernameCol =
                 Tables.column("用户名", 170, User::username);
@@ -114,6 +132,7 @@ public class UserAdminPage extends Page {
         table.getSelectionModel().selectedItemProperty().addListener(
                 (obs, old, now) -> {
                     selectionGeneration++;
+                    receipt("");
                     refreshActions(now);
                 });
         table.setOnMouseClicked(event -> {
@@ -130,7 +149,7 @@ public class UserAdminPage extends Page {
         hint.getStyleClass().add("muted");
         hint.setWrapText(true);
 
-        Card card = new Card("账号列表", filterBar, actionsBar, selfHint, table);
+        Card card = new Card("账号列表", filterBar, actionsBar, selfHint, statusReceipt, table);
         VBox.setVgrow(card, javafx.scene.layout.Priority.ALWAYS);
         getChildren().addAll(card, hint);
     }
@@ -148,17 +167,23 @@ public class UserAdminPage extends Page {
         Session session = sessions.session();
         long request = ++queryGeneration;
         discardRows();
-        if (!active(session)) return;
+        var edits = sessions.accountStatusEdits(session);
+        if (!active(session) || edits == null) return;
+        observeEdits(edits);
+        long watermark = edits.readWatermark();
         table.setPlaceholder(new Label("正在查询账号…"));
         UI.db(() -> ctx.userService().listUsers(session, role, status, keyword),
                 users -> {
-                    if (request != queryGeneration || !active(session)) return;
+                    if (request != queryGeneration || !active(session)
+                            || edits != sessions.accountStatusEdits(session)) return;
+                    edits.reconcile(watermark, users);
                     rowsOwner = session;
                     table.setPlaceholder(new Label(EMPTY));
                     table.setItems(FXCollections.observableArrayList(users));
                     refreshActions(table.getSelectionModel().getSelectedItem());
                 }, e -> {
-                    if (request == queryGeneration && active(session)) {
+                    if (request == queryGeneration && active(session)
+                            && edits == sessions.accountStatusEdits(session)) {
                         table.setPlaceholder(new Label("账号列表读取失败：" + UI.text(e) + " 请重新查询。"));
                     }
                 });
@@ -175,6 +200,7 @@ public class UserAdminPage extends Page {
     }
 
     private void discardRows() {
+        receipt("");
         rowsOwner = null;
         selectionGeneration++;
         table.getSelectionModel().clearSelection();
@@ -182,9 +208,18 @@ public class UserAdminPage extends Page {
         refreshActions(null);
     }
 
+    private void observeEdits(AccountStatusEdits edits) {
+        if (observedEdits == edits) return;
+        if (observedEdits != null) observedEdits.revision().removeListener(editChanged);
+        observedEdits = edits;
+        if (observedEdits != null) observedEdits.revision().addListener(editChanged);
+    }
+
     @Override void onLeave() {
+        observeEdits(null);
         queryGeneration++;
         discardRows();
+        if (disableConfirmation != null) disableConfirmation.hide();
     }
 
     /** 按选中行刷新操作按钮与自禁用提示。 */
@@ -192,14 +227,22 @@ public class UserAdminPage extends Page {
         boolean has = selected != null && active(rowsOwner);
         boolean self = has && selected.id() == sessions.session().userId();
         boolean disabled = has && selected.status() == UserStatus.DISABLED;
-        toggleButton.setDisable(!has || self);
+        var edits = sessions.accountStatusEdits(rowsOwner);
+        boolean blocked = has && edits != null && edits.blocked(selected.id());
+        boolean busy = blocked && edits.pending(selected.id());
+        boolean needsRead = blocked && !busy;
+        toggleButton.setDisable(!has || self || busy || needsRead);
         toggleButton.setText(disabled ? "启用账号" : "禁用账号");
         enterButton.setDisable(!(has && selected.role() == Role.STUDENT));
-        selfHint.setVisible(self);
-        selfHint.setManaged(self);
+        selfHint.setVisible(self || needsRead || busy);
+        selfHint.setManaged(self || needsRead || busy);
         if (self) {
             selfHint.setText("当前登录账号(自己)不能禁用;"
                     + "服务层同样会拒绝此操作。");
+        } else if (busy) {
+            selfHint.setText("正在处理账号状态，请勿重复提交。");
+        } else if (needsRead) {
+            selfHint.setText("该账号的状态需重新查询，核对后再操作。");
         }
     }
 
@@ -209,35 +252,67 @@ public class UserAdminPage extends Page {
         User selected = table.getSelectionModel().getSelectedItem();
         Session session = sessions.session();
         long selection = selectionGeneration;
-        if (!currentRow(session, selection, selected) || selected.id() == session.userId()) return;
-        long userId = selected.id();
-        String username = selected.username();
-        if (selected.status() == UserStatus.ACTIVE) {
-            boolean confirmed = UI.confirm("禁用账号",
-                    "禁用后「" + username + "」将无法登录(AUTH-002);确定禁用吗?");
-            if (!confirmed || !currentRow(session, selection, selected)) {
-                return;
-            }
-            UI.db(() -> {
-                ctx.userService().setUserStatus(session, userId,
-                        UserStatus.DISABLED);
-                return true;
-            }, ok -> {
-                if (!active(session)) return;
-                UI.info("已禁用", "账号「" + username + "」已禁用。");
-                if (active(session)) load();
-            }, e -> { if (active(session)) UI.error("禁用失败", e); });
-        } else {
-            UI.db(() -> {
-                ctx.userService().setUserStatus(session, userId,
-                        UserStatus.ACTIVE);
-                return true;
-            }, ok -> {
-                if (!active(session)) return;
-                UI.info("已启用", "账号「" + username + "」已重新启用。");
-                if (active(session)) load();
-            }, e -> { if (active(session)) UI.error("启用失败", e); });
+        if (disableConfirmation != null || !currentRow(session, selection, selected)
+                || selected.id() == session.userId()) return;
+        var edits = sessions.accountStatusEdits(session);
+        if (edits == null) return;
+        // Take the claim before confirmation: showAndWait runs a nested FX event loop.
+        var claim = edits.begin(selected.id());
+        if (claim == null) return;
+        UserStatus target = selected.status() == UserStatus.ACTIVE ? UserStatus.DISABLED : UserStatus.ACTIVE;
+        StatusChange change = new StatusChange(session, selection, selected, target, edits, claim);
+        receipt("");
+        if (target == UserStatus.DISABLED && (!confirmDisable(selected)
+                || !currentRow(session, selection, selected)
+                || edits != sessions.accountStatusEdits(session))) {
+            edits.cancel(claim);
+            return;
         }
+        UI.db(() -> {
+            ctx.userService().setUserStatus(session, selected.id(), target);
+            return true;
+        }, ok -> finishChange(change, null), error -> finishChange(change, error));
+    }
+
+    private boolean confirmDisable(User selected) {
+        // Same confirmation as UI.confirm, additionally bound to this page and session.
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                "禁用后「" + selected.username() + "」将无法登录(AUTH-002);确定禁用吗?",
+                ButtonType.OK, ButtonType.CANCEL);
+        alert.setHeaderText("禁用账号");
+        disableConfirmation = alert;
+        Runnable unsubscribe = sessions.whileContextActive(alert::hide);
+        try {
+            return alert.showAndWait().filter(button -> button == ButtonType.OK).isPresent();
+        } finally {
+            unsubscribe.run();
+            disableConfirmation = null;
+        }
+    }
+
+    private void finishChange(StatusChange change, Throwable error) {
+        if (change.edits() != sessions.accountStatusEdits(change.owner())) return;
+        change.edits().complete(change.claim());
+        if (!currentRow(change.owner(), change.selection(), change.row())) return;
+
+        // Never resend a write here. Regardless of outcome, obtain a fresh account snapshot.
+        load();
+        if (error == null) {
+            String status = change.target() == UserStatus.ACTIVE ? "已启用" : "已禁用";
+            receipt("账号「" + change.row().username() + "」" + status + "。");
+        } else if (error instanceof ValidationException || error instanceof AuthenticationException
+                || error instanceof AuthorizationException) {
+            // In UserService.setUserStatus these are explicit rejections before the write.
+            receipt("账号状态未修改：" + UI.text(error));
+        } else {
+            receipt("未能确认账号状态变更是否生效。请核对重新查询的状态，不要重复提交。");
+        }
+    }
+
+    private void receipt(String text) {
+        statusReceipt.setText(text);
+        statusReceipt.setVisible(!text.isEmpty());
+        statusReceipt.setManaged(!text.isEmpty());
     }
 
     // ------------------------------------------------------------ 进入学生画像

@@ -1,6 +1,7 @@
 package com.dgut.skillmatch.ui;
 
 import com.dgut.skillmatch.database.DatabaseInspector;
+import com.dgut.skillmatch.database.TransactionManager;
 import com.dgut.skillmatch.model.*;
 import com.dgut.skillmatch.repository.*;
 import com.dgut.skillmatch.service.*;
@@ -15,6 +16,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
+import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -120,5 +122,200 @@ class AdminAccountQueriesFxTest {
         try {run(()->sessions.openStudent(11,"QA-11","合成学生"));} finally {gate.finish();}
         run(()->{assertFalse(monitor.busyProperty().get());assertTrue(Window.getWindows().stream().noneMatch(w->w!=stage&&w.isShowing()));});
         verify(service,times(2)).inspect(admin,null);
+    }
+
+    private final AuditLogDao audit = mock(AuditLogDao.class);
+    private final TransactionManager transactions = mock(TransactionManager.class);
+    private final User inactive = new User(51,"alpha",Role.STUDENT,"alpha",null,null,UserStatus.DISABLED);
+
+    private void useWrites() {
+        when(ctx.userService()).thenReturn(new UserService(new AccessService(users,students),transactions,users,audit));
+        doAnswer(i -> ((TransactionManager.TransactionCallback<?>) i.getArgument(0)).doInTransaction(null))
+                .when(transactions).inTransaction(any());
+        when(users.findById(51)).thenReturn(Optional.of(inactive));
+    }
+    private String statusReceipt() {
+        var label=(Label)page.lookup("#accountStatusReceipt");
+        return label==null ? "" : label.getText();
+    }
+    private DialogPane dialog() {
+        return Window.getWindows().stream().filter(w -> w!=stage && w.isShowing())
+                .map(w->w.getScene().getRoot()).filter(DialogPane.class::isInstance)
+                .map(DialogPane.class::cast).findFirst().orElse(null);
+    }
+    private void forced(String caption) {
+        Button button=button(caption);
+        button.getOnAction().handle(new javafx.event.ActionEvent(button,button));
+    }
+    private void enableRow() throws Exception {
+        search("alpha"); loaded(inactive); select(); run(()->button("启用账号").fire());
+    }
+    @Test void pendingEnableRejectsASecondInvocationEvenThroughTheHandler() throws Exception {
+        useWrites();
+        when(users.list(null,null,"alpha")).thenReturn(List.of(inactive),List.of(a));
+        Gate write=new Gate();
+        doAnswer(i->{write.block();return null;}).when(users).updateStatus(null,51,UserStatus.ACTIVE);
+        enableRow(); write.ready();
+        try {
+            run(()->{assertTrue(button("启用账号").isDisabled());button("启用账号").fire();forced("启用账号");});
+        } finally {write.finish();}
+        loaded(a);assertTrue(fx(this::statusReceipt).contains("已启用"));
+        verify(users,times(1)).updateStatus(null,51,UserStatus.ACTIVE);
+        verify(audit,times(1)).insert(isNull(),eq(41L),eq("USER_ENABLE"),eq("user"),eq(51L),anyString());
+    }
+    @Test void disableConfirmationIsGuardedAndCancelNeverWrites() throws Exception {
+        useWrites(); when(users.findById(51)).thenReturn(Optional.of(a));
+        when(users.list(null,null,"alpha")).thenReturn(List.of(a),List.of(inactive));
+        search("alpha");loaded(a);select();
+        run(()->{Platform.runLater(()->((Button)dialog().lookupButton(ButtonType.CANCEL)).fire());button("禁用账号").fire();});
+        verify(users,never()).updateStatus(any(),anyLong(),any());
+        run(()->{Platform.runLater(()->{var confirmation=dialog();assertNotNull(confirmation);
+            // Disabled controls also have an action handler; call it during the nested dialog loop.
+            forced("禁用账号");((Button)confirmation.lookupButton(ButtonType.OK)).fire();});
+            button("禁用账号").fire();});
+        loaded(inactive);assertTrue(fx(this::statusReceipt).contains("已禁用"));
+        verify(users,times(1)).updateStatus(null,51,UserStatus.DISABLED);
+        verify(audit,times(1)).insert(isNull(),eq(41L),eq("USER_DISABLE"),eq("user"),eq(51L),anyString());
+    }
+    @Test void lostWriteAcknowledgementRequiresSuccessfulReadAndNeverResends() throws Exception {
+        useWrites();
+        var state=new AtomicReference<>(inactive);
+        when(users.list(null,null,"alpha")).thenReturn(List.of(inactive))
+                .thenThrow(new IllegalStateException("synthetic read failure"))
+                .thenAnswer(i->List.of(state.get()));
+        doAnswer(i->{((TransactionManager.TransactionCallback<?>) i.getArgument(0)).doInTransaction(null);
+            state.set(a);throw new IllegalStateException("synthetic lost commit acknowledgement");})
+                .when(transactions).inTransaction(any());
+        enableRow();await(()->statusReceipt().contains("未能确认")&&((Label)table.getPlaceholder()).getText().contains("读取失败"));
+        run(()->{assertNull(dialog());assertTrue(table.getItems().isEmpty());forced("禁用账号");});
+        search("alpha");loaded(a);select();assertFalse(fx(()->button("禁用账号").isDisabled()));
+        verify(users,times(1)).updateStatus(null,51,UserStatus.ACTIVE);
+        verify(audit,times(1)).insert(isNull(),eq(41L),eq("USER_ENABLE"),eq("user"),eq(51L),anyString());
+    }
+    @Test void knownPrewriteRejectionAllowsExplicitActionOnFreshRow() throws Exception {
+        useWrites();
+        when(users.list(null,null,"alpha")).thenReturn(List.of(inactive),List.of(inactive),List.of(a));
+        when(users.findById(51)).thenReturn(Optional.empty(),Optional.of(inactive));
+        enableRow();await(()->statusReceipt().contains("用户不存在") && table.getItems().equals(List.of(inactive)));
+        verifyNoInteractions(audit,transactions);select();run(()->button("启用账号").fire());
+        loaded(a);verify(users,times(1)).updateStatus(null,51,UserStatus.ACTIVE);
+    }
+    @Test void lateReceiptAfterFilterChangeDoesNotReplaceNewRowsAndOldReadCannotUnlockTarget() throws Exception {
+        useWrites(); Gate write=new Gate(),read=new Gate();
+        when(users.list(null,null,"alpha")).thenReturn(List.of(inactive));
+        // This read receives a pre-commit snapshot, but its callback arrives after the write.
+        when(users.list(null,null,"all")).thenAnswer(i->{read.block();return List.of(inactive,b);})
+                .thenReturn(List.of(a,b));
+        doAnswer(i->{write.block();return null;}).when(users).updateStatus(null,51,UserStatus.ACTIVE);
+        enableRow(); write.ready();
+        try {search("all"); read.ready();} finally {write.finish();read.finish();}
+        await(()->table.getItems().size()==2); assertEquals("",fx(this::statusReceipt));
+        select(); run(()->{assertTrue(button("启用账号").isDisabled());forced("启用账号");
+            table.getSelectionModel().select(1);assertFalse(button("禁用账号").isDisabled());});
+        verify(users,times(1)).updateStatus(null,51,UserStatus.ACTIVE);
+        verify(users,times(1)).list(null,null,"all");  // late receipt did not rerun somebody else's filter
+        search("all");await(()->table.getItems().equals(List.of(a,b)));select();
+        assertFalse(fx(()->button("禁用账号").isDisabled()));
+    }
+    @Test void lateCompletionAfterLeavingAndReloggingDoesNotExposePriorAccountOrStartRead() throws Exception {
+        useWrites();Gate write=new Gate();when(users.list(null,null,"alpha")).thenReturn(List.of(inactive));
+        doAnswer(i->{write.block();return null;}).when(users).updateStatus(null,51,UserStatus.ACTIVE);
+        enableRow();write.ready();
+        try {run(()->{page.onLeave();sessions.logout();sessions.login(new Session(41,"qa-admin",Role.ADMIN,"新会话"));});}
+        finally {write.finish();}
+        assertTrue(rows().isEmpty());assertEquals("",fx(this::statusReceipt));assertNull(fx(this::dialog));
+        verify(users,times(1)).list(null,null,"alpha");verify(audit,times(1)).insert(isNull(),eq(41L),eq("USER_ENABLE"),eq("user"),eq(51L),anyString());
+    }
+
+    private void installRealNavigator() throws Exception {
+        DashboardService dashboard=mock(DashboardService.class);
+        when(ctx.dashboardService()).thenReturn(dashboard);
+        when(dashboard.loadOverview(any())).thenReturn(
+                new DashboardService.OverviewData(0,0,0,0,"—",List.of(),List.of(),List.of()));
+        var real=fx(()->new Navigator(ctx,sessions,stage));
+        when(ctx.navigator()).thenReturn(real);
+        run(real::openMain);
+    }
+    private void route(String id) throws Exception {
+        run(()->((ToggleButton)stage.getScene().lookup("#route-"+id)).fire());
+    }
+    private void openAccountsRoute() throws Exception {
+        route("user-admin");
+        run(()->{
+            page=assertInstanceOf(UserAdminPage.class,routedContent());
+            table=(TableView<?>)page.lookup(".table-view");
+        });
+    }
+    private javafx.scene.Node routedContent() {
+        var host=(javafx.scene.layout.Pane)stage.getScene().lookup("#contentPane");
+        return ((ScrollPane)host.getChildren().getFirst()).getContent();
+    }
+    @Test void actualSidebarReopenBlocksOnlyThePendingTargetInTheSameLogin() throws Exception {
+        useWrites();installRealNavigator();
+        User inactiveB=new User(52,"beta",Role.STUDENT,"beta",null,null,UserStatus.DISABLED);
+        when(users.findById(52)).thenReturn(Optional.of(inactiveB));
+        var firstRow=new AtomicReference<>(inactive);
+        var secondRow=new AtomicReference<>(inactiveB);
+        when(users.list(null,null,null)).thenAnswer(i->List.of(firstRow.get(),secondRow.get()));
+        Gate write=new Gate();
+        var countA=new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(i->{if(countA.incrementAndGet()==1)write.block();firstRow.set(a);return null;})
+                .when(users).updateStatus(null,51,UserStatus.ACTIVE);
+        doAnswer(i->{secondRow.set(b);return null;}).when(users).updateStatus(null,52,UserStatus.ACTIVE);
+        openAccountsRoute();await(()->table.getItems().size()==2);select();run(()->button("启用账号").fire());
+        write.ready();
+        try {
+            var firstPage=page;
+            openAccountsRoute();assertNotSame(firstPage,page);
+            await(()->table.getItems().equals(List.of(inactive,inactiveB)));select();
+            run(()->{assertTrue(button("启用账号").isDisabled());forced("启用账号");
+                table.getSelectionModel().select(1);assertFalse(button("启用账号").isDisabled());
+                button("启用账号").fire();});
+            await(()->table.getItems().equals(List.of(inactive,b)));
+            assertSame(admin,fx(sessions::session));
+            verify(users,times(1)).updateStatus(null,52,UserStatus.ACTIVE);
+            verify(audit,times(1)).insert(isNull(),eq(41L),eq("USER_ENABLE"),eq("user"),eq(52L),anyString());
+        } finally {write.finish();}
+        verify(users,times(1)).updateStatus(null,51,UserStatus.ACTIVE);
+        verify(audit,times(1)).insert(isNull(),eq(41L),eq("USER_ENABLE"),eq("user"),eq(51L),anyString());
+        openAccountsRoute();await(()->table.getItems().equals(List.of(a,b)));select();
+        assertFalse(fx(()->button("禁用账号").isDisabled()));
+    }
+    @Test void switchingSidebarAwayAndBackCannotUsePreCompletionReadAfterLostAck() throws Exception {
+        useWrites();installRealNavigator();
+        Gate write=new Gate(),preCompletionRead=new Gate();
+        when(users.list(null,null,null)).thenReturn(List.of(inactive))
+                .thenAnswer(i->{preCompletionRead.block();return List.of(inactive);}).thenReturn(List.of(a));
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(i->{((TransactionManager.TransactionCallback<?>) i.getArgument(0)).doInTransaction(null);
+            if(count.incrementAndGet()==1)write.block();
+            throw new IllegalStateException("synthetic lost ACK after work");
+        }).when(transactions).inTransaction(any());
+        openAccountsRoute();loaded(inactive);select();run(()->button("启用账号").fire());write.ready();
+        try {
+            var firstPage=page;
+            route("dashboard");
+            assertInstanceOf(DashboardPage.class,fx(this::routedContent));
+            openAccountsRoute();assertNotSame(firstPage,page);preCompletionRead.ready();
+        } finally {
+            write.finish();
+            if(preCompletionRead.worker!=null)preCompletionRead.finish();
+        }
+        loaded(inactive);select();
+        run(()->{assertTrue(button("启用账号").isDisabled());forced("启用账号");
+            assertEquals("",statusReceipt());assertNull(dialog());});
+        verify(users,times(2)).list(null,null,null);
+        // The refresh is read-only, and the post-commit synthetic snapshot already shows Enabled.
+        run(()->button("查询").fire());loaded(a);select();
+        assertFalse(fx(()->button("禁用账号").isDisabled()));
+        verify(users,times(1)).updateStatus(null,51,UserStatus.ACTIVE);
+        verify(audit,times(1)).insert(isNull(),eq(41L),eq("USER_ENABLE"),eq("user"),eq(51L),anyString());
+    }
+    @Test void exactSameSessionObjectReloginIsASeparateStatusScope() throws Exception {
+        var old=fx(()->sessions.accountStatusEdits(admin));
+        run(()->{assertNotNull(old.begin(51));sessions.logout();
+            assertNull(sessions.accountStatusEdits(admin));sessions.login(admin);
+            var fresh=sessions.accountStatusEdits(admin);
+            assertNotSame(old,fresh);assertFalse(fresh.blocked(51));});
     }
 }
