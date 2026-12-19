@@ -1,5 +1,6 @@
 package com.dgut.skillmatch.intake;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -7,6 +8,10 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -18,6 +23,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static com.dgut.skillmatch.intake.IntakeAdapter.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.*;
 
 class IntakeAdapterTest {
     private static final Instant NOW = Instant.parse("2026-12-14T08:00:00Z");
@@ -98,6 +106,87 @@ class IntakeAdapterTest {
         }
         assertThrows(IOException.class, () -> parse(ASH, green(), NOW));
         assertThrows(IOException.class, () -> parse(GREEN, new byte[MAX_BYTES + 1], NOW));
+    }
+
+    @Test
+    void completenessMarkersHaveTheSameMeaningAtRootAndInMetadata() throws Exception {
+        for (var board : new Board[]{GREEN, ASH}) {
+            for (boolean inMeta : new boolean[]{false, true}) {
+                for (String flag : new String[]{"hasMore", "partial"}) {
+                    for (String value : new String[]{"true", "null", "\"false\"", "\"unknown\"", "0", "1", "{}", "[]"}) {
+                        var page = terminalPage(board);
+                        var layer = inMeta ? page.withObjectProperty("meta") : page;
+                        layer.set(flag, JSON.readTree(value));
+                        assertThrows(IOException.class, () -> parse(board, JSON.writeValueAsBytes(page), NOW),
+                                board.provider() + "/" + inMeta + "/" + flag + "=" + value);
+                    }
+                }
+                for (String cursor : new String[]{"next", "nextPage", "nextCursor", "continuationToken"}) {
+                    var page = terminalPage(board);
+                    var layer = inMeta ? page.withObjectProperty("meta") : page;
+                    layer.put(cursor, "fixture-page-two");
+                    assertThrows(IOException.class, () -> parse(board, JSON.writeValueAsBytes(page), NOW));
+                    layer.putNull(cursor);
+                    layer.put("partial", false).put("hasMore", false);
+                    assertEquals(0, parse(board, JSON.writeValueAsBytes(page), NOW).received());
+                }
+            }
+        }
+    }
+
+    @Test
+    void malformedMetadataAndContradictoryStatusCannotSupersedeACompleteSnapshot() throws Exception {
+        var a = terminalPage(ASH);
+        for (String shape : new String[]{"null", "false", "0", "\"metadata\"", "[]"}) {
+            a.set("meta", JSON.readTree(shape));
+            assertThrows(IOException.class, () -> parse(ASH, JSON.writeValueAsBytes(a), NOW));
+        }
+        var g = (ObjectNode) JSON.readTree(
+                green(greenRow("example", 3, "开发岗位", NOW)));
+        g.put("partial", false);
+        g.withObjectProperty("meta").put("partial", true);
+        assertThrows(IOException.class, () -> parse(GREEN, JSON.writeValueAsBytes(g), NOW));
+        g.withObjectProperty("meta").put("partial", false);
+        assertEquals("3", parse(GREEN, JSON.writeValueAsBytes(g), NOW).accepted().getFirst().externalId());
+        g.withObjectProperty("meta").putArray("errors");
+        assertThrows(IOException.class, () -> parse(GREEN, JSON.writeValueAsBytes(g), NOW));
+    }
+
+    @Test
+    void workerRecordsFormatFailureWithoutStartingACandidateTransaction() throws Exception {
+        var c = mock(Connection.class);
+        var reservation = mock(PreparedStatement.class);
+        var failed = mock(PreparedStatement.class);
+        var ids = mock(ResultSet.class);
+        when(c.getAutoCommit()).thenReturn(true);
+        when(c.prepareStatement(startsWith("INSERT INTO intake_run"),
+                eq(Statement.RETURN_GENERATED_KEYS))).thenReturn(reservation);
+        when(reservation.executeUpdate()).thenReturn(1);
+        when(reservation.getGeneratedKeys()).thenReturn(ids);
+        when(ids.next()).thenReturn(true);
+        when(ids.getLong(1)).thenReturn(77L);
+        when(c.prepareStatement(startsWith(
+                "UPDATE intake_run SET status='FAILED'"))).thenReturn(failed);
+        var grant = new IntakeWorker.Grant(ASH, "SYNTH-25", LocalDate.of(2026, 12, 31));
+        var page = terminalPage(ASH);
+        page.withObjectProperty("meta").put("hasMore", true);
+        var receipt = IntakeWorker.sync(c, grant, ignored -> JSON.writeValueAsBytes(page));
+        assertEquals("FAILED_FORMAT", receipt.status());
+        assertEquals(77L, receipt.runId());
+        assertNull(receipt.accepted());
+        verify(failed).setString(1, "FORMAT");
+        verify(failed).setLong(2, 77L);
+        verify(failed).executeUpdate();
+        verify(c, never()).setAutoCommit(false);
+        verify(c, never()).commit();
+    }
+
+    private static ObjectNode terminalPage(Board board) {
+        var root = JSON.createObjectNode();
+        root.putArray("jobs");
+        if (board.provider() == Provider.GREENHOUSE) root.putObject("meta").put("total", 0);
+        else root.put("apiVersion", "1");
+        return root;
     }
 
     @Test

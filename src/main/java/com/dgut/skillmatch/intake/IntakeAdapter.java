@@ -81,11 +81,10 @@ final class IntakeAdapter {
     static Snapshot parse(Board board, byte[] bytes, Instant now) throws IOException {
         if (bytes.length > MAX_BYTES) throw new IOException("LIMIT");
         JsonNode root = JSON.readTree(bytes);
+        if (root == null || !root.isObject()) throw new IOException("INCOMPLETE");
         JsonNode rows = root.path("jobs");
-        if (!rows.isArray() || rows.size() > MAX_JOBS || root.has("error") || root.has("errors")
-                || root.hasNonNull("next") || root.hasNonNull("nextPage") || root.hasNonNull("nextCursor")
-                || root.hasNonNull("continuationToken") || root.path("hasMore").asBoolean()
-                || root.path("partial").asBoolean() || root.path("meta").hasNonNull("next")) {
+        if (!rows.isArray() || rows.size() > MAX_JOBS || !completeEnvelope(root)
+                || (root.has("meta") && !completeEnvelope(root.get("meta")))) {
             throw new IOException("INCOMPLETE");
         }
         if (board.provider() == Provider.GREENHOUSE) {
@@ -124,6 +123,21 @@ final class IntakeAdapter {
             }
         }
         return new Snapshot(rows.size(), List.copyOf(jobs.values()), rejected, sha256(bytes));
+    }
+
+    // An incomplete or ambiguous empty page must not supersede yesterday's valid review queue.
+    // Cursor absence/null and a JSON boolean false are the only explicit terminal signals accepted.
+    private static boolean completeEnvelope(JsonNode envelope) {
+        if (!envelope.isObject() || envelope.has("error") || envelope.has("errors")
+                || envelope.hasNonNull("next") || envelope.hasNonNull("nextPage")
+                || envelope.hasNonNull("nextCursor") || envelope.hasNonNull("continuationToken")) {
+            return false;
+        }
+        return absentOrFalse(envelope.get("hasMore")) && absentOrFalse(envelope.get("partial"));
+    }
+
+    private static boolean absentOrFalse(JsonNode marker) {
+        return marker == null || (marker.isBoolean() && !marker.booleanValue());
     }
 
     private static String recognizableId(Board board, JsonNode row) {
