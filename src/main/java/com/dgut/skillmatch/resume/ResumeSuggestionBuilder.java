@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 简历建议生成(高级功能设计 §2.9):3-5 条「提升空间」式建议(取分数最低的
@@ -16,16 +17,17 @@ import java.util.Set;
  */
 public final class ResumeSuggestionBuilder {
 
-    /** 改写示例模板(数字为占位,按实际项目填写)。 */
-    private static final String REWRITE_TEMPLATE =
-            "独立设计并实现 X 个核心接口,使用%s将响应时间从 800ms 降至 220ms"
-                    + "(X 与指标按实际项目填写)";
-
-    /** 无可改写段落时的默认示例原句(与设计文档 §2.9 示例一致)。 */
-    private static final String REWRITE_DEFAULT_ORIGINAL = "负责后端接口开发";
-    private static final String REWRITE_DEFAULT_EXAMPLE =
-            "独立设计并实现 X 个 RESTful 接口,将订单查询响应时间从 800ms 降至 220ms"
-                    + "(X 与指标按实际项目填写)";
+    // Only markers emitted by PiiRedactor. These patterns are for eligibility, not text rewriting.
+    private static final String REDACTION = "\\[(?:PHONE|EMAIL|ID|NAME|STUDENT_NO)\\]";
+    private static final Pattern REDACTED_MARKERS = Pattern.compile(REDACTION);
+    private static final Pattern LABELED_REDACTION = Pattern.compile(
+            "(?<![\\p{L}\\p{N}])(?i:姓名|联系方式|联系电话|手机(?:号码?)?|电话|电子邮件|电子邮箱|邮箱|邮件|学号|身份证(?:号码?)?"
+                    + "|full\\h+name|name|e[-\\h]?mail(?:\\h+address)?|telephone|tel\\.?|"
+                    + "(?:phone|mobile)(?:\\h+number)?|contact(?:\\h+(?:details|info(?:rmation)?))?|student\\h+(?:id|number)|id)"
+                    + "(?:\\h*[:：]\\h*|\\h+)" + REDACTION);
+    private static final Pattern LIST_ORDINAL = Pattern.compile(
+            "^\\h*(?:\\p{Nd}{1,3}(?:[、)）]|[.．](?!\\p{Nd}))|[(（]\\p{Nd}{1,3}[)）]|[①-⑳])\\h*");
+    private static final Pattern SENTENCE_BREAK = Pattern.compile("[。！？!?；;]+");
 
     /** 缺失关键词展示上限。 */
     private static final int MISSING_KEYWORD_CAP = 8;
@@ -46,24 +48,29 @@ public final class ResumeSuggestionBuilder {
 
     /**
      * 生成建议:最低三个维度各一条(稳定排序,并列按固定顺序),
-     * 有缺失关键词时追加一条,封顶 5 条;topSkillName 为目标岗位权重最高的
-     * 必需技能名(空时示例用通用措辞)。
+     * 有缺失关键词时追加一条,封顶 5 条。
      */
     public static Advice build(ResumeDocument doc, ResumeScorer.Score score,
-                               List<JobSkill> required, List<JobSkill> preferred,
-                               String topSkillName) {
+                               List<JobSkill> required, List<JobSkill> preferred) {
         List<String> collected = new ArrayList<>();
         lowestDimensions(score).stream().limit(3)
                 .forEach(key -> collected.add(suggestionFor(key, doc)));
         List<String> missing = missingKeywords(doc, required, preferred);
         if (!missing.isEmpty()) {
-            collected.add("补齐缺失关键词:" + String.join("、", missing)
-                    + "——建议在项目或技能段落中自然融入,提升机器筛选通过率");
+            collected.add("岗位提到、简历中未识别：" + String.join("、", missing)
+                    + "。如果确实用过，可以写清在哪个项目中做了什么；没有相关经历就不必添加。");
         }
         List<String> suggestions = collected.size() > 5
                 ? collected.subList(0, 5) : collected;
-        String[] rewrite = rewritePair(doc, topSkillName);
+        String[] rewrite = rewritePair(doc);
         return new Advice(suggestions, missing, rewrite[0], rewrite[1]);
+    }
+
+    /** Compatibility for earlier callers. A job's skill name is not evidence of a student's work. */
+    @Deprecated
+    public static Advice build(ResumeDocument doc, ResumeScorer.Score score, List<JobSkill> required,
+                               List<JobSkill> preferred, String ignoredTargetSkill) {
+        return build(doc, score, required, preferred);
     }
 
     // ------------------------------------------------------------ 维度建议
@@ -99,10 +106,8 @@ public final class ResumeSuggestionBuilder {
                         : "结构完整度:「" + String.join("/", missing)
                                 + "」段落还能补充,补齐后招聘方能更快定位你的经历。";
             }
-            case "keyword" -> "关键词覆盖:目标岗位的核心关键词还有提升空间,"
-                    + "可在项目与技能段落自然融入更多岗位相关技术词。";
-            case "evidence" -> "证据质量:项目与实习描述可补充量化数字与结果"
-                    + "(如「接口响应时间从 X 降至 Y」「覆盖率提升至 Z%」),让贡献可衡量。";
+            case "keyword" -> "关键词覆盖：对照岗位要求，只说明自己做过的相关工作；没提到某个词，不等于不会。";
+            case "evidence" -> "证据质量：可以补充一项能复核的交付物、验收记录或实际测量结果；没有数据时不用凑数字。";
             case "expression" -> "表达质量:多用「实现/设计/优化」等动词开头的句式,"
                     + "句子长度靠近 25 字更易读,动作句占比还能提升。";
             case "format" -> "格式:正文控制在 300-1500 字并适当分点(列表符号或短段落),"
@@ -137,27 +142,42 @@ public final class ResumeSuggestionBuilder {
     // ------------------------------------------------------------ 改写示例
 
     /**
-     * 改写示例:优先取第一条「缺数字」的项目段落作原句;
-     * 没有可改写段落时给设计文档的默认示例对。
+     * 只摘录脱敏项目原文。提示用于询问事实，不把招聘要求、他人的项目或范例数字当成个人经历。
      */
-    private static String[] rewritePair(ResumeDocument doc, String topSkillName) {
-        Optional<String> candidate = doc.projectParagraphs().stream()
-                .filter(p -> !ResumeScorer.hasNumber(p))
+    private static String[] rewritePair(ResumeDocument doc) {
+        var sources = doc.projectParagraphs().stream()
+                .filter(ResumeSuggestionBuilder::hasSourceContent).toList();
+        Optional<String> candidate = sources.stream()
+                .filter(p -> withoutListOrdinal(p).codePoints().noneMatch(Character::isDigit))
+                .flatMap(SENTENCE_BREAK::splitAsStream)
+                .map(String::strip)
+                .filter(ResumeSuggestionBuilder::hasSourceContent)
+                .map(ResumeSuggestionBuilder::truncateExcerpt)
+                .filter(ResumeSuggestionBuilder::hasSourceContent)
                 .findFirst();
         if (candidate.isEmpty()) {
-            return new String[]{REWRITE_DEFAULT_ORIGINAL, REWRITE_DEFAULT_EXAMPLE};
+            String prompt = sources.isEmpty()
+                    ? "未识别到项目段落。若有相关经历，可以从一项实际交付物写起，说明自己负责的环节。"
+                    : "未选出需要补写的项目原句。可以检查已有数字是否有记录支持，以及是否写清了自己的分工。";
+            return new String[]{"", prompt};
         }
-        String original = firstSentence(candidate.orElseThrow());
-        String skill = topSkillName == null || topSkillName.isBlank()
-                ? "核心技术栈" : topSkillName.trim();
-        return new String[]{original, String.format(REWRITE_TEMPLATE, skill)};
+        return new String[]{candidate.orElseThrow(),
+                "这件事里，你负责哪一步？留下了什么可复核的记录或交付物？"
+                        + "有实测数据再写比较口径和结果；没有数字，也可以描述如何验收。"};
     }
 
-    /** 取第一句(到句号为止),超过 40 字截断加省略号。 */
-    private static String firstSentence(String paragraph) {
-        String s = paragraph.strip();
-        int idx = s.indexOf('。');
-        String sentence = idx > 0 ? s.substring(0, idx) : s;
-        return sentence.length() > 40 ? sentence.substring(0, 40) + "……" : sentence;
+    private static boolean hasSourceContent(String value) {
+        String text = LABELED_REDACTION.matcher(withoutListOrdinal(value)).replaceAll("");
+        return REDACTED_MARKERS.matcher(text).replaceAll("").codePoints().anyMatch(Character::isLetterOrDigit);
+    }
+
+    private static String withoutListOrdinal(String value) {
+        return LIST_ORDINAL.matcher(value).replaceFirst("");
+    }
+
+    /** 仅截断显示，不用联系字段清理后的文本作为引语。 */
+    private static String truncateExcerpt(String sentence) {
+        return sentence.codePointCount(0, sentence.length()) > 40
+                ? sentence.substring(0, sentence.offsetByCodePoints(0, 40)) + "……" : sentence;
     }
 }

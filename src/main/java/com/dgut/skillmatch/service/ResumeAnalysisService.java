@@ -41,7 +41,6 @@ import com.dgut.skillmatch.util.JsonUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -154,13 +153,8 @@ public class ResumeAnalysisService {
         ResumeDocument doc = ResumeParser.parse(redacted, skillDao.list(true));
         ResumeScorer.Score score = ResumeScorer.score(doc,
                 requirement.requiredSkills(), requirement.preferredSkills(), matchTotal);
-        String topSkillName = requirement.requiredSkills().stream()
-                .max(Comparator.comparingDouble(js -> js.weight().doubleValue()))
-                .map(js -> js.skillName())
-                .orElse("");
         ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
-                doc, score, requirement.requiredSkills(), requirement.preferredSkills(),
-                topSkillName);
+                doc, score, requirement.requiredSkills(), requirement.preferredSkills());
 
         long analysisId = tx.inTransaction(conn -> {
             long id = resumeAnalysisDao.insert(conn, session.userId(), studentId, jobId,

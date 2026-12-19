@@ -187,10 +187,16 @@ public class ResumeAnalysisPage extends Page {
 
         Label rewriteTitle = new Label("改写建议");
         rewriteTitle.getStyleClass().add("card-title");
-        Label originalLabel = new Label("原句:" + outcome.rewriteOriginal());
-        originalLabel.getStyleClass().add("muted");
-        Label exampleLabel = new Label("改写:" + outcome.rewriteExample());
-        VBox rewriteBox = new VBox(6, rewriteTitle, originalLabel, exampleLabel);
+        VBox rewriteBox = new VBox(6, rewriteTitle);
+        if (!outcome.rewriteOriginal().isBlank()) {
+            Label originalLabel = new Label("简历原句：" + outcome.rewriteOriginal());
+            originalLabel.setWrapText(true);
+            originalLabel.getStyleClass().add("muted");
+            rewriteBox.getChildren().add(originalLabel);
+        }
+        Label prompt = new Label("写作提示：" + outcome.rewriteExample());
+        prompt.setWrapText(true);
+        rewriteBox.getChildren().add(prompt);
 
         Label previewTitle = new Label("脱敏预览");
         previewTitle.getStyleClass().add("card-title");

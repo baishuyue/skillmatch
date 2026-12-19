@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * P8-D §2.9 简历建议:3-5 条正向措辞建议 + 缺失关键词(必需优先、按权重降序)
- * + 本地模板改写示例(缺数字的项目段落 → 动词开头 + 量化指标)。
+ * + 本地模板改写示例(脱敏原句 + 基于本人证据的提示)。
  */
 class ResumeSuggestionBuilderTest {
 
@@ -50,14 +50,14 @@ class ResumeSuggestionBuilderTest {
 
         List<String> missing = ResumeSuggestionBuilder.build(d,
                 new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 0.33, 0, 100),
-                required, preferred, "Java").missingKeywords();
+                required, preferred).missingKeywords();
 
         assertEquals(List.of("MySQL", "Spring Boot", "RabbitMQ", "Git"), missing,
                 "必需(权重降序、同权重稳定)在先,优先后");
 
         List<String> noMissing = ResumeSuggestionBuilder.build(d,
                 new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 1, 1, 100),
-                List.of(req(1, "Java", 3)), List.of(), "Java").missingKeywords();
+                List.of(req(1, "Java", 3)), List.of()).missingKeywords();
         assertTrue(noMissing.isEmpty(), "全覆盖时缺失关键词为空");
     }
 
@@ -71,7 +71,7 @@ class ResumeSuggestionBuilderTest {
         ResumeDocument d = doc(ALL_SECTIONS, List.of(), Set.of(1L, 24L, 55L));
 
         ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
-                d, score, none, none, "Java");
+                d, score, none, none);
         assertEquals(3, advice.suggestions().size(), "无缺失关键词 → 恰好 3 条");
         String joined = String.join(";", advice.suggestions());
         assertTrue(joined.contains("证据质量"), "最低维度一:证据质量");
@@ -84,9 +84,9 @@ class ResumeSuggestionBuilderTest {
         // 有缺失关键词 → 追加一条,共 4 条(≤5)。
         ResumeSuggestionBuilder.Advice withMissing = ResumeSuggestionBuilder.build(
                 d, new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 1, 1, 100),
-                List.of(req(16, "RabbitMQ", 2)), List.of(), "Java");
+                List.of(req(16, "RabbitMQ", 2)), List.of());
         assertEquals(4, withMissing.suggestions().size(), "有缺失 → 3 条维度建议 + 1 条补齐建议");
-        assertTrue(withMissing.suggestions().get(3).contains("补齐缺失关键词"));
+        assertTrue(withMissing.suggestions().get(3).contains("简历中未识别"));
         assertTrue(withMissing.suggestions().get(3).contains("RabbitMQ"));
     }
 
@@ -96,7 +96,7 @@ class ResumeSuggestionBuilderTest {
         ResumeDocument d = doc(ALL_SECTIONS, List.of(), Set.of(1L, 24L, 55L));
         ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
                 d, new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 1, 1, 100),
-                List.of(req(1, "Java", 3)), List.of(pref(24, "MySQL", 2)), "Java");
+                List.of(req(1, "Java", 3)), List.of(pref(24, "MySQL", 2)));
 
         assertEquals(3, advice.suggestions().size());
         String joined = String.join(";", advice.suggestions());
@@ -105,43 +105,35 @@ class ResumeSuggestionBuilderTest {
         assertTrue(joined.contains("证据质量"), "并列时固定顺序第三:证据");
     }
 
-    /** 改写示例:缺数字的项目段落为原句,模板含目标技能与量化指标。 */
+    /** 改写示例:缺数字的项目段落为原句,只提示补充可核实的证据。 */
     @Test
     void rewritePairFromProjectWithoutNumber() {
         ResumeDocument d = doc(ALL_SECTIONS,
                 List.of("负责后端接口开发"), Set.of(1L));
         ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
                 d, new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 1, 1, 100),
-                List.of(), List.of(), "Spring Boot");
+                List.of(), List.of());
 
         assertEquals("负责后端接口开发", advice.rewriteOriginal(), "原句为缺数字的项目段落");
-        assertTrue(advice.rewriteExample().contains("Spring Boot"), "改写示例融入目标技能");
-        assertTrue(advice.rewriteExample().contains("800ms"), "改写示例含量化指标");
-        assertTrue(advice.rewriteExample().contains("220ms"));
+        assertFalse(advice.rewriteExample().contains("Spring Boot"));
+        assertFalse(advice.rewriteExample().contains("800ms"));
+        assertTrue(advice.rewriteExample().contains("如何验收"));
     }
 
-    /** 无可改写段落时使用默认示例对(设计文档 §2.9 示例)。 */
     @Test
-    void rewriteDefaultPairWhenNoCandidate() {
-        ResumeDocument allNumbered = doc(ALL_SECTIONS,
-                List.of("实现 12 个接口,响应时间从 800ms 降至 220ms"), Set.of(1L));
-        ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
-                allNumbered, new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 1, 1, 100),
-                List.of(), List.of(), "Java");
-
-        assertEquals("负责后端接口开发", advice.rewriteOriginal(), "默认原句");
-        assertTrue(advice.rewriteExample().contains("RESTful"), "默认示例为 RESTful 接口改写");
-        assertTrue(advice.rewriteExample().contains("800ms"));
+    void quantifiedProjectGetsReviewPromptNotInventedQuotation() {
+        ResumeDocument d = doc(ALL_SECTIONS, List.of("整理了 12 份检验记录"), Set.of());
+        var advice = ResumeSuggestionBuilder.build(d, new ResumeScorer.Score(1,1,1,1,1,1,1,1,100), List.of(), List.of());
+        assertEquals("", advice.rewriteOriginal());
+        assertTrue(advice.rewriteExample().contains("已有数字"));
     }
 
-    /** topSkillName 为空时改写示例用通用措辞「核心技术栈」。 */
     @Test
-    void rewriteWithBlankTopSkill() {
-        ResumeDocument d = doc(ALL_SECTIONS, List.of("负责后端接口开发"), Set.of(1L));
-        ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
-                d, new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 1, 1, 100),
-                List.of(), List.of(), "");
-        assertTrue(advice.rewriteExample().contains("核心技术栈"), "空技能名 → 通用措辞");
+    void noProjectGetsAnInvitationNotAnInventedQuotation() {
+        ResumeDocument d = doc(ALL_SECTIONS, List.of(), Set.of());
+        var advice = ResumeSuggestionBuilder.build(d, new ResumeScorer.Score(1,1,1,1,1,1,1,1,100), List.of(), List.of());
+        assertEquals("", advice.rewriteOriginal());
+        assertTrue(advice.rewriteExample().contains("未识别到项目段落"));
     }
 
     /** 原句取第一句(句号前),超 40 字截断加省略号。 */
@@ -152,10 +144,21 @@ class ResumeSuggestionBuilderTest {
         ResumeDocument d = doc(ALL_SECTIONS, List.of(longProject), Set.of(1L));
         ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
                 d, new ResumeScorer.Score(1, 1, 1, 1, 1, 1, 1, 1, 100),
-                List.of(), List.of(), "Java");
+                List.of(), List.of());
 
         assertEquals(42, advice.rewriteOriginal().length(), "40 字 + 省略号两字符");
         assertTrue(advice.rewriteOriginal().endsWith("……"));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void olderCallersGetTheSameGuidanceAndExcerptsPreserveSupplementaryCharacters() {
+        String prefix = "工".repeat(39) + "𠮷";
+        var d = doc(ALL_SECTIONS, List.of(prefix + "后续"), Set.of());
+        var score = new ResumeScorer.Score(1,1,1,1,1,1,1,1,100);
+        var current = ResumeSuggestionBuilder.build(d, score, List.of(), List.of());
+        assertEquals(prefix + "……", current.rewriteOriginal());
+        assertEquals(current, ResumeSuggestionBuilder.build(d, score, List.of(), List.of(), "PLC"));
     }
 
     /** 全部建议措辞为正向「提升空间」式:不含负向评价词。 */
@@ -164,7 +167,7 @@ class ResumeSuggestionBuilderTest {
         ResumeScorer.Score low = new ResumeScorer.Score(0, 0, 0, 0, 0.4, 0, 0, 0, 4);
         ResumeDocument d = doc(Set.of(), List.of(), Set.of());
         ResumeSuggestionBuilder.Advice advice = ResumeSuggestionBuilder.build(
-                d, low, List.of(req(24, "MySQL", 2)), List.of(), "");
+                d, low, List.of(req(24, "MySQL", 2)), List.of());
 
         assertEquals(4, advice.suggestions().size());
         for (String suggestion : advice.suggestions()) {

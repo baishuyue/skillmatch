@@ -120,8 +120,9 @@ class ResumeAnalysisServiceTest {
         }
         assertEquals("设备管理系统:负责后端接口联调", outcome.rewriteOriginal(),
                 "原句取第一条缺数字的项目段落");
-        assertTrue(outcome.rewriteExample().contains("Java"), "改写示例融入权重最高必需技能");
-        assertTrue(outcome.rewriteExample().contains("800ms"), "改写示例含量化指标");
+        assertFalse(outcome.rewriteExample().contains("Java"), "岗位要求不能冒充项目用过的技术");
+        assertFalse(outcome.rewriteExample().contains("800ms"), "另一段经历的指标不能移植到选中原句");
+        assertTrue(outcome.rewriteExample().contains("记录"), "鼓励补充本人可核对的证据");
         assertTrue(outcome.redactedPreview().contains("[NAME]"), "预览含档案姓名占位");
         assertTrue(outcome.redactedPreview().contains("[PHONE]"), "预览含手机占位");
         assertTrue(outcome.redactedPreview().contains("[STUDENT_NO]"), "预览含学号占位");
