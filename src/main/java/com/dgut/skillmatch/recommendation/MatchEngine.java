@@ -299,8 +299,8 @@ public final class MatchEngine {
     }
 
     /**
-     * 专业:命中必需 7,命中优先 5.5;岗位未设任何专业要求(不限专业)3.5;
-     * 与岗位要求专业同属一个大类 4;其余 0。学生未填专业视为 0(除非岗位不限专业)。
+     * 专业:命中必需 7,命中优先 5.5;岗位专业清单为空时基线分 3.5;
+     * 与岗位要求专业同属一个大类 4;其余 0。学生未填专业计 0(空清单仍取基线分)，分数不是雇主资格判定。
      */
     static double majorScore(StudentProfile p, JobRequirement r) {
         List<JobMajor> majors = r.majors();
@@ -689,26 +689,34 @@ public final class MatchEngine {
         return String.join(",", parts) + "。";
     }
 
+    /** Explain recorded conditions, not the number awarded by the legacy major score. */
+    private static String majorExplanation(StudentProfile p, List<JobMajor> majors) {
+        if (majors.isEmpty()) return "岗位记录未列明专业要求，请核对招聘公告";
+        Long id = p.student().majorId();
+        var required = majors.stream().filter(m -> m.requirementType() == RequirementType.REQUIRED).toList();
+        if (id == null) {
+            return required.isEmpty() ? "档案专业未填，不能核对优先项；岗位未列必需专业"
+                    : "档案专业未填，不能核对必需专业";
+        }
+        if (required.stream().anyMatch(m -> id == m.majorId())) return "所学专业命中所列必需专业";
+        boolean preferred = majors.stream().anyMatch(m -> m.requirementType() == RequirementType.PREFERRED && id == m.majorId());
+        if (required.isEmpty()) return (preferred ? "命中优先项" : "未命中所列优先项") + "；岗位未列必需专业";
+        var major = p.major();
+        boolean related = major != null && major.id() == id && major.category() != null && !major.category().isBlank()
+                && required.stream().anyMatch(m -> major.category().equals(m.majorCategory()));
+        return (preferred ? "命中优先项；" : "") + "未直接命中所列必需专业"
+                + (related ? "，仅与所列必需专业同属一类" : "") + "，请核对招聘公告";
+    }
+
     private static String backgroundExplanation(StudentProfile p, JobRequirement r) {
         List<String> parts = new ArrayList<>();
-        double major = majorScore(p, r);
-        if (major >= 7.0) {
-            parts.add("专业符合岗位必需要求");
-        } else if (major >= 5.5) {
-            parts.add("专业符合岗位优先要求");
-        } else if (major >= 4.0) {
-            parts.add("专业与岗位要求同属一个大类");
-        } else if (r.majors().isEmpty()) {
-            parts.add("岗位不限专业");
-        } else {
-            parts.add("专业与岗位要求不符");
-        }
+        parts.add(majorExplanation(p, r.majors()));
         double edu = r.job().educationRequirement().educationScore(p.student().educationLevel());
         parts.add(edu >= 5.0 ? "学历达标" : edu >= 2.5 ? "岗位不限学历" : "学历未达岗位要求");
         double grad = graduationScore(p, r.job());
         parts.add(grad >= 3.0 ? "毕业年份在岗位要求范围内"
                 : grad >= 1.5 ? "毕业年份未填或岗位无要求" : "毕业年份不在岗位要求范围内");
-        if (p.major() != null) {
+        if (p.major() != null && p.student().majorId() != null && p.major().id() == p.student().majorId()) {
             parts.add("所学专业:" + p.major().name());
         }
         return String.join(",", parts) + "。";

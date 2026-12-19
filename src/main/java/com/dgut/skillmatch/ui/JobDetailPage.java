@@ -153,7 +153,7 @@ public class JobDetailPage extends Page {
                 Tables.centered(Tables.column("要求", 90,
                         m -> m.requirementType().label()));
         majorTable.getColumns().addAll(majorNameCol, majorCategoryCol, requirementCol);
-        Tables.setup(majorTable, "不限专业");
+        Tables.setup(majorTable, "当前岗位记录未列明专业要求，请核对招聘公告");
 
         favoriteButton.getStyleClass().add("btn-ghost");
         favoriteButton.setOnAction(event -> toggleFavorite());

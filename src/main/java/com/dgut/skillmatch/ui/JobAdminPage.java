@@ -464,7 +464,7 @@ public class JobAdminPage extends Page {
         majorTable.getColumns().addAll(majorNameCol, majorCategoryCol, majorReqCol);
         majorTable.setItems(majors);
         majorTable.setPrefHeight(110);
-        Tables.setup(majorTable, "专业要求可选;留空 = 不限专业");
+        Tables.setup(majorTable, "留空表示未录入专业要求，不代表招聘方不限专业");
 
         Button addSkillButton = new Button("添加技能要求");
         addSkillButton.getStyleClass().add("btn-ghost");
