@@ -29,6 +29,7 @@ java -cp target/skillmatch-1.0.0-shaded.jar com.dgut.skillmatch.intake.CuratedMa
 
 - `manifest.json`：仅 `sourceId / approvalRef / scope / approvedThrough / datasetUrl / licenseId / licenseUrl / itemPrefix / sourceZone / attribution / payloadSha256`。固定用途 `PRIVATE_RESEARCH_ONLY`；数据集、许可和逐条链接前缀均为 HTTPS。实际授权文件留在受控系统；登记号和哈希都不是授权本身。
 - `jobs.json`：UTC 时间 `observedAt`（不超过 36 小时）和 `jobs`。每条仅含 `id / title / employer / location / reportedAt / closesAt / url`。URL 必须由前缀和编号直接拼合。来源公布日与截止日是原始 YYYY-MM-DD，后者允许 null；源时区按清单读取。禁止额外字段（含个人联系方式）。存储前沿用原采集元数据清洗与指纹规范。重复编号、来源不符、原文被改动、日期异常等整批拒绝。未取得许可的来源不得作为新清单接入。
+- NRW 准备脚本按原始日历日期处理：来源明确给出 `deadline: null`，输出 `closesAt: null`（截止日未知），不补日期、不据此判断在招。字段消失、空串、无效日历日期或截止日在公布日前，整批停止且不创建输出目录。已过的真实截止日保留；Java `--check` 仍负责完整的采集时窗、日期上限、权属清单与载荷一致性检查，准备成功不等于通过复核。
 - 名称、城市等文字需要人工确认不存在个人信息。**复核人员独立核对**后，将经批准清单文件的 SHA-256 通过进程受控配置下发为 `SKILLMATCH_SNAPSHOT_PIN`；不得从运行时输入自动更新信任值。这里只防止复核后替换，无法核实许可真伪或阻止已控制运行环境的人自行批准。
 
 ## 2. 建独立库、导入及隔离

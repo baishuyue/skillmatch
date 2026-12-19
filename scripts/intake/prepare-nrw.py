@@ -29,6 +29,16 @@ def serialize(obj):
     return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
+def source_day(value, name):
+    # Keep the source's calendar date; do not guess a time or convert an unknown deadline.
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError(f"{name} must be YYYY-MM-DD")
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{name} is not a calendar date") from None
+
+
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
@@ -56,10 +66,20 @@ def main():
         if not re.fullmatch("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", uuid) or len(matched) != 1:
             p.error("UUID missing, invalid or duplicated on the page")
         row = matched[0]
-        for key in ("title", "contracting_authority", "location", "published", "deadline"):
+        for key in ("title", "contracting_authority", "location"):
             field = row[key]
             if not isinstance(field, str) or not 1 <= len(field) <= 120 or not field.isprintable() or "@" in field:
                 p.error("missing or suspect metadata")
+        if "deadline" not in row:
+            p.error("deadline field missing; explicit null means unknown")
+        try:
+            published = source_day(row.get("published"), "published")
+            deadline = row["deadline"]
+            closes = None if deadline is None else source_day(deadline, "deadline")
+        except ValueError as exc:
+            p.error(str(exc))
+        if closes is not None and closes < published:
+            p.error("deadline precedes publication")
         jobs.append(dict(id=uuid, title=row["title"], employer=row["contracting_authority"],
                          location=row["location"], reportedAt=row["published"],
                          closesAt=row["deadline"], url=PREFIX + uuid))
