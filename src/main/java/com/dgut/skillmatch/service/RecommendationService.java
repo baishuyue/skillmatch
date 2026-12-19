@@ -66,6 +66,10 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.PriorityQueue;
+import java.util.function.Function;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -384,14 +388,11 @@ public class RecommendationService {
                 config.pprMaxIterations(), config.pprTolerance(), config.graphWeight(),
                 resourceBySkill, hoursBySkill);
         GraphMatchEngine.Prepared prepared = engine.prepare(profile);
-        List<MatchResult> all = new ArrayList<>(requirements.size());
-        for (JobRequirement requirement : requirements.values()) {
-            all.add(prepared.compute(0, studentId, requirement));
-        }
-        all.sort(MatchComparator.byScore(publishedAt));
-        int topN = Math.min(config.topN(), all.size());
+        List<MatchResult> selected = selectGraphTop(requirements.values(), config.topN(),
+                MatchComparator.byScore(publishedAt), job -> prepared.compute(0, studentId, job));
+        int topN = selected.size();
         List<MatchResult> display = new ArrayList<>(topN);
-        for (MatchResult r : all.subList(0, topN)) {
+        for (MatchResult r : selected) {
             JobRequirement requirement = requirements.get(r.jobId());
             GraphSkillScorer.SkillBreakdown breakdown = prepared.breakdown(requirement);
             Map<String, Object> graphInfo = new LinkedHashMap<>();
@@ -428,7 +429,40 @@ public class RecommendationService {
             display.add(r.withExplanation(
                     MatchExplanation.withEnhance(r.explanationJson(), enhance)));
         }
-        return new Computed(AlgorithmVersion.V3_0, fallbackReason, display, all.size(), topN);
+        return new Computed(AlgorithmVersion.V3_0, fallbackReason, display, requirements.size(), topN);
+    }
+
+    /**
+     * 每个岗位仍按输入顺序完整实算（包括未入选项的说明生成及异常），只限制同时保留的结果数。
+     * 同分仍依赖现有比较器，完全相等时保留输入顺序，与 List.sort 一致。
+     */
+    static <I, R> List<R> selectGraphTop(Collection<I> inputs, int limit,
+                                         Comparator<R> order, Function<I, R> compute) {
+        if (limit >= inputs.size() || limit < 0) {
+            List<R> all = new ArrayList<>(inputs.size());
+            for (I input : inputs) all.add(compute.apply(input));
+            all.sort(order);
+            // 保留原先对于非法负上限的失败语义。
+            return all.subList(0, Math.min(limit, all.size()));
+        }
+        record Entry<T>(T value, int ordinal) {}
+        Comparator<Entry<R>> bestFirst = Comparator.<Entry<R>, R>comparing(Entry::value, order)
+                .thenComparingInt(Entry::ordinal);
+        PriorityQueue<Entry<R>> retained = new PriorityQueue<>(Math.max(1, limit), bestFirst.reversed());
+        int ordinal = 0;
+        for (I input : inputs) {
+            R value = compute.apply(input);
+            if (limit > 0) {
+                if (retained.size() < limit) {
+                    retained.add(new Entry<>(value, ordinal));
+                } else if (order.compare(value, retained.element().value()) < 0) {
+                    retained.remove();
+                    retained.add(new Entry<>(value, ordinal));
+                }
+            }
+            ordinal++;
+        }
+        return retained.stream().sorted(bestFirst).map(Entry::value).toList();
     }
 
     /**
