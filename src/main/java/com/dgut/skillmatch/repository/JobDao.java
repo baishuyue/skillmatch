@@ -72,6 +72,16 @@ public class JobDao {
         });
     }
 
+    /** 在调用方的写事务中读取当前状态；共享行锁允许其他学生并行读取，阻止归档抢在写入之前。 */
+    public Optional<JobStatus> lockStatusForShare(Connection conn, long id) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT status FROM jobs WHERE id = ? FOR SHARE")) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(JobStatus.valueOf(rs.getString(1))) : Optional.empty();
+            }
+        }
+    }
+
     /** 一次读取已发布岗位全量快照，保留原先按 id 降序的候选顺序。 */
     public List<Job> listPublishedForMatching() {
         return connectionManager.withConn(conn -> {

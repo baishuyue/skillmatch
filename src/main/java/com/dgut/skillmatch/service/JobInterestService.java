@@ -5,7 +5,6 @@ import com.dgut.skillmatch.exception.BusinessException;
 import com.dgut.skillmatch.exception.ValidationException;
 import com.dgut.skillmatch.model.AccessLevel;
 import com.dgut.skillmatch.model.InterestType;
-import com.dgut.skillmatch.model.Job;
 import com.dgut.skillmatch.model.JobStatus;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.repository.JobDao;
@@ -13,6 +12,8 @@ import com.dgut.skillmatch.repository.JobInterestDao;
 import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.util.ValidationUtils;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 
 /**
@@ -38,12 +39,12 @@ public class JobInterestService {
     /** 收藏岗位(仅 PUBLISHED)。重复收藏 → BIZ-004。 */
     public void addFavorite(Session session, long jobId) {
         access.requireRole(session, Role.STUDENT);
-        requirePublished(jobId);
         long own = ownStudentId(session);
-        if (interestDao.existsActive(own, jobId, InterestType.FAVORITE)) {
-            throw new BusinessException("BIZ-004", "已收藏该岗位");
-        }
         tx.inTransaction(conn -> {
+            requirePublished(conn, jobId);
+            if (interestDao.existsActive(conn, own, jobId, InterestType.FAVORITE)) {
+                throw new BusinessException("BIZ-004", "已收藏该岗位");
+            }
             interestDao.insertFavorite(conn, own, jobId, null);
             return null;
         });
@@ -61,10 +62,10 @@ public class JobInterestService {
     /** 提交求职意向(仅 PUBLISHED;撤回后再次提交会重新激活)。 */
     public void submitIntention(Session session, long jobId, String note) {
         access.requireRole(session, Role.STUDENT);
-        requirePublished(jobId);
         ValidationUtils.requireMaxLength(note, "意向备注", 200);
         long own = ownStudentId(session);
         tx.inTransaction(conn -> {
+            requirePublished(conn, jobId);
             interestDao.insertIntention(conn, own, jobId,
                     note == null ? null : note.trim());
             return null;
@@ -106,12 +107,10 @@ public class JobInterestService {
                 interestDao.existsActive(own, jobId, InterestType.INTENTION));
     }
 
-    private void requirePublished(long jobId) {
-        Job job = jobDao.findById(jobId).orElse(null);
-        if (job == null) {
-            throw new ValidationException("岗位不存在");
-        }
-        if (job.status() != JobStatus.PUBLISHED) {
+    private void requirePublished(Connection conn, long jobId) throws SQLException {
+        JobStatus status = jobDao.lockStatusForShare(conn, jobId)
+                .orElseThrow(() -> new ValidationException("岗位不存在"));
+        if (status != JobStatus.PUBLISHED) {
             throw new BusinessException("BIZ-003", "当前岗位状态不允许此操作");
         }
     }

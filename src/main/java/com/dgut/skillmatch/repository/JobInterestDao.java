@@ -8,6 +8,7 @@ import com.dgut.skillmatch.util.JdbcTimes;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,19 +37,22 @@ public class JobInterestDao {
     }
 
     public boolean existsActive(long studentId, long jobId, InterestType type) {
-        return connectionManager.withConn(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT COUNT(*) FROM job_interests WHERE student_id = ? AND job_id = ? "
-                            + "AND type = ? AND status = 'ACTIVE'")) {
-                ps.setLong(1, studentId);
-                ps.setLong(2, jobId);
-                ps.setString(3, type.name());
-                try (ResultSet rs = ps.executeQuery()) {
-                    rs.next();
-                    return rs.getLong(1) > 0;
-                }
+        return connectionManager.withConn(conn -> { return existsActive(conn, studentId, jobId, type); });
+    }
+
+    /** 复用写事务的连接，避免持有岗位锁时再向连接池借连接。 */
+    public boolean existsActive(Connection conn, long studentId, long jobId, InterestType type) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM job_interests WHERE student_id = ? AND job_id = ? "
+                        + "AND type = ? AND status = 'ACTIVE'")) {
+            ps.setLong(1, studentId);
+            ps.setLong(2, jobId);
+            ps.setString(3, type.name());
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1) > 0;
             }
-        });
+        }
     }
 
     public void insertFavorite(Connection conn, long studentId, long jobId, String note)
