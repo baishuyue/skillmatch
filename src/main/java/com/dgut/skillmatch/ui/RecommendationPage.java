@@ -473,9 +473,11 @@ public class RecommendationPage extends Page {
             var signals = new ArrayList<String>();
             signals.add("目标类别" + evidence(intent.category()));
             if (intent.city() != IntentShortlist.Signal.NOT_SET) signals.add("城市" + evidence(intent.city()));
-            if (intent.salary() != IntentShortlist.Signal.NOT_SET) {
-                signals.add(intent.salary() == IntentShortlist.Signal.MATCH
-                        ? "薪资区间有交集" : "薪资区间" + evidence(intent.salary()));
+            switch (intent.salary()) {
+                case MATCH -> signals.add("月薪区间有交集");
+                case DIFFERENT -> signals.add("已知月薪区间无交集（仅是求职偏好）");
+                case UNKNOWN -> signals.add("月薪信息不足，需核对");
+                case NOT_SET -> { /* 本次没有设置月薪偏好。 */ }
             }
             if (intent.employment() != IntentShortlist.Signal.NOT_SET) {
                 signals.add("用工类型" + evidence(intent.employment()));

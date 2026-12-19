@@ -73,15 +73,23 @@ public final class IntentShortlist {
     }
 
     private static Signal salary(CareerPreference pref, Job job) {
-        if (pref.salaryMin() == null && pref.salaryMax() == null) return NOT_SET;
-        if (!range(pref.salaryMin(), pref.salaryMax()) || !range(job.salaryMin(), job.salaryMax())) {
-            return UNKNOWN;
-        }
-        return compare(pref.salaryMin() <= job.salaryMax() && job.salaryMin() <= pref.salaryMax());
+        Integer pMin = pref.salaryMin(), pMax = pref.salaryMax();
+        Integer jMin = job.salaryMin(), jMax = job.salaryMax();
+        if (pMin == null && pMax == null) return NOT_SET;
+        if (!validBounds(pMin, pMax) || !validBounds(jMin, jMax)) return UNKNOWN;
+        // 只核对结构化元/月。即使区间不完整，已知的上限低于另一方的下限就不可能相交。
+        if ((pMin != null && jMax != null && pMin > jMax)
+                || (jMin != null && pMax != null && jMin > pMax)) return DIFFERENT;
+        // 缺失的端点不是零或无穷大。只有两个完整闭区间才给出正向匹配依据。
+        return pMin != null && pMax != null && jMin != null && jMax != null ? MATCH : UNKNOWN;
     }
 
-    private static boolean range(Integer min, Integer max) {
-        return min != null && max != null && min >= 0 && min <= max && max <= 1_000_000;
+    private static boolean validBounds(Integer min, Integer max) {
+        return validBound(min) && validBound(max) && (min == null || max == null || min <= max);
+    }
+
+    private static boolean validBound(Integer value) {
+        return value == null || (value >= 0 && value <= 1_000_000);
     }
 
     public static Band classify(RequirementAudit audit, Snapshot intent) {

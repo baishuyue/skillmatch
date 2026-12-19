@@ -90,6 +90,44 @@ class IntentShortlistTest {
         assertEquals(REVIEW, band(unknown, named));
     }
 
+    private static StudentProfile wants(Integer min, Integer max) {
+        return profile(new CareerPreference(1, 8L, null, min, max, BOTH, RemotePreference.ANY, null), 2028, 3);
+    }
+
+    private static JobRequirement pays(Integer min, Integer max) {
+        return offer(7, 8, "深圳", min, max, BOTH, WorkMode.REMOTE);
+    }
+
+    @Test void disclosedOpposingBoundsCanProveDisjointWithoutInventingMissingAmounts() {
+        var floor = wants(10000, null);
+        var ceiling = wants(null, 8000);
+        for (var job : List.of(pays(null, 8000), pays(6000, 9999))) {
+            assertEquals(DIFFERENT, capture(floor, job).salary());
+            assertEquals(OTHER, band(floor, job));
+        }
+        for (var job : List.of(pays(10000, null), pays(8001, 12000))) {
+            assertEquals(DIFFERENT, capture(ceiling, job).salary());
+            assertEquals(OTHER, band(ceiling, job));
+        }
+        assertEquals(DIFFERENT, capture(wants(10000, 12000), pays(null, 9999)).salary());
+        assertEquals(DIFFERENT, capture(wants(6000, 8000), pays(8001, null)).salary());
+    }
+
+    @Test void partialTouchOverlapMissingAndCorruptAmountsDoNotProveMatchOrDifference() {
+        for (var job : List.of(pays(null, 10000), pays(null, 12000), pays(12000, null), pays(null, null),
+                pays(-1, 8000), pays(8001, 8000), pays(null, -1))) {
+            assertEquals(UNKNOWN, capture(wants(10000, null), job).salary());
+        }
+        assertEquals(UNKNOWN, capture(wants(null, 8000), pays(8000, null)).salary());
+        assertEquals(UNKNOWN, capture(wants(1000001, null), pays(null, 8000)).salary());
+        assertEquals(UNKNOWN, capture(wants(null, -1), pays(8000, null)).salary());
+        assertEquals(UNKNOWN, capture(wants(12000, 11000), pays(null, 8000)).salary());
+        assertEquals(NOT_SET, capture(wants(null, null), pays(10000, null)).salary());
+        assertEquals(MATCH, capture(wants(8000, 10000), pays(10000, 11000)).salary());
+        assertEquals(DIFFERENT, capture(wants(1, null), pays(null, 0)).salary());
+        assertEquals(DIFFERENT, capture(wants(null, 999999), pays(1000000, null)).salary());
+    }
+
     @Test void noPaddingOrReorderingAndAllRowsRecoverable() {
         var p = profile(WANTED, 2027, 3);
         var mismatch = offer(8, 2, "广州", 4000, 4500, FULL_TIME, WorkMode.HYBRID);
