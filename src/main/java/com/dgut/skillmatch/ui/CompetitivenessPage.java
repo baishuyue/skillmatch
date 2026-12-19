@@ -39,7 +39,7 @@ import java.util.function.Function;
  * 1280×780 无截断;分析后页面超高走既有 page-scroll 滚动。
  *
  * <p>同伴池为演示学生 + 固定种子合成同伴(模拟数据 · 免费 · 课程演示),
- * 不含真实用户对比;N&lt;10 时标注「样本不足,仅供参考」。
+ * 不含真实用户对比;N&lt;10 时不作同伴比较，标注「样本不足,仅供参考」。
  * 老师工作区只读分析(筛选表单不隐藏,服务层写审计)。
  */
 public class CompetitivenessPage extends Page {
@@ -99,7 +99,7 @@ public class CompetitivenessPage extends Page {
         analyzeButton.setOnAction(event -> analyze());
 
         Label sampleHint = new Label("筛选为「不限」时使用全部模拟同伴;"
-                + "筛选后样本量相应减少,不足 10 人时结果仅作参考。");
+                + "筛选后不足 10 人（含本人）时不作同伴比较，仍可查看本人画像和岗位建议。");
         sampleHint.getStyleClass().add("muted");
         sampleHint.setWrapText(true);
 
@@ -232,10 +232,12 @@ public class CompetitivenessPage extends Page {
         // ---- 优势 / 提升空间 / 建议三张并排卡片(§13.11) ----
         Card advantageCard = new Card("优势维度(前 2)",
                 linesBox(result.advantages(),
-                        "暂无领先模拟同伴中位数的维度,持续积累即可。"));
+                        result.percentile().insufficient() ? "同伴样本不足，不能判断相对优势。"
+                                : "暂无领先模拟同伴中位数的维度,持续积累即可。"));
         Card gapCard = new Card("提升空间",
                 linesBox(result.gaps(),
-                        "各维度均不落后于模拟同伴中位数。"));
+                        result.percentile().insufficient() ? "同伴样本不足，不能判断相对差距。"
+                                : "各维度均不落后于模拟同伴中位数。"));
         VBox adviceBox = new VBox(6);
         for (int i = 0; i < result.suggestions().size(); i++) {
             Label line = new Label((i + 1) + ". " + result.suggestions().get(i));
@@ -255,7 +257,7 @@ public class CompetitivenessPage extends Page {
 
         // ---- 样本量与口径标注沉底(§13.11) ----
         Label sampleLabel = new Label("样本:N = " + result.percentile().sampleSize()
-                + "(演示学生 " + result.demoPeerCount() + " + 合成同伴 "
+                + "(本人 1 + 演示学生 " + result.demoPeerCount() + " + 合成同伴 "
                 + result.syntheticPeerCount() + ",模拟),仅供参考");
         sampleLabel.getStyleClass().add("muted");
         sampleLabel.setWrapText(true);
@@ -302,7 +304,7 @@ public class CompetitivenessPage extends Page {
 
     private static String percentileText(CompetitivenessResult result) {
         if (result.percentile().insufficient()) {
-            return "样本不足,仅供参考";
+            return "样本不足，不作同伴比较";
         }
         return "超过 " + result.percentile().value() + "% 的模拟同伴";
     }

@@ -102,9 +102,17 @@ public class CompetitivenessService {
     public record PeerFilter(Long majorId, Long directionId, String grade) {
     }
 
+    /** 对外不把小样本百分位当作 0% 或有效估计；保留含本人的样本数。 */
+    public record CohortPercentile(Double value, int sampleSize) {
+        private static CohortPercentile from(PercentileCalculator.Percentile raw) {
+            return new CohortPercentile(raw.insufficient() ? null : raw.value(), raw.sampleSize());
+        }
+        public boolean insufficient() { return value == null; }
+    }
+
     /** 分析结果:综合分(0-100)+ 百分位 + 六维 + 优势/差距/建议 + 样本量。 */
     public record CompetitivenessResult(double score,
-                                         PercentileCalculator.Percentile percentile,
+                                         CohortPercentile percentile,
                                          List<Double> dimensionValues,
                                          List<String> dimensionLabels,
                                          List<String> advantages, List<String> gaps,
@@ -167,8 +175,22 @@ public class CompetitivenessService {
                 .filter(p -> matches(p, filter))
                 .collect(Collectors.toList());
         List<Double> peerScores = filtered.stream().map(PeerScore::score).toList();
-        PercentileCalculator.Percentile percentile =
-                PercentileCalculator.percentile(myScore, peerScores);
+        CohortPercentile percentile = CohortPercentile.from(
+                PercentileCalculator.percentile(myScore, peerScores));
+        int demoCount = (int) filtered.stream().filter(p -> p.kind().equals("演示学生")).count();
+        int syntheticCount = filtered.size() - demoCount;
+        double score100 = Math.round(myScore * 1000.0) / 10.0;
+        if (percentile.insufficient()) {
+            List<String> advice = new ArrayList<>();
+            appendRequiredSkillAdvice(advice, requirement, profile);
+            if (advice.isEmpty()) {
+                advice.add(requirement.requiredSkills().isEmpty()
+                        ? "该岗位记录未列明必需技能，可先查看职责或向发布方核对。"
+                        : "按已填自评，该岗位列出的必需技能均达到参考等级。可用作品说明实际运用情况。");
+            }
+            return new CompetitivenessResult(score100, percentile, mine.values(), DIMENSION_LABELS,
+                    List.of(), List.of(), List.copyOf(advice), demoCount, syntheticCount, job.title());
+        }
 
         // ---- 优势/差距:与同伴各维中位数比较 ----
         List<List<Double>> peerDimValues = new ArrayList<>();
@@ -182,7 +204,6 @@ public class CompetitivenessService {
                 .map(CompetitivenessCalculator::median).toList();
         List<AdvantageLine> advantages = new ArrayList<>();
         List<String> gaps = new ArrayList<>();
-        List<Integer> gapDims = new ArrayList<>();
         for (int i = 0; i < DIMENSION_LABELS.size(); i++) {
             final int dim = i;
             double mineValue = myValues.get(i);
@@ -200,7 +221,6 @@ public class CompetitivenessService {
                         + "% 的模拟同伴(中位数 " + String.format("%.2f", median)
                         + ")", mineValue - median));
             } else if (mineValue < median) {
-                gapDims.add(i);
                 gaps.add("「" + label + "」较同伴中位数还有提升空间(当前 "
                         + String.format("%.2f", mineValue) + ",中位数 "
                         + String.format("%.2f", median) + ")");
@@ -212,13 +232,9 @@ public class CompetitivenessService {
                 .limit(2).map(AdvantageLine::text).toList();
         List<String> suggestions = suggestions(mine, medians, requirement, profile);
 
-        long demoCount = filtered.stream().filter(p -> p.kind().equals("演示学生")).count();
-        long syntheticCount = filtered.stream()
-                .filter(p -> p.kind().equals("合成同伴")).count();
-        double score100 = Math.round(myScore * 1000.0) / 10.0;
         return new CompetitivenessResult(score100, percentile, myValues,
                 DIMENSION_LABELS, topAdvantages, gaps, suggestions,
-                (int) demoCount, (int) syntheticCount, job.title());
+                demoCount, syntheticCount, job.title());
     }
 
     // ------------------------------------------------------------ 内部
@@ -292,31 +308,28 @@ public class CompetitivenessService {
             }
             result.add(suggestionFor(dim));
         }
-        if (result.size() < 3) {
-            // 与目标岗位差距联动:未达标的必需技能,按覆盖率升序补足。
-            requirement.requiredSkills().stream()
-                    .filter(js -> profile.levelOf(js.skillId()) < js.minLevel())
-                    .sorted(Comparator.comparingDouble(
-                            js -> CoverageMetric.requiredCoverage(
-                                    List.of(js), profile::levelOf)))
-                    .limit(3 - result.size())
-                    .forEach(js -> {
-                        int level = profile.levelOf(js.skillId());
-                        String target = js.minLevel() + " 级";
-                        if (level <= 0) {
-                            result.add("与目标岗位差距:可优先学习「" + js.skillName()
-                                    + "」,达到岗位要求的 " + target + "。");
-                        } else {
-                            result.add("与目标岗位差距:可把「" + js.skillName()
-                                    + "」从 " + level + " 级提升到 " + target
-                                    + "(岗位要求)。");
-                        }
-                    });
-        }
+        appendRequiredSkillAdvice(result, requirement, profile);
         if (result.isEmpty()) {
             result.add("整体竞争力:六维已达到或超过模拟同伴中位数,保持当前节奏持续打磨项目细节。");
         }
         return result;
+    }
+
+    /** 只从岗位明确列出的必需技能与本人自评给出建议，不把未填写当成不会。 */
+    private static void appendRequiredSkillAdvice(List<String> result, JobRequirement req, StudentProfile profile) {
+        if (result.size() >= 3) return;
+        var required = req.requiredSkills();
+        required.stream()
+                .filter(js -> profile.skillOf(js.skillId()).map(v -> v.level() < js.minLevel()).orElse(false))
+                .sorted(Comparator.comparingDouble(js -> CoverageMetric.requiredCoverage(List.of(js), profile::levelOf)))
+                .limit(3 - result.size())
+                .forEach(js -> result.add("目标岗位必需技能「" + js.skillName() + "」：已填自评 "
+                        + profile.levelOf(js.skillId()) + " 级，岗位参考要求 " + js.minLevel()
+                        + " 级。可用练习或作品检验这项差距。"));
+        required.stream().filter(js -> profile.skillOf(js.skillId()).isEmpty())
+                .limit(3 - result.size())
+                .forEach(js -> result.add("目标岗位必需技能「" + js.skillName()
+                        + "」尚未自评，暂不能判断差距。可先补充自评或作品记录。"));
     }
 
     /** 维度 → 正向建议文案(只说「可/能提升」,不做负向评价)。 */
