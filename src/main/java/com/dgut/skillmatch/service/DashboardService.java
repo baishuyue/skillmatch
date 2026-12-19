@@ -24,7 +24,7 @@ import com.dgut.skillmatch.repository.SkillDao;
 import com.dgut.skillmatch.repository.StudentDao;
 import com.dgut.skillmatch.repository.StudentSkillDao;
 import com.dgut.skillmatch.repository.UserDao;
-import com.dgut.skillmatch.util.JsonUtils;
+import com.dgut.skillmatch.recommendation.RequirementAudit;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -113,9 +113,19 @@ public class DashboardService {
                                 List<StudentRow> studentRows) {
     }
 
-    /** 学生明细行(看板口径 D.7:完整度、最近一次平均分、缺口技能数)。 */
+    /** Latest run, selection limited to its first five displayed jobs. Zero is meaningful
+     * only for the verified subset; unavailable evidence never yields a displayed zero. */
+    public enum EvidenceState { NO_RUN, EMPTY_RUN, RANKED }
+    public record RequiredSkillEvidence(EvidenceState state, int sampled, int assessed, int unlisted,
+                                        int below, int unrated) {
+        private static RequiredSkillEvidence unavailable(EvidenceState state) {
+            return new RequiredSkillEvidence(state, 0, 0, 0, 0, 0);
+        }
+    }
+
+    /** 学生明细：画像完整度是当前值，必需技能核对只看生成推荐时的记录。 */
     public record StudentRow(long studentId, String studentNo, String name, String majorName,
-                             int completenessPercent, String avgScore, int gapCount) {
+                             int completenessPercent, String avgScore, RequiredSkillEvidence evidence) {
     }
 
     public OverviewData loadOverview(Session session) {
@@ -133,7 +143,11 @@ public class DashboardService {
                     ? studentDao.listAll() : studentDao.listSharedWithAdvisor();
             rows = new ArrayList<>();
             for (StudentDao.StudentListItem item : students) {
-                rows.add(studentRow(item));
+                var current = studentDao.findById(item.id()).orElse(null);
+                if (current == null || (session.role() == Role.ADVISOR && !current.shareWithAdvisor())) {
+                    continue; // Roster and profile are separate reads; a stale row is not a grant.
+                }
+                rows.add(studentRow(item, current));
             }
         }
         return new OverviewData(studentCount, publishedJobCount, runCount, skillCount,
@@ -141,12 +155,7 @@ public class DashboardService {
                 jobDao.countPublishedByCategory(), rows);
     }
 
-    private StudentRow studentRow(StudentDao.StudentListItem item) {
-        Student student = studentDao.findById(item.id()).orElse(null);
-        if (student == null) {
-            return new StudentRow(item.id(), item.studentNo(), item.name(),
-                    item.majorName() == null ? "未填" : item.majorName(), 0, "暂无", 0);
-        }
+    private StudentRow studentRow(StudentDao.StudentListItem item, Student student) {
         StudentProfile profile = new StudentProfile(student,
                 student.majorId() == null
                         ? null : majorDao.findById(student.majorId()).orElse(null),
@@ -157,33 +166,41 @@ public class DashboardService {
                 careerPreferenceDao.findByStudent(item.id()).orElse(null));
         int completeness = (int) Math.round(MatchEngine.profileCompleteness(profile) * 100);
         String avgScore = "暂无";
-        int gapCount = 0;
+        var evidence = RequiredSkillEvidence.unavailable(EvidenceState.NO_RUN);
         List<RecommendationRun> runs = runDao.listByStudent(item.id(), 1);
         if (!runs.isEmpty()) {
             BigDecimal avg = matchResultDao.avgTotalScoreInLatestRun(item.id());
             if (avg != null) {
                 avgScore = MatchLevel.formatScore(avg.doubleValue());
             }
-            gapCount = distinctGapCount(runs.get(0).id());
+            evidence = requiredSkillEvidence(matchResultDao.listByRun(runs.getFirst().id()));
         }
         return new StudentRow(item.id(), item.studentNo(), item.name(),
                 item.majorName() == null ? "未填" : item.majorName(),
-                completeness, avgScore, gapCount);
+                completeness, avgScore, evidence);
     }
 
-    /** 最近一次运行 Top-5 结果中不重复的缺口技能数。 */
-    private int distinctGapCount(long runId) {
-        List<MatchDetail> results = matchResultDao.listByRun(runId);
-        Set<String> gaps = new LinkedHashSet<>();
+    /** Only verified, job-bound required-skill snapshots; legacy gaps are a truncated
+     * mix of required and preferred skills and cannot recover missing self-ratings. */
+    static RequiredSkillEvidence requiredSkillEvidence(List<MatchDetail> results) {
+        if (results.isEmpty()) return RequiredSkillEvidence.unavailable(EvidenceState.EMPTY_RUN);
+        Set<Long> below = new LinkedHashSet<>();
+        Set<Long> unrated = new LinkedHashSet<>();
         int limit = Math.min(GAP_TOP, results.size());
-        for (MatchDetail detail : results.subList(0, limit)) {
-            for (Map<String, Object> gap : JsonUtils.readListOfMaps(detail.gapsJson())) {
-                Object skill = gap.get("skill");
-                if (skill != null) {
-                    gaps.add(String.valueOf(skill));
-                }
+        int assessed = 0, unlisted = 0;
+        for (var detail : results.subList(0, limit)) {
+            var audit = RequirementAudit.read(detail).orElse(null);
+            if (audit == null || audit.required().stream().anyMatch(s -> s.id() <= 0)) continue;
+            if (audit.required().isEmpty()) {
+                unlisted++;
+                continue;
+            }
+            assessed++;
+            for (var skill : audit.required()) {
+                if (skill.level() == null) unrated.add(skill.id());
+                else if (!skill.met()) below.add(skill.id());
             }
         }
-        return gaps.size();
+        return new RequiredSkillEvidence(EvidenceState.RANKED, limit, assessed, unlisted, below.size(), unrated.size());
     }
 }

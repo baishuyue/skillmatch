@@ -157,10 +157,15 @@ public class DashboardPage extends Page {
                 Tables.badgeColumn("匹配等级", 120,
                         r -> parseLevel(r.avgScore()));
         TableColumn<DashboardService.StudentRow, String> gapCol =
-                Tables.centered(Tables.column("缺口技能数", 110,
-                        r -> String.valueOf(r.gapCount())));
+                Tables.centered(Tables.column("自评低于要求", 115,
+                        r -> r.evidence().assessed() == 0 ? "—" : String.valueOf(r.evidence().below())));
+        TableColumn<DashboardService.StudentRow, String> unratedCol =
+                Tables.centered(Tables.column("尚未自评", 100,
+                        r -> r.evidence().assessed() == 0 ? "—" : String.valueOf(r.evidence().unrated())));
+        TableColumn<DashboardService.StudentRow, String> basisCol =
+                Tables.column("核对范围", 225, r -> evidenceCoverage(r.evidence()));
         studentTable.getColumns().addAll(noCol, nameCol, majorCol,
-                completenessCol, scoreCol, levelCol, gapCol);
+                completenessCol, scoreCol, levelCol, gapCol, unratedCol, basisCol);
         Tables.setup(studentTable, "暂无学生明细");
         studentTable.getSelectionModel().selectedItemProperty().addListener(
                 (obs, old, now) -> enterButton.setDisable(now == null));
@@ -242,9 +247,20 @@ public class DashboardPage extends Page {
         studentCard.setVisible(true);
         studentCard.setManaged(true);
         studentTable.setItems(FXCollections.observableArrayList(data.studentRows()));
-        scopeLabel.setText(sessions.role() == Role.ADMIN
+        scopeLabel.setText((sessions.role() == Role.ADMIN
                 ? "管理员视角:明细包含全部学生;双击或点击「进入画像」查看该学生画像。"
-                : "老师视角:明细仅包含已授权(共享)给你的学生;双击或点击「进入画像」查看该学生画像。");
+                : "老师视角:明细仅包含已授权(共享)给你的学生;双击或点击「进入画像」查看该学生画像。")
+                + "\n仅统计最近一次推荐前 5 个入榜岗位中可核对的必需技能，按技能去重。"
+                + "“尚未自评”不是能力不足；横线表示没有可计数的依据。");
+    }
+
+    private static String evidenceCoverage(DashboardService.RequiredSkillEvidence e) {
+        return switch (e.state()) {
+            case NO_RUN -> "尚无推荐记录";
+            case EMPTY_RUN -> "本次没有入榜岗位";
+            case RANKED -> e.assessed() + "/" + e.sampled() + " 岗有必需项依据"
+                    + (e.unlisted() == 0 ? "" : "；" + e.unlisted() + " 岗未列必需项");
+        };
     }
 
     /** 进入选中学生的画像(管理员 / 老师视角)。 */
