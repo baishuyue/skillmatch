@@ -11,7 +11,7 @@ import com.dgut.skillmatch.service.LearningPathService.PathView;
 import com.dgut.skillmatch.service.RecommendationService.GenerationResult;
 import com.dgut.skillmatch.service.Session;
 import javafx.collections.FXCollections;
-import javafx.scene.Cursor;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TableColumn;
@@ -208,13 +208,15 @@ public class HomePage extends Page {
                 .filter(view -> view.alert().enabled())
                 .toList();
         if (enabled.isEmpty()) {
+            alertLines.getChildren().clear();
             alertCard.setVisible(false);
             alertCard.setManaged(false);
             return;
         }
-        long total = enabled.stream().mapToLong(AlertView::newMatchCount).sum();
-        alertTitle.setText("岗位订阅提醒 · 共 " + total + " 个新岗位");
-        List<Label> lines = new ArrayList<>();
+        // Each count belongs to one subscription; overlapping filters may match the same job.
+        long withMatches = enabled.stream().filter(view -> view.newMatchCount() > 0).count();
+        alertTitle.setText("岗位订阅提醒 · " + enabled.size() + " 条启用，" + withMatches + " 条有新匹配");
+        List<Hyperlink> lines = new ArrayList<>();
         for (AlertView view : enabled) {
             lines.add(alertLine(view));
         }
@@ -223,13 +225,13 @@ public class HomePage extends Page {
         alertCard.setManaged(true);
     }
 
-    private Label alertLine(AlertView view) {
+    private Hyperlink alertLine(AlertView view) {
         String summary = JobAlertService.describe(view.alert(), view.categoryName());
-        Label line = new Label(summary + " · " + view.newMatchCount() + " 个新岗位");
+        Hyperlink line = new Hyperlink(summary + " · 订阅以来新增 " + view.newMatchCount()
+                + " 个 · 查看全部匹配岗位");
         line.getStyleClass().add("muted");
         line.setWrapText(true);
-        line.setCursor(Cursor.HAND);
-        line.setOnMouseClicked(event -> nav.jobs(new AlertConditions(
+        line.setOnAction(event -> nav.jobs(new AlertConditions(
                 view.alert().categoryId(), view.alert().city(),
                 view.alert().salaryMin(), view.alert().salaryMax(),
                 view.alert().employmentType(), view.alert().remotePreference())));

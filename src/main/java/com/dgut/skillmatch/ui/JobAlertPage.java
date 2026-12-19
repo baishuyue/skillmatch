@@ -46,7 +46,7 @@ public class JobAlertPage extends Page {
                         view -> JobAlertService.describe(view.alert(), view.categoryName()));
         TableColumn<AlertView, String> newCol = Tables.centered(
                 Tables.column("新匹配岗位", 110,
-                        view -> view.newMatchCount() + " 个"));
+                        view -> view.alert().enabled() ? view.newMatchCount() + " 个" : "不统计"));
         TableColumn<AlertView, String> statusCol =
                 Tables.column("状态", 90,
                         view -> view.alert().enabled() ? "启用中" : "已停用");
@@ -69,7 +69,7 @@ public class JobAlertPage extends Page {
         toggleButton.setOnAction(event -> toggleSelected());
         cancelButton.getStyleClass().add("btn-ghost");
         cancelButton.setOnAction(event -> cancelSelected());
-        Label hint = new Label("双击订阅行按该订阅条件打开岗位库;停用后不参与首页提醒。");
+        Label hint = new Label("新匹配按每条订阅创建后的发布时间计算；停用时不统计。双击查看该条件的全部匹配岗位。");
         hint.getStyleClass().add("muted");
 
         FlowPane toolbar = new FlowPane(10, 10);
