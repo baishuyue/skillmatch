@@ -640,15 +640,24 @@ public class RecommendationService {
 
     /** 最近一次运行的结果(学生首页 E.2 / AI 辅导场景用)。 */
     public GenerationResult latestRun(Session session, long studentId) {
+        SavedRun saved = latestSavedRun(session, studentId);
+        return saved == null ? null : saved.result();
+    }
+
+    /** 页面显示的时间与入榜岗位必须来自同一次已授权运行。 */
+    public record SavedRun(LocalDateTime createdAt, GenerationResult result) {}
+
+    public SavedRun latestSavedRun(Session session, long studentId) {
         access.checkStudentAccess(session, studentId, AccessLevel.READ);
         List<RecommendationRun> runs = runDao.listByStudent(studentId, 1);
         if (runs.isEmpty()) {
             return null;
         }
         RecommendationRun latest = runs.get(0);
-        return new GenerationResult(latest.id(), RecommendationView.version(session, latest.algorithmVersion()),
-                latest.profileHash(), latest.candidateCount(), latest.topN(),
-                RecommendationView.results(session, matchResultDao.listByRun(latest.id())));
+        return new SavedRun(latest.createdAt(), new GenerationResult(latest.id(),
+                RecommendationView.version(session, latest.algorithmVersion()), latest.profileHash(),
+                latest.candidateCount(), latest.topN(),
+                RecommendationView.results(session, matchResultDao.listByRun(latest.id()))));
     }
 
     /** 匹配详情页(E.8):某次运行内单岗位结果。 */

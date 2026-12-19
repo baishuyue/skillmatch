@@ -49,11 +49,10 @@ class SalaryIntentFxTest {
         when(ctx.studentService().getProfileView(SELF,7)).thenReturn(new StudentService.ProfileView(
                 STUDENT,"",List.of(),List.of(),List.of(),List.of(),Optional.empty(),null));
         when(ctx.studentSkillDao().listByStudent(7)).thenReturn(PROFILE.skills());
-        when(ctx.recommendationService().listRuns(SELF,7)).thenReturn(List.of());
         when(ctx.interestService().listInterests(SELF,7)).thenReturn(List.of());
         var rows=List.of(row(31,"区间未定",12000,false),row(32,"已知上限",8000,false),row(33,"历史未核",8000,true));
-        when(ctx.recommendationService().latestRun(SELF,7)).thenReturn(
-                new RecommendationService.GenerationResult(15,"3.0","fixture",3,3,rows));
+        when(ctx.recommendationService().latestSavedRun(SELF,7)).thenReturn(new RecommendationService.SavedRun(null,
+                new RecommendationService.GenerationResult(15,"3.0","fixture",3,3,rows)));
         var page=fx(()->{
             var sessions=new SessionManager(); sessions.login(SELF);
             var p=new RecommendationPage(ctx,sessions); p.build(); new Scene(p,1000,720); p.applyCss(); p.layout();

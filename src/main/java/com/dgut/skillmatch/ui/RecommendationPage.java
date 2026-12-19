@@ -9,7 +9,7 @@ import com.dgut.skillmatch.model.JobCategory;
 import com.dgut.skillmatch.model.Major;
 import com.dgut.skillmatch.model.MatchDetail;
 import com.dgut.skillmatch.model.MatchLevel;
-import com.dgut.skillmatch.model.RecommendationRun;
+import com.dgut.skillmatch.model.StudentSkill;
 import com.dgut.skillmatch.model.Role;
 import com.dgut.skillmatch.model.Student;
 import com.dgut.skillmatch.recommendation.SkillEvidence;
@@ -38,7 +38,11 @@ import javafx.scene.layout.VBox;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -52,8 +56,7 @@ public class RecommendationPage extends Page {
     private final Label directionValue = new Label();
     private final Label latestTimeValue = new Label();
     private final Label summaryHint = new Label(
-            "完整度随画像资料补充而提升;求职方向与最近生成时间"
-                    + "取自求职偏好与推荐历史。");
+            "完整度和求职方向来自当前资料；下方榜单保留生成时的结果。");
 
     private final Button generateButton = new Button("生成推荐");
     private Button reviewSkills;
@@ -82,6 +85,7 @@ public class RecommendationPage extends Page {
     private Session boardOwner;
     private final Label conditions = new Label();
     private long refreshId;
+    private Runnable unsubscribe;
     private final Button requirementsDetail = new Button("核对详情");
     private final VBox requirementsBox = new VBox(6);
     private List<Ranked> originalRows = List.of();
@@ -94,19 +98,19 @@ public class RecommendationPage extends Page {
     @Override
     protected void build() {
         completenessValue.getStyleClass().add("kpi-value");
-        Label completenessLabel = new Label("画像完整度");
+        Label completenessLabel = new Label("当前画像完整度");
         completenessLabel.getStyleClass().add("kpi-label");
         VBox completenessCard = new VBox(completenessValue, completenessLabel);
         completenessCard.getStyleClass().addAll("kpi-card", "kpi-profile");
 
         directionValue.getStyleClass().add("kpi-value");
-        Label directionLabel = new Label("求职方向");
+        Label directionLabel = new Label("当前求职方向");
         directionLabel.getStyleClass().add("kpi-label");
         VBox directionCardBox = new VBox(directionValue, directionLabel);
         directionCardBox.getStyleClass().addAll("kpi-card", "kpi-goal");
 
         latestTimeValue.getStyleClass().add("kpi-value");
-        Label latestTimeLabel = new Label("最近生成时间");
+        Label latestTimeLabel = new Label("榜单生成时间");
         latestTimeLabel.getStyleClass().add("kpi-label");
         VBox latestTimeCard = new VBox(latestTimeValue, latestTimeLabel);
         latestTimeCard.getStyleClass().addAll("kpi-card", "kpi-date");
@@ -150,7 +154,7 @@ public class RecommendationPage extends Page {
                         r -> MatchLevel.formatScore(
                                 r.detail().totalScore().doubleValue())));
         TableColumn<Ranked, String> confidenceCol =
-                Tables.centered(Tables.column("画像完整度", 110,
+                Tables.centered(Tables.column("生成时完整度", 110,
                         r -> MatchLevel.formatScore(
                                 r.detail().confidence().doubleValue() * 100) + "%"));
         TableColumn<Ranked, String> levelCol =
@@ -183,6 +187,8 @@ public class RecommendationPage extends Page {
         });
 
         runBanner.getStyleClass().add("muted");
+        runBanner.setWrapText(true);
+        runBanner.setMinHeight(USE_PREF_SIZE);
         emptyLabel.getStyleClass().add("muted");
         skillEvidence.setId("skillEvidence");
         skillEvidence.setWrapText(true);
@@ -266,7 +272,21 @@ public class RecommendationPage extends Page {
     @Override
     void onLeave() {
         ++refreshId;
-        invalidateGuidance();
+        clearRead("请重新打开推荐，读取当前工作区的结果。");
+        if (unsubscribe != null) {
+            unsubscribe.run();
+            unsubscribe = null;
+        }
+    }
+
+    private void clearRead(String message) {
+        completenessValue.setText("—");
+        directionValue.setText("—");
+        latestTimeValue.setText("—");
+        fillTable(null, null, false);
+        emptyLabel.setText(message);
+        interestTable.getItems().clear();
+        if (reviewSkills != null) reviewSkills.setVisible(false);
     }
 
     private void invalidateGuidance() {
@@ -278,13 +298,15 @@ public class RecommendationPage extends Page {
     @Override
     public void refresh() {
         if (!nav.isCurrent(this) || generateButton.isDisable()) return;
-        invalidateGuidance();
+        if (unsubscribe == null) unsubscribe = sessions.whileContextActive(this::onLeave);
+        clearRead("正在读取当前资料和保存的推荐…");
         long request = ++refreshId;
         Session session = sessions.session();
         final long id;
         try {
             id = nav.workingStudentId();
         } catch (DataAccessException | ValidationException e) {
+            emptyLabel.setText("未能读取推荐结果，请重新打开本页重试。");
             UI.error("加载失败", e);
             return;
         }
@@ -306,37 +328,65 @@ public class RecommendationPage extends Page {
                 direction = ctx.jobCategoryDao().findById(categoryId)
                         .map(JobCategory::name).orElse("未设置");
             }
-            List<RecommendationRun> runs =
-                    ctx.recommendationService().listRuns(session, id);
-            LocalDateTime latestTime = runs.isEmpty() ? null
-                    : runs.get(0).createdAt();
-            GenerationResult latest =
-                    ctx.recommendationService().latestRun(session, id);
+            var saved = ctx.recommendationService().latestSavedRun(session, id);
+            GenerationResult latest = saved == null ? null : saved.result();
+            Session owner = student.id() == id && student.userId() == session.userId()
+                    && session.role() == Role.STUDENT ? session : null;
+            boolean changed = latest != null && owner != null && changedRequiredRating(profile.skills(), latest);
             List<InterestItem> interests = session.role() == Role.STUDENT
                     ? ctx.interestService().listInterests(session, id)
                     : List.of();
-            return new Loaded(completeness, direction, latestTime, latest,
+            return new Loaded(completeness, direction, saved == null ? null : saved.createdAt(), latest,
                     interests, session.role() == Role.STUDENT && ctx.recommendationService().canReviewSkills(session),
-                    student.id() == id && student.userId() == session.userId() ? session : null);
+                    owner, changed);
         }, result -> {
             if (request == refreshId && sessions.session() == session && nav.isCurrent(this)) {
                 fill(result);
             }
         }, e -> {
             if (request == refreshId && sessions.session() == session && nav.isCurrent(this)) {
+                emptyLabel.setText("未能读取推荐结果，请重新打开本页重试。");
                 UI.error("加载失败", e);
             }
         });
     }
 
+    // 只比较保存的必需技能自评；没记录过的字段不能用今天的资料补写，也不能据此宣称整份画像没变。
+    private static boolean changedRequiredRating(List<StudentSkill> current, GenerationResult saved) {
+        var levels = new HashMap<Long, Integer>();
+        for (var skill : current) {
+            levels.merge(skill.skillId(), skill.level(), (first, other) -> first.equals(other) ? first : -1);
+        }
+        // 同一轮中同技能的自评应该一致；已保存的“未填”也是一个可核对的状态。
+        var priorLevels = new HashMap<Long, Optional<Integer>>();
+        var conflictingSkills = new HashSet<Long>();
+        for (var detail : saved.results()) {
+            var audit = RequirementAudit.read(detail).orElse(null);
+            if (audit == null) continue;
+            for (var skill : audit.required()) {
+                if (skill.id() <= 0) continue;
+                var observed = Optional.ofNullable(skill.level());
+                var previous = priorLevels.putIfAbsent(skill.id(), observed);
+                if (previous != null && !previous.equals(observed)) conflictingSkills.add(skill.id());
+            }
+        }
+        return priorLevels.entrySet().stream().anyMatch(entry -> {
+            if (conflictingSkills.contains(entry.getKey())) return false;
+            Integer now = levels.get(entry.getKey()); // null = 当前未填写，不能说“不会”
+            return (now == null || (now >= 1 && now <= 5))
+                    && !Objects.equals(entry.getValue().orElse(null), now);
+        });
+    }
+
     private void fill(Loaded loaded) {
+        emptyLabel.setText("还没有推荐结果,点击「生成推荐」开始。");
         if (reviewSkills != null) reviewSkills.setVisible(loaded.canReviewSkills());
         completenessValue.setText(MatchLevel.formatScore(
                 loaded.completeness() * 100) + "%");
         directionValue.setText(loaded.direction());
-        latestTimeValue.setText(loaded.latestTime() == null
-                ? "暂无" : UI.date(loaded.latestTime().toLocalDate()));
-        fillTable(loaded.latest(), loaded.owner());
+        latestTimeValue.setText(loaded.latest() == null ? "暂无"
+                : loaded.latestTime() == null ? "生成时间未记录" : UI.dateTime(loaded.latestTime()));
+        fillTable(loaded.latest(), loaded.owner(), loaded.changedRequiredRating());
         Resume saved = resume;
         resume = null;
         if (saved != null && currentRunId != 0 && saved.runId() == currentRunId) {
@@ -628,7 +678,7 @@ public class RecommendationPage extends Page {
                 && nav.isCurrent(this) && runId == currentRunId && shortlistNext.isVisible();
     }
 
-    private void fillTable(GenerationResult latest, Session owner) {
+    private void fillTable(GenerationResult latest, Session owner, boolean changedRequiredRating) {
         invalidateGuidance();
         shortlistNext.getChildren().clear();
         requirementsFirst.setSelected(false);
@@ -641,6 +691,8 @@ public class RecommendationPage extends Page {
         skillEvidence.setVisible(false);
         if (latest == null) {
             table.getItems().clear();
+            runBanner.setText("");
+            skillEvidence.setText("");
             currentRunId = 0;
             runBanner.setVisible(false);
             runBanner.setManaged(false);
@@ -653,8 +705,9 @@ public class RecommendationPage extends Page {
         currentRunId = latest.runId();
         runBanner.setVisible(true);
         runBanner.setManaged(true);
-        runBanner.setText("候选 " + latest.candidateCount() + " 个岗位"
-                + " · 入榜 Top " + latest.topN());
+        runBanner.setText("已保存的推荐：候选 " + latest.candidateCount() + " 个岗位 · 入榜 " + latest.topN() + " 个。"
+                + (changedRequiredRating ? "有必需技能的自评与生成时不同。" : "")
+                + "分数和建议不会自动更新。要按当前资料重新匹配，请点击「生成推荐」。");
         table.setVisible(true);
         table.setManaged(true);
         emptyLabel.setVisible(false);
@@ -775,6 +828,6 @@ public class RecommendationPage extends Page {
 
     private record Loaded(double completeness, String direction,
                           LocalDateTime latestTime, GenerationResult latest,
-                          List<InterestItem> interests, boolean canReviewSkills, Session owner) {
+                          List<InterestItem> interests, boolean canReviewSkills, Session owner, boolean changedRequiredRating) {
     }
 }
