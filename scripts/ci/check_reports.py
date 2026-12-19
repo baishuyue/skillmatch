@@ -28,6 +28,11 @@ CRITICAL = {
 PARAMETERS = {
     "catalog.CatalogClientContractTest": {"ambiguousPageDoesNotBecomeAJobOrLastPage": 20},
     "service.AccessServiceMatrixTest": {"checkStudentAccessMatrix": 18},
+    "service.InterestPublicationBoundaryTest": {
+        "rejectsLatestNonPublishedOrMissing": 6,
+        "publishedWritesOnceAfterBoundReadOnSameTransaction": 2,
+    },
+    "ui.JobDetailSalaryEvidenceFxTest": {"compareOnlyWhatThePostingStates": 8},
     "recommendation.EvidenceRankingTest": {
         "internshipRanksMentionAboveSubstringOrUnrelatedJob": 9,
     },
